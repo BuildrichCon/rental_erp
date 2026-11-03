@@ -5,6 +5,7 @@ import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, InvoiceStatus } from '@prisma/client';
 import { BillingService } from './billing.service.js';
+import { dispatchBillingJob } from '../../common/queue.js';
 import { AppError } from '../../common/errors.js';
 
 export const billingRouter = Router();
@@ -12,10 +13,16 @@ export const billingRouter = Router();
 // GET /api/v1/invoices
 billingRouter.get('/', authenticate, async (req, res, next) => {
   try {
-    const { status, customerId, dealId } = req.query;
+    const { status, customerId, dealId, hasOutstanding } = req.query;
     const where: any = { companyId: req.user!.companyId };
 
-    if (status) where.status = status as InvoiceStatus;
+    if (hasOutstanding === 'true') {
+      where.status = { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] };
+      where.outstandingAmount = { gt: 0 };
+    } else if (status) {
+      where.status = status as InvoiceStatus;
+    }
+
     if (customerId) where.customerId = String(customerId);
     if (dealId) where.dealId = String(dealId);
 
@@ -111,7 +118,7 @@ billingRouter.post('/run', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNT
   try {
     const data = runBillingSchema.parse(req.body);
 
-    const result = await BillingService.runMonthlyBilling({
+    const dispatch = await dispatchBillingJob({
       companyId: req.user!.companyId,
       year: data.year,
       month: data.month,
@@ -119,7 +126,15 @@ billingRouter.post('/run', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNT
       userId: req.user!.id,
     });
 
-    return res.json({ success: true, result });
+    return res.json({
+      success: true,
+      mode: dispatch.mode,
+      jobId: dispatch.jobId,
+      result: dispatch.result || {
+        periodName: `${data.month}/${data.year}`,
+        message: 'Monthly billing job enqueued to background queue.',
+      },
+    });
   } catch (error) {
     next(error);
   }

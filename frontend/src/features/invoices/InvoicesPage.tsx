@@ -43,9 +43,11 @@ export const InvoicesPage: React.FC = () => {
   const [queueLoading, setQueueLoading] = useState(false);
   const [generatingDealId, setGeneratingDealId] = useState<string | null>(null);
   const [dealBillingModal, setDealBillingModal] = useState<any | null>(null);
+  const now = new Date();
+  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const [billingPeriodData, setBillingPeriodData] = useState({
-    year: 2026,
-    month: 10,
+    year: prevMonthDate.getFullYear(),
+    month: prevMonthDate.getMonth() + 1,
   });
   const [viewingDocUrl, setViewingDocUrl] = useState<string | null>(null);
 
@@ -125,10 +127,11 @@ export const InvoicesPage: React.FC = () => {
     try {
       const res = await apiRequest('/billing/run', {
         method: 'POST',
-        body: JSON.stringify({ year: 2026, month: 10 }),
+        body: JSON.stringify({ year: billingPeriodData.year, month: billingPeriodData.month }),
       });
+      const billedVal = Number(res?.result?.totalBilledValue || 0);
       toast.success(
-        `Draft Billing complete! Generated ${res.result.generatedCount} draft invoices. Total: ₹${res.result.totalBilledValue.toFixed(2)}`
+        `Draft Billing complete! Generated ${res.result.generatedCount} draft invoices. Total: ₹${billedVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
       );
       fetchInvoices();
       fetchHandoverQueue();

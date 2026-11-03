@@ -92,14 +92,23 @@ returnsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), as
     if (!deal) throw new AppError('Rental deal not found', 404);
 
     const company = await prisma.company.findUnique({ where: { id: req.user!.companyId } });
-    const location = await prisma.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
+    let location = await prisma.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({
+        data: {
+          companyId: req.user!.companyId,
+          name: 'Main Yard',
+          code: 'MAIN_YARD',
+        },
+      });
+    }
 
     // Validate cumulative return quantities
     for (const item of data.items) {
       const dealItem = deal.items.find((di) => di.materialId === item.materialId);
       const outstandingDispatched = dealItem ? dealItem.dispatchedQty - dealItem.returnedQty : 0;
 
-      if (item.receivedQty > outstandingDispatched && outstandingDispatched > 0) {
+      if (item.receivedQty > outstandingDispatched) {
         throw new AppError(
           `Received quantity (${item.receivedQty}) exceeds eligible outstanding dispatched quantity (${outstandingDispatched})`,
           400
@@ -173,6 +182,21 @@ returnsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), as
               availableQty: { increment: item.acceptedQty },
               damagedQty: { increment: item.damagedQty },
               missingQty: { increment: item.missingQty },
+            },
+          });
+        } else {
+          await tx.stockBalance.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location!.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+              availableQty: item.acceptedQty,
+              damagedQty: item.damagedQty,
+              missingQty: item.missingQty,
+              rentedOutQty: 0,
+              reservedQty: 0,
             },
           });
         }

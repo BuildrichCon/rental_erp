@@ -60,6 +60,17 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
     const count = await prisma.payment.count({ where: { companyId: req.user!.companyId } });
     const paymentNumber = `RCPT-${(count + 1).toString().padStart(4, '0')}`;
 
+    // Enforce mathematical validation on allocations
+    if (data.allocations && data.allocations.length > 0) {
+      const totalAllocated = data.allocations.reduce((sum, a) => sum + a.amount, 0);
+      if (totalAllocated > data.amount) {
+        throw new AppError(
+          `Total allocated amount (₹${totalAllocated.toLocaleString('en-IN')}) cannot exceed the total payment receipt amount (₹${data.amount.toLocaleString('en-IN')}).`,
+          400
+        );
+      }
+    }
+
     const payment = await prisma.$transaction(async (tx) => {
       const p = await tx.payment.create({
         data: {
@@ -82,7 +93,21 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
             where: { id: alloc.invoiceId, companyId: req.user!.companyId },
           });
 
-          if (!inv) continue;
+          if (!inv) {
+            throw new AppError(`Invoice with ID '${alloc.invoiceId}' not found.`, 404);
+          }
+
+          if (inv.customerId !== data.customerId) {
+            throw new AppError(`Invoice ${inv.invoiceNumber} belongs to a different customer. Cross-customer allocation is forbidden.`, 400);
+          }
+
+          const currentOutstanding = Number(inv.outstandingAmount);
+          if (alloc.amount > currentOutstanding) {
+            throw new AppError(
+              `Allocated amount (₹${alloc.amount.toLocaleString('en-IN')}) exceeds current outstanding balance (₹${currentOutstanding.toLocaleString('en-IN')}) for invoice ${inv.invoiceNumber}.`,
+              400
+            );
+          }
 
           await tx.paymentAllocation.create({
             data: {

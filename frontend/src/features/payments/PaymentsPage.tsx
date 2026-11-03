@@ -47,7 +47,7 @@ export const PaymentsPage: React.FC = () => {
   useEffect(() => {
     fetchPayments();
     apiRequest('/customers').then((r) => setCustomers(r.customers || [])).catch(() => {});
-    apiRequest('/invoices?status=ISSUED').then((r) => setInvoices(r.invoices || [])).catch(() => {});
+    apiRequest('/invoices?hasOutstanding=true').then((r) => setInvoices(r.invoices || [])).catch(() => {});
   }, []);
 
   const fetchPayments = () => {
@@ -450,11 +450,13 @@ export const PaymentsPage: React.FC = () => {
                   className="crm-control font-mono text-xs"
                 >
                   <option value="">-- No direct invoice allocation --</option>
-                  {invoices.map((inv) => (
-                    <option key={inv.id} value={inv.id}>
-                      {inv.invoiceNumber} - ₹{Number(inv.outstandingAmount).toFixed(2)} due ({inv.customer?.legalName})
-                    </option>
-                  ))}
+                  {invoices
+                    .filter((inv) => !formData.customerId || inv.customerId === formData.customerId)
+                    .map((inv) => (
+                      <option key={inv.id} value={inv.id}>
+                        {inv.invoiceNumber} - ₹{Number(inv.outstandingAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })} due ({inv.customer?.legalName})
+                      </option>
+                    ))}
                 </select>
               </div>
 

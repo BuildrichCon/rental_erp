@@ -46,6 +46,18 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
+const RoleRoute: React.FC<{ allowedRoles: string[]; children: React.ReactNode }> = ({
+  allowedRoles,
+  children,
+}) => {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role === 'ADMIN' || allowedRoles.includes(user.role)) {
+    return <>{children}</>;
+  }
+  return <Navigate to="/" replace />;
+};
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -65,17 +77,87 @@ export default function App() {
               }
             >
               <Route index element={<DashboardPage />} />
-              <Route path="leads" element={<LeadsPage />} />
-              <Route path="customers" element={<CustomersPage />} />
+              <Route
+                path="leads"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD']}>
+                    <LeadsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="customers"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD']}>
+                    <CustomersPage />
+                  </RoleRoute>
+                }
+              />
               <Route path="deals" element={<DealsPage />} />
-              <Route path="inventory" element={<InventoryPage />} />
-              <Route path="suppliers" element={<SuppliersPage />} />
-              <Route path="delivery-challans" element={<DeliveryChallansPage />} />
-              <Route path="inward-challans" element={<InwardChallansPage />} />
-              <Route path="invoices" element={<InvoicesPage />} />
-              <Route path="payments" element={<PaymentsPage />} />
-              <Route path="users" element={<UsersPage />} />
-              <Route path="audit" element={<AuditLogsPage />} />
+              <Route
+                path="inventory"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'STORE', 'RENTAL_LEAD']}>
+                    <InventoryPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="suppliers"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'STORE']}>
+                    <SuppliersPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="delivery-challans"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'STORE']}>
+                    <DeliveryChallansPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="inward-challans"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'STORE']}>
+                    <InwardChallansPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="invoices"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS']}>
+                    <InvoicesPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="payments"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS']}>
+                    <PaymentsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="users"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN']}>
+                    <UsersPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="audit"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN']}>
+                    <AuditLogsPage />
+                  </RoleRoute>
+                }
+              />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

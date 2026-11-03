@@ -10,14 +10,17 @@ import {
   X,
   Truck,
   RotateCcw,
+  Plus,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { CreateInwardChallanModal } from './CreateInwardChallanModal';
 
 export const InwardChallansPage: React.FC = () => {
   const toast = useToast();
   const [inwardChallans, setInwardChallans] = useState<any[]>([]);
   const [selectedInward, setSelectedInward] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,6 +101,16 @@ export const InwardChallansPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-0.5">
             Record physical material returns, quality inspection, and damage assessments
           </p>
+        </div>
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="crm-btn-primary flex items-center space-x-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Record Inward Return</span>
+          </button>
         </div>
       </div>
 
@@ -480,6 +493,20 @@ export const InwardChallansPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Record Inward Challan Modal */}
+      {showCreateModal && (
+        <CreateInwardChallanModal
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={(newInward) => {
+            fetchInward();
+            if (newInward?.id) {
+              openPreview(newInward.id);
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -274,12 +274,15 @@ export class BillingService {
       });
     }
 
+    const totalBilledValue = generatedInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+
     return {
       periodName,
       startDate,
       endDate,
       generatedCount: generatedInvoices.length,
       skippedCount: skippedDeals.length,
+      totalBilledValue,
       generatedInvoices,
       skippedDeals,
     };

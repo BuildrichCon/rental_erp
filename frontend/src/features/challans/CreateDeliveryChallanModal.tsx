@@ -192,6 +192,18 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
       errs.items = 'Please specify dispatch quantity (> 0) for at least one item.';
     }
 
+    // Enforce remaining deal allocation and yard stock validation
+    for (const item of dispatchItems) {
+      if (item.dispatchQty > 0) {
+        if (item.dispatchQty > item.remainingQty) {
+          errs[`qty_${item.materialId}`] = `Dispatch qty (${item.dispatchQty}) exceeds remaining approved (${item.remainingQty}) for ${item.materialName}.`;
+        }
+        if (item.dispatchQty > item.availableQty) {
+          errs[`stock_${item.materialId}`] = `Dispatch qty (${item.dispatchQty}) exceeds yard available stock (${item.availableQty}) for ${item.materialName}.`;
+        }
+      }
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };

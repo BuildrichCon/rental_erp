@@ -202,6 +202,21 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
 
       // 2. Perform Stock Ledger Movements
       for (const item of data.items) {
+        // Enforce deal remaining quantity validation
+        const dealItem = await tx.rentalDealItem.findFirst({
+          where: { dealId: data.dealId, materialId: item.materialId },
+        });
+        if (dealItem) {
+          const remainingEligible = dealItem.approvedQty - dealItem.dispatchedQty;
+          if (item.quantity > remainingEligible) {
+            const material = await tx.material.findUnique({ where: { id: item.materialId } });
+            throw new AppError(
+              `Dispatch quantity (${item.quantity} Nos) exceeds remaining approved quantity (${remainingEligible} Nos) for ${material?.name || 'material'}.`,
+              400
+            );
+          }
+        }
+
         const balance = await tx.stockBalance.findFirst({
           where: {
             companyId: req.user!.companyId,
@@ -210,6 +225,16 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
             supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
           },
         });
+
+        // Enforce physical yard stock availability check (prevent negative inventory)
+        const totalYardStock = (balance?.availableQty || 0) + (balance?.reservedQty || 0);
+        if (totalYardStock < item.quantity) {
+          const material = await tx.material.findUnique({ where: { id: item.materialId } });
+          throw new AppError(
+            `Insufficient stock for dispatch of ${material?.name || 'material'}. Requested: ${item.quantity} Nos, but only ${totalYardStock} Nos available in yard.`,
+            400
+          );
+        }
 
         const reservedDeduction = balance && balance.reservedQty >= item.quantity ? item.quantity : (balance?.reservedQty || 0);
         const availableDeduction = item.quantity - reservedDeduction;
@@ -256,9 +281,6 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
           },
         });
 
-        const dealItem = await tx.rentalDealItem.findFirst({
-          where: { dealId: data.dealId, materialId: item.materialId },
-        });
         if (dealItem) {
           await tx.rentalDealItem.update({
             where: { id: dealItem.id },
@@ -314,7 +336,7 @@ const acknowledgeDcSchema = z.object({
   dispatchEmailSent: z.boolean().default(false),
 });
 
-deliveryChallansRouter.patch('/:id/acknowledge', authenticate, authorizeRoles('ADMIN', 'STORE', 'RENTAL_LEAD'), async (req, res, next) => {
+deliveryChallansRouter.patch('/:id/acknowledge', authenticate, authorizeRoles(Role.ADMIN, Role.STORE, Role.RENTAL_LEAD), async (req, res, next) => {
   try {
     const id = String(req.params.id);
     const data = acknowledgeDcSchema.parse(req.body);
