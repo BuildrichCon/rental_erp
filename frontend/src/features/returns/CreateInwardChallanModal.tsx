@@ -502,3 +502,4 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
     </div>
   );
 };
+
