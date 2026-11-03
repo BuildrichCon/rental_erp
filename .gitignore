@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Production build outputs
+dist/
+*/dist/
+build/
+*/build/
+
+# Database local storage & logs
+.pgdata/
+*.log
+logs/
+*/logs/
+
+# Environment files
+.env
+backend/.env
+frontend/.env.local
+*.local
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Uploads & Temp
+backend/uploads/
+uploads/
+tmp/

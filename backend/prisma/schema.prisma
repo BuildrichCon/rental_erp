@@ -1,0 +1,1025 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RENTAL_LEAD
+  STORE
+  ACCOUNTS
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  PROPRIETORSHIP
+  PARTNERSHIP
+  PRIVATE_LIMITED
+  PUBLIC_LIMITED
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum LeadSource {
+  REFERRAL
+  SOCIAL_MEDIA
+  PHONE_CALL
+  WEBSITE
+  DIRECT_VISIT
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL_SENT
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum DealStatus {
+  DRAFT
+  DOCUMENTS_PENDING
+  DOCUMENTS_VERIFIED
+  STOCK_CHECK
+  STOCK_CONFIRMED
+  APPROVED
+  READY_FOR_DISPATCH
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  ACTIVE_RENTAL
+  PARTIALLY_RETURNED
+  RETURNED_PENDING_SETTLEMENT
+  SETTLED
+  CANCELLED
+}
+
+enum MaterialOwnership {
+  OWNED
+  SUPPLIER_OWNED
+}
+
+enum InventoryStatus {
+  AVAILABLE
+  RESERVED
+  DISPATCHED
+  RENTED_OUT
+  IN_TRANSIT
+  RETURN_INSPECTION
+  DAMAGED
+  MISSING
+  UNDER_REPAIR
+}
+
+enum MovementType {
+  OPENING_BALANCE
+  RECEIPT
+  RESERVATION
+  RELEASE
+  DISPATCH
+  RETURN_RECEIVED
+  INSPECTION_ACCEPTED
+  INSPECTION_DAMAGED
+  INSPECTION_MISSING
+  SUPPLIER_DIRECT_DISPATCH
+  SUPPLIER_RETURN
+  TRANSFER
+  ADJUSTMENT
+}
+
+enum TransportResponsibility {
+  COMPANY_ARRANGED
+  CUSTOMER_ARRANGED
+}
+
+enum TransportBillingTreatment {
+  INCLUDED_IN_INVOICE
+  SEPARATELY_BILLED
+  CUSTOMER_PAID_DIRECT
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  NEFT
+  RTGS
+  IMPS
+  UPI
+  CHEQUE
+  CASH
+}
+
+enum SettlementStatus {
+  DRAFT
+  APPROVED
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// 1. Organization & Multi-Company Structure
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String             @id @default(uuid())
+  email        String             @unique
+  passwordHash String
+  name         String
+  phone        String?
+  isActive     Boolean            @default(true)
+  memberships  CompanyMembership[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+}
+
+model Company {
+  id                 String              @id @default(uuid())
+  code               String              @unique
+  legalName          String
+  tradeName          String?
+  gstin              String
+  addressLine1       String
+  addressLine2       String?
+  city               String
+  state              String
+  stateCode          String              // e.g. "27" for Maharashtra
+  pincode            String
+  phone              String
+  email              String
+  website            String?
+  invoicePrefix      String              @default("BS")
+  dcPrefix           String              @default("DC")
+  inPrefix           String              @default("IN")
+  termsAndConditions String?
+  isActive           Boolean             @default(true)
+  memberships        CompanyMembership[]
+  customers          Customer[]
+  documentPolicies   CustomerDocumentPolicy[]
+  leads              Lead[]
+  deals              RentalDeal[]
+  materials          Material[]
+  inventoryLocations InventoryLocation[]
+  stockBalances      StockBalance[]
+  stockMovements     StockMovement[]
+  stockReservations  StockReservation[]
+  suppliers          Supplier[]
+  supplierAllocations SupplierAllocation[]
+  deliveryChallans   DeliveryChallan[]
+  inwardChallans     InwardChallan[]
+  damageAssessments  DamageAssessment[]
+  quotations         Quotation[]
+  customerCheques    CustomerCheque[]
+  recoveryActivities RecoveryActivity[]
+  stockReconciliationLogs StockReconciliationLog[]
+  billingPeriods     RentalBillingPeriod[]
+  invoices           Invoice[]
+  payments           Payment[]
+  settlements        CustomerSettlement[]
+  auditLogs          AuditLog[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+}
+
+model CompanyMembership {
+  id        String   @id @default(uuid())
+  userId    String
+  companyId String
+  role      Role     @default(RENTAL_LEAD)
+  isDefault Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, companyId])
+}
+
+// ---------------------------------------------------------------------------
+// 2. Customers & Mandatory Document Policies
+// ---------------------------------------------------------------------------
+
+model CustomerDocumentPolicy {
+  id           String       @id @default(uuid())
+  companyId    String
+  customerType CustomerType
+  documentType String       // e.g. "PAN", "GST_CERTIFICATE", "INCORPORATION_CERTIFICATE", "ADDRESS_PROOF", "AUTHORIZED_SIGNATORY"
+  isMandatory  Boolean      @default(true)
+  description  String?
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+
+  @@unique([companyId, customerType, documentType])
+}
+
+model Customer {
+  id                 String             @id @default(uuid())
+  companyId          String
+  customerCode       String
+  customerType       CustomerType
+  legalName          String
+  tradeName          String?
+  gstin              String?
+  pan                String?
+  billingAddress     String
+  billingCity        String
+  billingState       String
+  billingStateCode   String
+  billingPincode     String
+  shippingAddress    String
+  shippingCity       String
+  shippingState      String
+  shippingStateCode  String
+  shippingPincode    String
+  contactPerson      String
+  contactPhone       String
+  contactEmail       String?
+  creditPeriodDays   Int                @default(30)
+  isVerified         Boolean            @default(false)
+  isActive           Boolean            @default(true)
+  company            Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documents          CustomerDocument[]
+  cheques            CustomerCheque[]
+  recoveryActivities RecoveryActivity[]
+  quotations         Quotation[]
+  leads              Lead[]
+  deals              RentalDeal[]
+  invoices           Invoice[]
+  payments           Payment[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@unique([companyId, customerCode])
+}
+
+model CustomerDocument {
+  id                 String                     @id @default(uuid())
+  customerId         String
+  documentType       String
+  fileKey            String                     // Stored securely on filesystem / object storage
+  originalName       String
+  mimeType           String
+  fileSize           Int
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  rejectionReason    String?
+  expiresAt          DateTime?
+  customer           Customer                   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([customerId, documentType])
+}
+
+// ---------------------------------------------------------------------------
+// 3. Leads & Follow-ups
+// ---------------------------------------------------------------------------
+
+model Lead {
+  id                       String                  @id @default(uuid())
+  companyId                String
+  leadNumber               String
+  source                   LeadSource              @default(DIRECT_VISIT)
+  customerName             String
+  contactPerson            String
+  contactPhone             String
+  contactEmail             String?
+  siteAddress              String
+  siteCity                 String
+  siteState                String
+  siteStateCode            String
+  expectedStartDate        DateTime?
+  expectedDurationDays     Int?
+  requestedMaterialsJson   String?                 // Serialized JSON of requested materials/quantities
+  transportResponsibility  TransportResponsibility @default(CUSTOMER_ARRANGED)
+  transportMode            String?
+  estimatedTransportCharge Decimal                 @default(0) @db.Decimal(12, 2)
+  assignedUserId           String?
+  status                   LeadStatus              @default(NEW)
+  followUpDate             DateTime?
+  notes                    String?
+  convertedCustomerId      String?
+  convertedDealId          String?
+  company                  Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer                 Customer?               @relation(fields: [convertedCustomerId], references: [id])
+  quotations               Quotation[]
+  activities               LeadActivity[]
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@unique([companyId, leadNumber])
+}
+
+model LeadActivity {
+  id             String    @id @default(uuid())
+  leadId         String
+  userId         String
+  activityType   String    // "CALL", "NOTE", "FOLLOW_UP", "STATUS_CHANGE"
+  details        String
+  nextFollowUpAt DateTime?
+  lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// 4. Materials Master & Inventory Ledger
+// ---------------------------------------------------------------------------
+
+model Material {
+  id                   String             @id @default(uuid())
+  companyId            String
+  code                 String
+  name                 String
+  category             String
+  size                 String?
+  specification        String?
+  uom                  String             @default("Nos")
+  hsnCode              String             @default("995457")
+  defaultMonthlyRate   Decimal            @default(0) @db.Decimal(10, 2)
+  defaultDailyRate     Decimal            @default(0) @db.Decimal(10, 2)
+  replacementCost      Decimal            @default(0) @db.Decimal(10, 2)
+  isActive             Boolean            @default(true)
+  company              Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  balances             StockBalance[]
+  movements            StockMovement[]
+  reservations         StockReservation[]
+  dealItems            RentalDealItem[]
+  quotationItems       QuotationItem[]
+  challanItems         DeliveryChallanItem[]
+  inwardItems          InwardChallanItem[]
+  damageAssessments    DamageAssessment[]
+  supplierAllocations  SupplierAllocation[]
+  invoiceItems         InvoiceItem[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@unique([companyId, code])
+}
+
+model InventoryLocation {
+  id          String         @id @default(uuid())
+  companyId   String
+  code        String
+  name        String
+  address     String?
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  balances    StockBalance[]
+  movements   StockMovement[]
+  createdAt   DateTime       @default(now())
+
+  @@unique([companyId, code])
+}
+
+model StockBalance {
+  id                  String            @id @default(uuid())
+  companyId           String
+  locationId          String
+  materialId          String
+  ownership           MaterialOwnership @default(OWNED)
+  supplierId          String?
+  availableQty        Int               @default(0)
+  reservedQty         Int               @default(0)
+  dispatchedQty       Int               @default(0)
+  rentedOutQty        Int               @default(0)
+  returnInspectionQty Int               @default(0)
+  damagedQty          Int               @default(0)
+  missingQty          Int               @default(0)
+  underRepairQty      Int               @default(0)
+  company             Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location            InventoryLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  material            Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  supplier            Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  updatedAt           DateTime          @updatedAt
+
+  @@unique([companyId, locationId, materialId, ownership, supplierId])
+}
+
+model StockMovement {
+  id              String            @id @default(uuid())
+  companyId       String
+  locationId      String
+  materialId      String
+  ownership       MaterialOwnership @default(OWNED)
+  supplierId      String?
+  movementType    MovementType
+  quantity        Int
+  fromStatus      InventoryStatus?
+  toStatus        InventoryStatus?
+  referenceType   String            // "DEAL", "DELIVERY_CHALLAN", "INWARD_CHALLAN", "IMPORT", "ADJUSTMENT"
+  referenceId     String?
+  notes           String?
+  performedByUserId String?
+  company         Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  location        InventoryLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  material        Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  supplier        Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+
+  @@index([companyId, materialId, ownership])
+  @@index([referenceType, referenceId])
+}
+
+model StockReservation {
+  id          String            @id @default(uuid())
+  companyId   String
+  dealId      String
+  materialId  String
+  ownership   MaterialOwnership @default(OWNED)
+  supplierId  String?
+  quantity    Int
+  isActive    Boolean           @default(true)
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal        RentalDeal        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  material    Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  supplier    Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([dealId, materialId])
+}
+
+// ---------------------------------------------------------------------------
+// 5. Suppliers & Supplier Direct Allocations
+// ---------------------------------------------------------------------------
+
+model Supplier {
+  id           String               @id @default(uuid())
+  companyId    String
+  code         String
+  name         String
+  gstin        String?
+  phone        String
+  email        String?
+  address      String?
+  paymentTerms String?
+  isActive     Boolean              @default(true)
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  balances     StockBalance[]
+  movements    StockMovement[]
+  reservations StockReservation[]
+  allocations  SupplierAllocation[]
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([companyId, code])
+}
+
+model SupplierAllocation {
+  id                 String            @id @default(uuid())
+  companyId          String
+  dealId             String
+  supplierId         String
+  materialId         String
+  allocatedQty       Int
+  deliveredDirectQty Int               @default(0)
+  returnedQty        Int               @default(0)
+  damagedQty         Int               @default(0)
+  missingQty         Int               @default(0)
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal               RentalDeal        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  supplier           Supplier          @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  material           Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([dealId, supplierId, materialId])
+}
+
+// ---------------------------------------------------------------------------
+// 6. Rental Deals & Commercial Terms
+// ---------------------------------------------------------------------------
+
+model RentalDeal {
+  id                        String                    @id @default(uuid())
+  companyId                 String
+  customerId                String
+  dealNumber                String
+  status                    DealStatus                @default(DRAFT)
+  siteAddress               String
+  siteCity                  String
+  siteState                 String
+  siteStateCode             String
+  rentalStartDate           DateTime
+  expectedEndDate           DateTime?
+  actualEndDate             DateTime?
+  billingFrequency          String                    @default("MONTHLY") // "MONTHLY"
+  partialMonthPolicy        String                    @default("PRORATA_CALENDAR") // "PRORATA_CALENDAR"
+  securityDeposit           Decimal                   @default(0) @db.Decimal(12, 2)
+  transportResponsibility   TransportResponsibility   @default(CUSTOMER_ARRANGED)
+  transportMode             String?
+  agreedTransportCharge     Decimal                   @default(0) @db.Decimal(12, 2)
+  transportBillingTreatment TransportBillingTreatment @default(SEPARATELY_BILLED)
+  paymentTerms              String?
+  isAdvanceVerified         Boolean                   @default(false)
+  advanceVerifiedByUserId   String?
+  advanceVerifiedAt         DateTime?
+  approvedByUserId          String?
+  approvedAt                DateTime?
+  isSentToAccounts          Boolean                   @default(false)
+  sentToAccountsByUserId    String?
+  sentToAccountsAt          DateTime?
+  remarks                   String?
+  company                   Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer                  Customer                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items                     RentalDealItem[]
+  reservations              StockReservation[]
+  supplierAllocations       SupplierAllocation[]
+  deliveryChallans          DeliveryChallan[]
+  inwardChallans            InwardChallan[]
+  damageAssessments         DamageAssessment[]
+  recoveryActivities        RecoveryActivity[]
+  quotations                Quotation[]
+  invoices                  Invoice[]
+  settlement                CustomerSettlement?
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+
+  @@unique([companyId, dealNumber])
+}
+
+model RentalDealItem {
+  id                 String            @id @default(uuid())
+  dealId             String
+  materialId         String
+  ownership          MaterialOwnership @default(OWNED)
+  supplierId         String?
+  requestedQty       Int
+  approvedQty        Int
+  dispatchedQty      Int               @default(0)
+  returnedQty        Int               @default(0)
+  agreedMonthlyRate  Decimal           @db.Decimal(10, 2)
+  agreedDailyRate    Decimal           @db.Decimal(10, 2)
+  hsnCode            String            @default("995457")
+  deal               RentalDeal        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  material           Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([dealId, materialId])
+}
+
+// ---------------------------------------------------------------------------
+// 7. Delivery Challans (Outward Logistics)
+// ---------------------------------------------------------------------------
+
+model DeliveryChallan {
+  id                      String                  @id @default(uuid())
+  companyId               String
+  dealId                  String
+  challanNumber           String
+  challanDate             DateTime                @default(now())
+  vehicleNumber           String
+  driverName              String
+  driverPhone             String
+  transporter             String
+  transportMode           String?
+  transportResponsibility TransportResponsibility @default(CUSTOMER_ARRANGED)
+  siteAddress             String
+  poNumber                String?
+  poDate                  DateTime?
+  customerSignName        String?
+  ackStatus               String                  @default("PENDING_ACK") // "PENDING_ACK", "SIGNED_BY_DRIVER", "STAMPED_COPY_RECEIVED"
+  stampedCopyUrl          String?
+  dispatchEmailSent       Boolean                 @default(false)
+  isFinalized             Boolean                 @default(false)
+  isSentToAccounts        Boolean                 @default(false)
+  sentToAccountsByUserId  String?
+  sentToAccountsAt        DateTime?
+  notes                   String?
+  createdByUserId         String?
+  company                 Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal                    RentalDeal              @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  items                   DeliveryChallanItem[]
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+
+  @@unique([companyId, challanNumber])
+}
+
+model DeliveryChallanItem {
+  id                String            @id @default(uuid())
+  deliveryChallanId String
+  materialId        String
+  ownership         MaterialOwnership @default(OWNED)
+  supplierId        String?
+  quantity          Int
+  uom               String            @default("Nos")
+  remarks           String?
+  deliveryChallan   DeliveryChallan   @relation(fields: [deliveryChallanId], references: [id], onDelete: Cascade)
+  material          Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt         DateTime          @default(now())
+
+  @@index([deliveryChallanId, materialId])
+}
+
+// ---------------------------------------------------------------------------
+// 8. Inward Challans & Damage/Shortage Assessment
+// ---------------------------------------------------------------------------
+
+model InwardChallan {
+  id                     String             @id @default(uuid())
+  companyId              String
+  dealId                 String
+  challanNumber          String
+  returnDate             DateTime           @default(now())
+  vehicleNumber          String
+  driverName             String
+  driverPhone            String
+  transporter            String
+  customerRepresentative String?
+  woNumber               String?
+  woDate                 DateTime?
+  isInspected            Boolean            @default(false)
+  notes                  String?
+  receivedByUserId       String?
+  company                Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal                   RentalDeal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  items                  InwardChallanItem[]
+  damageAssessments      DamageAssessment[]
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@unique([companyId, challanNumber])
+}
+
+model InwardChallanItem {
+  id                String            @id @default(uuid())
+  inwardChallanId   String
+  materialId        String
+  ownership         MaterialOwnership @default(OWNED)
+  supplierId        String?
+  qtyAsPerDc        Int               @default(0)
+  receivedQty       Int
+  acceptedQty       Int               @default(0)
+  damagedQty        Int               @default(0)
+  missingQty        Int               @default(0)
+  inspectionRemarks String?
+  inwardChallan     InwardChallan     @relation(fields: [inwardChallanId], references: [id], onDelete: Cascade)
+  material          Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt         DateTime          @default(now())
+
+  @@index([inwardChallanId, materialId])
+}
+
+model DamageAssessment {
+  id                   String        @id @default(uuid())
+  companyId            String
+  dealId               String
+  inwardChallanId      String
+  materialId           String
+  quantityDamaged      Int           @default(0)
+  quantityMissing      Int           @default(0)
+  repairChargePerUnit  Decimal       @default(0) @db.Decimal(10, 2)
+  replaceChargePerUnit Decimal       @default(0) @db.Decimal(10, 2)
+  totalChargeable      Decimal       @default(0) @db.Decimal(12, 2)
+  status               String        @default("PENDING_REVIEW") // PENDING_REVIEW, APPROVED, BILLED, WAIVED
+  remarks              String?
+  assessedByUserId     String?
+  approvedByUserId     String?
+  company              Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal                 RentalDeal    @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  inwardChallan        InwardChallan @relation(fields: [inwardChallanId], references: [id], onDelete: Cascade)
+  material             Material      @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([dealId, inwardChallanId])
+}
+
+// ---------------------------------------------------------------------------
+// 9. Monthly Rental Billing & Invoices
+// ---------------------------------------------------------------------------
+
+model RentalBillingPeriod {
+  id              String    @id @default(uuid())
+  companyId       String
+  periodName      String    // e.g. "October 2026"
+  startDate       DateTime  // e.g. 2026-10-01
+  endDate         DateTime  // e.g. 2026-10-31
+  executionStatus String    @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  errorLog        String?
+  executedAt      DateTime?
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoices        Invoice[]
+  createdAt       DateTime  @default(now())
+
+  @@unique([companyId, periodName])
+}
+
+model Invoice {
+  id                 String             @id @default(uuid())
+  companyId          String
+  customerId         String
+  dealId             String
+  billingPeriodId    String?
+  invoiceNumber      String
+  invoiceDate        DateTime           @default(now())
+  dueDate            DateTime
+  billingPeriodStart DateTime
+  billingPeriodEnd   DateTime
+  rentalDays         Int
+  status             InvoiceStatus      @default(DRAFT)
+  subtotal           Decimal            @db.Decimal(12, 2)
+  transportCharges   Decimal            @default(0) @db.Decimal(12, 2)
+  damageCharges      Decimal            @default(0) @db.Decimal(12, 2)
+  discountAmount     Decimal            @default(0) @db.Decimal(12, 2)
+  taxableAmount      Decimal            @db.Decimal(12, 2)
+  cgstRate           Decimal            @default(0) @db.Decimal(5, 2)
+  cgstAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  sgstRate           Decimal            @default(0) @db.Decimal(5, 2)
+  sgstAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  igstRate           Decimal            @default(0) @db.Decimal(5, 2)
+  igstAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  totalTaxAmount     Decimal            @db.Decimal(12, 2)
+  roundOff           Decimal            @default(0) @db.Decimal(6, 2)
+  totalAmount        Decimal            @db.Decimal(12, 2)
+  paidAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  outstandingAmount  Decimal            @db.Decimal(12, 2)
+  amountInWords      String
+  customerNotes      String?
+  termsAndConditions String?
+  approvedByUserId   String?
+  approvedAt         DateTime?
+  issuedByUserId     String?
+  issuedAt           DateTime?
+  sharingStatus      String             @default("NOT_SHARED") // NOT_SHARED, SENT_BY_EMAIL, SENT_BY_WHATSAPP
+  distributionMode   String?            // "PDF_EMAIL", "HARD_COPY_HANDOVER", "COURIER"
+  courierName        String?
+  docketNumber       String?
+  courierDate        DateTime?
+  deliveryDate       DateTime?
+  handoverToName     String?
+  company            Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer           Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  deal               RentalDeal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  billingPeriod      RentalBillingPeriod? @relation(fields: [billingPeriodId], references: [id], onDelete: SetNull)
+  items              InvoiceItem[]
+  recoveryActivities RecoveryActivity[]
+  paymentAllocations PaymentAllocation[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@unique([companyId, invoiceNumber])
+  @@unique([companyId, dealId, billingPeriodStart, billingPeriodEnd])
+}
+
+model InvoiceItem {
+  id                 String   @id @default(uuid())
+  invoiceId          String
+  materialId         String?
+  description        String
+  hsnCode            String   @default("995457")
+  quantity           Int
+  uom                String   @default("Nos")
+  rate               Decimal  @db.Decimal(10, 2)
+  perUnit            String   @default("Month") // "Month", "Day", "Trip"
+  taxableAmount      Decimal  @db.Decimal(12, 2)
+  cgstRate           Decimal  @default(0) @db.Decimal(5, 2)
+  cgstAmount         Decimal  @default(0) @db.Decimal(12, 2)
+  sgstRate           Decimal  @default(0) @db.Decimal(5, 2)
+  sgstAmount         Decimal  @default(0) @db.Decimal(12, 2)
+  igstRate           Decimal  @default(0) @db.Decimal(5, 2)
+  igstAmount         Decimal  @default(0) @db.Decimal(12, 2)
+  totalAmount        Decimal  @db.Decimal(12, 2)
+  rentalPeriodNotes  String?  // e.g. "Rent From 01/10/2026 to 31/10/2026 (One Month Rent)"
+  invoice            Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  material           Material? @relation(fields: [materialId], references: [id])
+  createdAt          DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+// ---------------------------------------------------------------------------
+// 10. Payments & Settlements
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id              String              @id @default(uuid())
+  companyId       String
+  customerId      String
+  paymentNumber   String
+  paymentDate     DateTime            @default(now())
+  amount          Decimal             @db.Decimal(12, 2)
+  paymentMethod   PaymentMethod       @default(NEFT)
+  referenceNumber String?
+  bankName        String?
+  status          String              @default("RECEIVED") // RECEIVED, CLEARED, BOUNCED
+  notes           String?
+  receivedByUserId String?
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer        Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  allocations     PaymentAllocation[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@unique([companyId, paymentNumber])
+}
+
+model PaymentAllocation {
+  id              String   @id @default(uuid())
+  paymentId       String
+  invoiceId       String
+  amountAllocated Decimal  @db.Decimal(12, 2)
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+
+  @@index([paymentId, invoiceId])
+}
+
+model CustomerSettlement {
+  id                   String           @id @default(uuid())
+  companyId            String
+  dealId               String           @unique
+  settlementDate       DateTime         @default(now())
+  totalRentalBilled    Decimal          @db.Decimal(12, 2)
+  totalDamageBilled    Decimal          @default(0) @db.Decimal(12, 2)
+  totalTransportBilled Decimal          @default(0) @db.Decimal(12, 2)
+  totalPaid            Decimal          @default(0) @db.Decimal(12, 2)
+  depositAdjusted      Decimal          @default(0) @db.Decimal(12, 2)
+  finalBalancePayable  Decimal          @default(0) @db.Decimal(12, 2)
+  status               SettlementStatus @default(DRAFT)
+  approvedByUserId     String?
+  remarks              String?
+  company              Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deal                 RentalDeal       @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// 11. Comprehensive Audit Trail
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id              String   @id @default(uuid())
+  companyId       String?
+  userId          String?
+  entityType      String   // "DEAL", "STOCK_MOVEMENT", "DELIVERY_CHALLAN", "INWARD_CHALLAN", "INVOICE", "PAYMENT", "SETTLEMENT", "CUSTOMER"
+  entityId        String
+  action          String   // "CREATE", "UPDATE", "DELETE", "APPROVE", "ISSUE", "REJECT", "DISPATCH", "RECEIVE_RETURN"
+  beforeStateJson String?
+  afterStateJson  String?
+  ipAddress       String?
+  reason          String?
+  company         Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, entityType, entityId])
+}
+
+// ---------------------------------------------------------------------------
+// 12. Quotations & Rate Sheets (Rental Process SOP Steps 4 & 5, Monika KRA)
+// ---------------------------------------------------------------------------
+
+model Quotation {
+  id                    String          @id @default(uuid())
+  companyId             String
+  quotationNumber       String
+  revisionNumber        Int             @default(1)
+  quotationDate         DateTime        @default(now())
+  validUntilDate        DateTime
+  leadId                String?
+  customerId            String?
+  dealId                String?
+  status                String          @default("DRAFT") // "DRAFT", "SHARED", "ACCEPTED", "REJECTED", "EXPIRED"
+  siteAddress           String?
+  tenureDurationDays    Int?
+  subtotal              Decimal         @db.Decimal(12, 2)
+  estimatedTransport    Decimal         @default(0) @db.Decimal(12, 2)
+  advanceDepositRequired Decimal        @default(0) @db.Decimal(12, 2)
+  gstPercentage         Decimal         @default(18) @db.Decimal(5, 2)
+  totalEstimatedAmount  Decimal         @db.Decimal(12, 2)
+  termsAndConditions    String?
+  notes                 String?
+  preparedByUserId      String?
+  company               Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead                  Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  customer              Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  deal                  RentalDeal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  items                 QuotationItem[]
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@unique([companyId, quotationNumber, revisionNumber])
+}
+
+model QuotationItem {
+  id             String    @id @default(uuid())
+  quotationId    String
+  materialId     String
+  quantity       Int
+  proposedMonthlyRate Decimal @db.Decimal(10, 2)
+  proposedDailyRate   Decimal @db.Decimal(10, 2)
+  hsnCode        String    @default("995457")
+  uom            String    @default("Nos")
+  remarks        String?
+  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  material       Material  @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+
+  @@index([quotationId, materialId])
+}
+
+// ---------------------------------------------------------------------------
+// 13. Security Cheques & PDCs Register (Rental Process SOP Step 7, Rohit/Monika KRA)
+// ---------------------------------------------------------------------------
+
+model CustomerCheque {
+  id              String   @id @default(uuid())
+  companyId       String
+  customerId      String
+  chequeNumber    String
+  bankName        String
+  branchName      String?
+  chequeType      String   @default("SECURITY_BLANK") // "SECURITY_BLANK", "PDC", "ADVANCE"
+  chequeDate      DateTime?
+  amount          Decimal? @db.Decimal(12, 2)
+  receivedDate    DateTime @default(now())
+  accountHolderName String?
+  isStampedAndSigned Boolean @default(true)
+  status          String   @default("IN_SAFE") // "IN_SAFE", "DEPOSITED", "CLEARED", "BOUNCED", "RETURNED_TO_CLIENT"
+  depositedDate   DateTime?
+  clearanceDate   DateTime?
+  notes           String?
+  fileKey         String?
+  receivedByUserId String?
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, customerId, status])
+}
+
+// ---------------------------------------------------------------------------
+// 14. Outstanding Payment Recovery Activities (Rental Process SOP Steps 24 & 25, Sunil KRA)
+// ---------------------------------------------------------------------------
+
+model RecoveryActivity {
+  id               String    @id @default(uuid())
+  companyId        String
+  customerId       String
+  invoiceId        String?
+  dealId           String?
+  activityType     String    // "PHONE_CALL", "MAIL_SENT", "SITE_VISIT", "OFFICE_VISIT", "WHATSAPP", "LEGAL_NOTICE"
+  contactPerson    String?
+  phone            String?
+  activityDate     DateTime  @default(now())
+  discussedSummary String
+  commitmentDate   DateTime?
+  commitmentAmount Decimal?  @db.Decimal(12, 2)
+  isCommitmentMet  Boolean   @default(false)
+  nextFollowUpDate DateTime?
+  performedByUserId String?
+  company          Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer         Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  invoice          Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  deal             RentalDeal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+
+  @@index([companyId, customerId, activityDate])
+}
+
+// ---------------------------------------------------------------------------
+// 15. Stock vs Challan Book Reconciliation Logs (Rental Process SOP Step 15, Rohit KRA)
+// ---------------------------------------------------------------------------
+
+model StockReconciliationLog {
+  id              String   @id @default(uuid())
+  companyId       String
+  reconciledMonth String   // "2026-10"
+  totalPhysicalQty Int
+  totalDcDispatchedQty Int
+  totalInwardReceivedQty Int
+  activeOnRentQty Int
+  shortfallQty    Int      @default(0)
+  damagedBentQty  Int      @default(0)
+  reconciliationStatus String @default("BALANCED") // "BALANCED", "DISCREPANCY_DETECTED", "ADJUSTED"
+  remarks         String?
+  reconciledByUserId String?
+  reconciledAt    DateTime @default(now())
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+
+  @@unique([companyId, reconciledMonth])
+}

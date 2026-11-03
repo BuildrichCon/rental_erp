@@ -1,0 +1,397 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../common/prisma.js';
+import { authenticate } from '../../middleware/auth.js';
+import { authorizeRoles } from '../../middleware/rbac.js';
+import { Role, LeadSource, LeadStatus, TransportResponsibility, CustomerType, MaterialOwnership, DealStatus } from '@prisma/client';
+import { AppError } from '../../common/errors.js';
+import { recordAuditLog } from '../../common/audit.js';
+
+export const leadsRouter = Router();
+
+// GET /api/v1/leads
+leadsRouter.get('/', authenticate, async (req, res, next) => {
+  try {
+    const { status, source } = req.query;
+    const where: any = { companyId: req.user!.companyId };
+
+    if (status) where.status = status as LeadStatus;
+    if (source) where.source = source as LeadSource;
+
+    const leads = await prisma.lead.findMany({
+      where,
+      include: {
+        activities: { orderBy: { createdAt: 'desc' }, take: 3 },
+        customer: {
+          include: {
+            documents: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // Fetch mandatory policies for this company to check document compliance
+    const policies = await prisma.customerDocumentPolicy.findMany({
+      where: { companyId: req.user!.companyId, isMandatory: true },
+    });
+
+    const enrichedLeads = leads.map((lead) => {
+      let isDocsVerified = false;
+      let missingDocs: string[] = [];
+
+      if (lead.customer) {
+        const custPolicies = policies.filter((p) => p.customerType === lead.customer!.customerType);
+        if (custPolicies.length > 0) {
+          missingDocs = custPolicies
+            .filter((p) => {
+              const doc = lead.customer!.documents.find((d) => d.documentType === p.documentType);
+              return !doc || doc.verificationStatus !== 'VERIFIED';
+            })
+            .map((p) => p.documentType);
+          isDocsVerified = missingDocs.length === 0;
+        } else {
+          isDocsVerified = true;
+        }
+      }
+
+      return {
+        ...lead,
+        isDocsVerified,
+        missingDocs,
+      };
+    });
+
+    return res.json({ success: true, leads: enrichedLeads });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/leads
+const createLeadSchema = z.object({
+  customerName: z.string().min(2, 'Customer name must be at least 2 characters'),
+  contactPerson: z.string().min(2, 'Contact person must be at least 2 characters'),
+  contactPhone: z.string().min(10, 'Contact mobile must be at least 10 digits'),
+  contactEmail: z.string().email('Invalid email address').optional().or(z.literal('')).nullable(),
+  siteAddress: z.string().min(1, 'Site address is required'),
+  siteCity: z.string().default('Pune'),
+  siteState: z.string().default('Maharashtra'),
+  siteStateCode: z.string().default('27'),
+  source: z.nativeEnum(LeadSource).default(LeadSource.DIRECT_VISIT),
+  expectedStartDate: z.string().optional().or(z.literal('')).nullable(),
+  expectedDurationDays: z.number().int().optional(),
+  requestedMaterialsJson: z.string().optional(),
+  transportResponsibility: z.nativeEnum(TransportResponsibility).default(TransportResponsibility.CUSTOMER_ARRANGED),
+  transportMode: z.string().optional(),
+  estimatedTransportCharge: z.number().default(0),
+  followUpDate: z.string().optional().or(z.literal('')).nullable(),
+  notes: z.string().optional(),
+});
+
+leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
+  try {
+    const data = createLeadSchema.parse(req.body);
+
+    const count = await prisma.lead.count({ where: { companyId: req.user!.companyId } });
+    const leadNumber = `LEAD-${(count + 1).toString().padStart(4, '0')}`;
+
+    const lead = await prisma.lead.create({
+      data: {
+        ...data,
+        contactEmail: data.contactEmail || null,
+        companyId: req.user!.companyId,
+        leadNumber,
+        expectedStartDate: data.expectedStartDate ? new Date(data.expectedStartDate) : null,
+        followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
+        assignedUserId: req.user!.id,
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'LEAD',
+      entityId: lead.id,
+      action: 'CREATE',
+      afterState: lead,
+      reason: `Lead ${leadNumber} created for ${data.customerName}`,
+    });
+
+    return res.status(201).json({ success: true, lead });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/leads/:id
+leadsRouter.get('/:id', authenticate, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const lead = await prisma.lead.findFirst({
+      where: { id, companyId: req.user!.companyId },
+      include: {
+        activities: { orderBy: { createdAt: 'desc' } },
+        customer: true,
+      },
+    });
+
+    if (!lead) throw new AppError('Lead not found', 404);
+
+    return res.json({ success: true, lead });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/v1/leads/:id
+const updateLeadSchema = z.object({
+  customerName: z.string().min(2).optional(),
+  contactPerson: z.string().min(2).optional(),
+  contactPhone: z.string().min(10).optional(),
+  contactEmail: z.string().email().optional().or(z.literal('')).nullable(),
+  siteAddress: z.string().min(1).optional(),
+  siteCity: z.string().optional(),
+  siteState: z.string().optional(),
+  siteStateCode: z.string().optional(),
+  source: z.nativeEnum(LeadSource).optional(),
+  expectedStartDate: z.string().optional().or(z.literal('')).nullable(),
+  expectedDurationDays: z.number().int().optional(),
+  requestedMaterialsJson: z.string().optional().nullable(),
+  transportResponsibility: z.nativeEnum(TransportResponsibility).optional(),
+  transportMode: z.string().optional(),
+  estimatedTransportCharge: z.number().optional(),
+  followUpDate: z.string().optional().or(z.literal('')).nullable(),
+  notes: z.string().optional(),
+  status: z.nativeEnum(LeadStatus).optional(),
+});
+
+leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = updateLeadSchema.parse(req.body);
+
+    const lead = await prisma.lead.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!lead) throw new AppError('Lead not found', 404);
+
+    const updated = await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        ...data,
+        contactEmail: data.contactEmail !== undefined ? (data.contactEmail || null) : lead.contactEmail,
+        expectedStartDate: data.expectedStartDate ? new Date(data.expectedStartDate) : lead.expectedStartDate,
+        followUpDate: data.followUpDate ? new Date(data.followUpDate) : lead.followUpDate,
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'LEAD',
+      entityId: lead.id,
+      action: 'UPDATE',
+      afterState: updated,
+      reason: `Lead ${lead.leadNumber} details updated`,
+    });
+
+    return res.json({ success: true, lead: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/leads/:id/activity
+const activitySchema = z.object({
+  activityType: z.string().default('CALL'),
+  details: z.string().min(2),
+  nextFollowUpAt: z.string().optional(),
+  status: z.nativeEnum(LeadStatus).optional(),
+});
+
+leadsRouter.post('/:id/activity', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = activitySchema.parse(req.body);
+
+    const lead = await prisma.lead.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!lead) throw new AppError('Lead not found', 404);
+
+    const activity = await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        userId: req.user!.id,
+        activityType: data.activityType,
+        details: data.details,
+        nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
+      },
+    });
+
+    const updateData: any = {};
+    if (data.status) updateData.status = data.status;
+    if (data.nextFollowUpAt) updateData.followUpDate = new Date(data.nextFollowUpAt);
+
+    if (Object.keys(updateData).length > 0) {
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: updateData,
+      });
+    }
+
+    return res.json({ success: true, activity });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/leads/:id/convert (Convert Lead to Customer & Deal)
+const convertSchema = z.object({
+  customerType: z.nativeEnum(CustomerType).default(CustomerType.PROPRIETORSHIP),
+  gstin: z.string().optional(),
+  pan: z.string().optional(),
+});
+
+leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = convertSchema.parse(req.body);
+
+    const lead = await prisma.lead.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!lead) throw new AppError('Lead not found', 404);
+
+    if (lead.convertedCustomerId) {
+      throw new AppError('Lead has already been converted', 400);
+    }
+
+    // Check if customer already exists by phone
+    let customer = await prisma.customer.findFirst({
+      where: { companyId: req.user!.companyId, contactPhone: lead.contactPhone },
+    });
+
+    if (!customer) {
+      const cCount = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
+      const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+
+      customer = await prisma.customer.create({
+        data: {
+          companyId: req.user!.companyId,
+          customerCode,
+          customerType: data.customerType,
+          legalName: lead.customerName,
+          gstin: data.gstin,
+          pan: data.pan,
+          billingAddress: lead.siteAddress,
+          billingCity: lead.siteCity,
+          billingState: lead.siteState,
+          billingStateCode: lead.siteStateCode,
+          billingPincode: '411057',
+          shippingAddress: lead.siteAddress,
+          shippingCity: lead.siteCity,
+          shippingState: lead.siteState,
+          shippingStateCode: lead.siteStateCode,
+          shippingPincode: '411057',
+          contactPerson: lead.contactPerson,
+          contactPhone: lead.contactPhone,
+          contactEmail: lead.contactEmail,
+        },
+      });
+    }
+
+    // Check if a Deal already exists for this lead
+    let deal = await prisma.rentalDeal.findFirst({
+      where: { companyId: req.user!.companyId, customerId: customer.id, siteAddress: lead.siteAddress },
+      include: { items: true },
+    });
+
+    if (!deal) {
+      const dealCount = await prisma.rentalDeal.count({ where: { companyId: req.user!.companyId } });
+      const currentYear = new Date().getFullYear();
+      const nextYearShort = (currentYear + 1).toString().slice(-2);
+      const yearPrefix = `${currentYear.toString().slice(-2)}-${nextYearShort}`;
+      const dealNumber = `DEAL/${(dealCount + 1).toString().padStart(3, '0')}/${yearPrefix}`;
+
+      // Parse material requirements from lead if present
+      let itemsToCreate: any[] = [];
+      if (lead.requestedMaterialsJson) {
+        try {
+          const reqs = JSON.parse(lead.requestedMaterialsJson);
+          if (Array.isArray(reqs)) {
+            for (const r of reqs) {
+              const mat = await prisma.material.findUnique({ where: { id: r.materialId } });
+              if (mat) {
+                itemsToCreate.push({
+                  materialId: mat.id,
+                  ownership: MaterialOwnership.OWNED,
+                  requestedQty: Number(r.requestedQty) || 1,
+                  approvedQty: Number(r.requestedQty) || 1,
+                  agreedMonthlyRate: mat.defaultMonthlyRate || 150,
+                  agreedDailyRate: mat.defaultDailyRate || 6,
+                  hsnCode: mat.hsnCode || '995457',
+                });
+              }
+            }
+          }
+        } catch (e) {
+          console.error('Failed to parse requested materials for deal creation', e);
+        }
+      }
+
+      deal = await prisma.rentalDeal.create({
+        data: {
+          companyId: req.user!.companyId,
+          customerId: customer.id,
+          dealNumber,
+          status: DealStatus.DRAFT,
+          siteAddress: lead.siteAddress,
+          siteCity: lead.siteCity || 'Pune',
+          siteState: lead.siteState || 'Maharashtra',
+          siteStateCode: lead.siteStateCode || '27',
+          rentalStartDate: lead.expectedStartDate || new Date(),
+          transportResponsibility: lead.transportResponsibility || TransportResponsibility.CUSTOMER_ARRANGED,
+          transportMode: lead.transportMode || 'Customer Vehicle',
+          agreedTransportCharge: lead.estimatedTransportCharge || 0,
+          remarks: `Auto-generated deal from lead ${lead.leadNumber}`,
+          items: itemsToCreate.length > 0 ? { create: itemsToCreate } : undefined,
+        },
+        include: { items: true },
+      });
+
+      await recordAuditLog({
+        companyId: req.user!.companyId,
+        userId: req.user!.id,
+        entityType: 'DEAL',
+        entityId: deal.id,
+        action: 'CREATE',
+        afterState: deal,
+        reason: `Draft Deal ${deal.dealNumber} automatically generated from Lead ${lead.leadNumber}`,
+      });
+    }
+
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        status: LeadStatus.WON,
+        convertedCustomerId: customer.id,
+        convertedDealId: deal.id,
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'LEAD',
+      entityId: lead.id,
+      action: 'CONVERT',
+      reason: `Lead ${lead.leadNumber} converted to customer ${customer.customerCode} and created deal ${deal.dealNumber}`,
+    });
+
+    return res.json({ success: true, customer, deal });
+  } catch (error) {
+    next(error);
+  }
+});

@@ -1,0 +1,213 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../common/prisma.js';
+import { authenticate } from '../../middleware/auth.js';
+import { authorizeRoles } from '../../middleware/rbac.js';
+import { Role, CustomerType, DocumentVerificationStatus } from '@prisma/client';
+import { AppError } from '../../common/errors.js';
+import { recordAuditLog } from '../../common/audit.js';
+
+export const customersRouter = Router();
+
+// GET /api/v1/customers/document-policies
+customersRouter.get('/document-policies', authenticate, async (req, res, next) => {
+  try {
+    const policies = await prisma.customerDocumentPolicy.findMany({
+      where: { companyId: req.user!.companyId },
+      orderBy: [{ customerType: 'asc' }, { documentType: 'asc' }],
+    });
+    return res.json({ success: true, policies });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/customers/document-policies (Admin configure)
+const policySchema = z.object({
+  customerType: z.nativeEnum(CustomerType),
+  documentType: z.string().min(2),
+  isMandatory: z.boolean(),
+  description: z.string().optional(),
+});
+
+customersRouter.post('/document-policies', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {
+  try {
+    const data = policySchema.parse(req.body);
+    const policy = await prisma.customerDocumentPolicy.upsert({
+      where: {
+        companyId_customerType_documentType: {
+          companyId: req.user!.companyId,
+          customerType: data.customerType,
+          documentType: data.documentType,
+        },
+      },
+      update: {
+        isMandatory: data.isMandatory,
+        description: data.description,
+      },
+      create: {
+        companyId: req.user!.companyId,
+        customerType: data.customerType,
+        documentType: data.documentType,
+        isMandatory: data.isMandatory,
+        description: data.description,
+      },
+    });
+
+    return res.json({ success: true, policy });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/customers
+customersRouter.get('/', authenticate, async (req, res, next) => {
+  try {
+    const { search, status } = req.query;
+    const where: any = { companyId: req.user!.companyId };
+
+    if (search) {
+      where.OR = [
+        { legalName: { contains: String(search), mode: 'insensitive' } },
+        { customerCode: { contains: String(search), mode: 'insensitive' } },
+        { gstin: { contains: String(search), mode: 'insensitive' } },
+        { contactPhone: { contains: String(search) } },
+      ];
+    }
+
+    if (status) {
+      where.isActive = status === 'active';
+    }
+
+    const customers = await prisma.customer.findMany({
+      where,
+      include: {
+        documents: true,
+        _count: { select: { deals: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const results = customers.map((c) => {
+      const verifiedDocs = c.documents.filter((d) => d.verificationStatus === DocumentVerificationStatus.VERIFIED).length;
+      return {
+        ...c,
+        totalDocs: c.documents.length,
+        verifiedDocs,
+      };
+    });
+
+    return res.json({ success: true, customers: results });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/customers/:id
+customersRouter.get('/:id', authenticate, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const customer = await prisma.customer.findFirst({
+      where: { id, companyId: req.user!.companyId },
+      include: {
+        documents: true,
+        deals: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        },
+      },
+    });
+
+    if (!customer) throw new AppError('Customer not found', 404);
+
+    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
+      where: {
+        companyId: req.user!.companyId,
+        customerType: customer.customerType,
+        isMandatory: true,
+      },
+    });
+
+    const checklist = mandatoryPolicies.map((p) => {
+      const uploadedDoc = customer.documents.find((d) => d.documentType === p.documentType);
+      return {
+        documentType: p.documentType,
+        description: p.description,
+        isMandatory: true,
+        isUploaded: !!uploadedDoc,
+        status: uploadedDoc ? uploadedDoc.verificationStatus : 'MISSING',
+        docId: uploadedDoc ? uploadedDoc.id : null,
+      };
+    });
+
+    const isComplianceComplete = checklist.every((item) => item.status === DocumentVerificationStatus.VERIFIED);
+
+    return res.json({
+      success: true,
+      customer,
+      checklist,
+      isComplianceComplete,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/customers
+const createCustomerSchema = z.object({
+  customerType: z.nativeEnum(CustomerType),
+  legalName: z.string().min(2),
+  tradeName: z.string().optional(),
+  gstin: z.string().optional(),
+  pan: z.string().optional(),
+  billingAddress: z.string().min(5),
+  billingCity: z.string().min(2),
+  billingState: z.string().min(2),
+  billingStateCode: z.string().min(2),
+  billingPincode: z.string().min(5),
+  shippingAddress: z.string().optional(),
+  shippingCity: z.string().optional(),
+  shippingState: z.string().optional(),
+  shippingStateCode: z.string().optional(),
+  shippingPincode: z.string().optional(),
+  contactPerson: z.string().min(2),
+  contactPhone: z.string().min(10),
+  contactEmail: z.string().email().optional(),
+  creditPeriodDays: z.number().int().default(30),
+});
+
+customersRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
+  try {
+    const data = createCustomerSchema.parse(req.body);
+
+    const count = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
+    const customerCode = `CUST-${(count + 1).toString().padStart(3, '0')}`;
+
+    const customer = await prisma.customer.create({
+      data: {
+        ...data,
+        companyId: req.user!.companyId,
+        customerCode,
+        shippingAddress: data.shippingAddress || data.billingAddress,
+        shippingCity: data.shippingCity || data.billingCity,
+        shippingState: data.shippingState || data.billingState,
+        shippingStateCode: data.shippingStateCode || data.billingStateCode,
+        shippingPincode: data.shippingPincode || data.billingPincode,
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'CUSTOMER',
+      entityId: customer.id,
+      action: 'CREATE',
+      afterState: customer,
+      reason: 'Customer created',
+    });
+
+    return res.status(201).json({ success: true, customer });
+  } catch (error) {
+    next(error);
+  }
+});

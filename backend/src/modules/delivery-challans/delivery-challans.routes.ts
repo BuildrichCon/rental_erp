@@ -1,0 +1,417 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../common/prisma.js';
+import { authenticate } from '../../middleware/auth.js';
+import { authorizeRoles } from '../../middleware/rbac.js';
+import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus, TransportResponsibility } from '@prisma/client';
+import { AppError } from '../../common/errors.js';
+import { recordAuditLog } from '../../common/audit.js';
+
+export const deliveryChallansRouter = Router();
+
+// GET /api/v1/delivery-challans/public/:id (Unauthenticated public link for customer to view/download DC)
+deliveryChallansRouter.get('/public/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const challan = await prisma.deliveryChallan.findUnique({
+      where: { id },
+      include: {
+        company: true,
+        deal: {
+          include: {
+            customer: true,
+          },
+        },
+        items: {
+          include: {
+            material: true,
+          },
+        },
+      },
+    });
+
+    if (!challan) throw new AppError('Delivery challan not found', 404);
+
+    return res.json({ success: true, challan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/delivery-challans
+deliveryChallansRouter.get('/', authenticate, async (req, res, next) => {
+  try {
+    const { dealId } = req.query;
+    const where: any = { companyId: req.user!.companyId };
+    if (dealId) where.dealId = String(dealId);
+
+    const challans = await prisma.deliveryChallan.findMany({
+      where,
+      include: {
+        deal: { include: { customer: true } },
+        items: { include: { material: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({ success: true, challans });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/delivery-challans/:id
+deliveryChallansRouter.get('/:id', authenticate, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const challan = await prisma.deliveryChallan.findFirst({
+      where: { id, companyId: req.user!.companyId },
+      include: {
+        company: true,
+        deal: { include: { customer: true } },
+        items: { include: { material: true } },
+      },
+    });
+
+    if (!challan) throw new AppError('Delivery challan not found', 404);
+
+    return res.json({ success: true, challan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/delivery-challans (Create and post dispatch transactionally)
+const createChallanSchema = z.object({
+  dealId: z.string().uuid(),
+  vehicleNumber: z.string().min(3),
+  driverName: z.string().min(2),
+  driverPhone: z.string().min(5),
+  transporter: z.string().min(2),
+  transportMode: z.string().optional(),
+  transportResponsibility: z.nativeEnum(TransportResponsibility).default(TransportResponsibility.CUSTOMER_ARRANGED),
+  poNumber: z.string().optional(),
+  poDate: z.string().optional(),
+  customerSignName: z.string().optional(),
+  notes: z.string().optional(),
+  items: z.array(
+    z.object({
+      materialId: z.string().uuid(),
+      ownership: z.nativeEnum(MaterialOwnership).default(MaterialOwnership.OWNED),
+      supplierId: z.string().uuid().optional(),
+      quantity: z.number().int().positive(),
+      remarks: z.string().optional(),
+    })
+  ),
+});
+
+deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const data = createChallanSchema.parse(req.body);
+
+    const deal = await prisma.rentalDeal.findFirst({
+      where: { id: data.dealId, companyId: req.user!.companyId },
+      include: { customer: true, items: true },
+    });
+    if (!deal) throw new AppError('Rental deal not found', 404);
+
+    const allowedStatuses: DealStatus[] = [
+      DealStatus.APPROVED,
+      DealStatus.STOCK_CONFIRMED,
+      DealStatus.READY_FOR_DISPATCH,
+      DealStatus.PARTIALLY_DISPATCHED,
+      DealStatus.DISPATCHED,
+      DealStatus.ACTIVE_RENTAL,
+    ];
+
+    if (!allowedStatuses.includes(deal.status)) {
+      throw new AppError(`Cannot dispatch for deal with status '${deal.status}'. Deal must be approved or in active rental.`, 400);
+    }
+
+    // SOP Step 8 & Gap G-03: Advance payment verification barrier
+    if (Number(deal.securityDeposit) > 0 && !deal.isAdvanceVerified) {
+      throw new AppError(
+        `Material dispatch BLOCKED by SOP Step 8: 1-Month advance payment / deposit (₹${Number(deal.securityDeposit).toLocaleString('en-IN')}) must be confirmed and verified by Accounts before dispatch.`,
+        400
+      );
+    }
+
+    // Validate supplier requirement on items
+    for (const item of data.items) {
+      if (item.ownership === MaterialOwnership.SUPPLIER_OWNED && !item.supplierId) {
+        throw new AppError('Supplier selection is required for supplier-owned material dispatch.', 400);
+      }
+    }
+
+    const company = await prisma.company.findUnique({ where: { id: req.user!.companyId } });
+    let location = await prisma.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({
+        data: {
+          companyId: req.user!.companyId,
+          name: 'Main Yard',
+          code: 'MAIN_YARD',
+        },
+      });
+    }
+
+    // Generate Challan Number: e.g. DC/283/2026-27 (Collision-proof)
+    const prefix = company?.dcPrefix || 'DC';
+    let seq = (await prisma.deliveryChallan.count({ where: { companyId: req.user!.companyId } })) + 1;
+    let challanNumber = `${prefix}/${seq.toString().padStart(3, '0')}/2026-27`;
+    while (await prisma.deliveryChallan.findFirst({ where: { companyId: req.user!.companyId, challanNumber } })) {
+      seq++;
+      challanNumber = `${prefix}/${seq.toString().padStart(3, '0')}/2026-27`;
+    }
+
+    // Execute in PostgreSQL transaction
+    const deliveryChallan = await prisma.$transaction(async (tx) => {
+      // 1. Create Delivery Challan
+      const dc = await tx.deliveryChallan.create({
+        data: {
+          companyId: req.user!.companyId,
+          dealId: data.dealId,
+          challanNumber,
+          challanDate: new Date(),
+          vehicleNumber: data.vehicleNumber,
+          driverName: data.driverName,
+          driverPhone: data.driverPhone,
+          transporter: data.transporter,
+          transportMode: data.transportMode,
+          transportResponsibility: data.transportResponsibility,
+          siteAddress: deal.siteAddress,
+          poNumber: data.poNumber,
+          poDate: data.poDate ? new Date(data.poDate) : null,
+          customerSignName: data.customerSignName,
+          isFinalized: true,
+          notes: data.notes,
+          createdByUserId: req.user!.id,
+          items: {
+            create: data.items.map((i) => ({
+              materialId: i.materialId,
+              ownership: i.ownership,
+              supplierId: i.supplierId,
+              quantity: i.quantity,
+              uom: 'Nos',
+              remarks: i.remarks,
+            })),
+          },
+        },
+        include: { items: { include: { material: true } } },
+      });
+
+      // 2. Perform Stock Ledger Movements
+      for (const item of data.items) {
+        const balance = await tx.stockBalance.findFirst({
+          where: {
+            companyId: req.user!.companyId,
+            materialId: item.materialId,
+            ownership: item.ownership,
+            supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+          },
+        });
+
+        const reservedDeduction = balance && balance.reservedQty >= item.quantity ? item.quantity : (balance?.reservedQty || 0);
+        const availableDeduction = item.quantity - reservedDeduction;
+
+        if (balance) {
+          await tx.stockBalance.update({
+            where: { id: balance.id },
+            data: {
+              reservedQty: { decrement: reservedDeduction },
+              availableQty: { decrement: availableDeduction },
+              rentedOutQty: { increment: item.quantity },
+            },
+          });
+        } else {
+          await tx.stockBalance.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+              availableQty: 0,
+              reservedQty: 0,
+              rentedOutQty: item.quantity,
+            },
+          });
+        }
+
+        await tx.stockMovement.create({
+          data: {
+            companyId: req.user!.companyId,
+            locationId: location.id,
+            materialId: item.materialId,
+            ownership: item.ownership,
+            supplierId: item.supplierId,
+            movementType: MovementType.DISPATCH,
+            quantity: item.quantity,
+            fromStatus: InventoryStatus.RESERVED,
+            toStatus: InventoryStatus.RENTED_OUT,
+            referenceType: 'DELIVERY_CHALLAN',
+            referenceId: dc.id,
+            notes: `Dispatched via ${challanNumber} to ${deal.customer.legalName}`,
+            performedByUserId: req.user!.id,
+          },
+        });
+
+        const dealItem = await tx.rentalDealItem.findFirst({
+          where: { dealId: data.dealId, materialId: item.materialId },
+        });
+        if (dealItem) {
+          await tx.rentalDealItem.update({
+            where: { id: dealItem.id },
+            data: { dispatchedQty: { increment: item.quantity } },
+          });
+        }
+      }
+
+      const allDealItems = await tx.rentalDealItem.findMany({ where: { dealId: data.dealId } });
+      const isFullyDispatched = allDealItems.every((di) => di.dispatchedQty >= di.approvedQty);
+
+      await tx.rentalDeal.update({
+        where: { id: data.dealId },
+        data: {
+          status: isFullyDispatched ? DealStatus.ACTIVE_RENTAL : DealStatus.PARTIALLY_DISPATCHED,
+        },
+      });
+
+      return dc;
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'DELIVERY_CHALLAN',
+      entityId: deliveryChallan.id,
+      action: 'DISPATCH',
+      afterState: deliveryChallan,
+      reason: `Dispatched delivery challan ${deliveryChallan.challanNumber}`,
+    });
+
+    const fullChallan = await prisma.deliveryChallan.findUnique({
+      where: { id: deliveryChallan.id },
+      include: {
+        company: true,
+        deal: { include: { customer: true } },
+        items: { include: { material: true } },
+      },
+    });
+
+    return res.status(201).json({ success: true, deliveryChallan: fullChallan || deliveryChallan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/v1/delivery-challans/:id/acknowledge
+// Step 11 & 12 of SOP: Driver sign-off / Customer stamped DC copy & dispatch confirmation
+const acknowledgeDcSchema = z.object({
+  ackStatus: z.enum(['SIGNED_BY_DRIVER', 'STAMPED_COPY_RECEIVED']),
+  customerSignName: z.string().optional(),
+  stampedCopyUrl: z.string().optional(),
+  dispatchEmailSent: z.boolean().default(false),
+});
+
+deliveryChallansRouter.patch('/:id/acknowledge', authenticate, authorizeRoles('ADMIN', 'STORE', 'RENTAL_LEAD'), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = acknowledgeDcSchema.parse(req.body);
+
+    const existing = await prisma.deliveryChallan.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+
+    if (!existing) throw new AppError('Delivery challan not found', 404);
+
+    const updated = await prisma.deliveryChallan.update({
+      where: { id },
+      data: {
+        ackStatus: data.ackStatus,
+        customerSignName: data.customerSignName || existing.customerSignName,
+        stampedCopyUrl: data.stampedCopyUrl || existing.stampedCopyUrl,
+        dispatchEmailSent: data.dispatchEmailSent,
+      },
+    });
+
+    // If client stamped & signed copy is received, activate the rental deal for billing
+    if (data.ackStatus === 'STAMPED_COPY_RECEIVED') {
+      await prisma.rentalDeal.update({
+        where: { id: existing.dealId },
+        data: {
+          status: DealStatus.ACTIVE_RENTAL,
+        },
+      });
+    }
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'DELIVERY_CHALLAN',
+      entityId: updated.id,
+      action: 'ACKNOWLEDGE',
+      beforeState: existing,
+      afterState: updated,
+      reason: `Updated DC acknowledgment status to ${data.ackStatus}`,
+    });
+
+    return res.json({ success: true, deliveryChallan: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/delivery-challans/:id/send-to-accounts
+// Storekeeper handoff: Sends verified dispatch & deal to Accounts department for invoicing
+deliveryChallansRouter.post('/:id/send-to-accounts', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.deliveryChallan.findFirst({
+      where: { id, companyId: req.user!.companyId },
+      include: { deal: true },
+    });
+
+    if (!existing) throw new AppError('Delivery challan not found', 404);
+
+    const now = new Date();
+    const updatedChallan = await prisma.deliveryChallan.update({
+      where: { id },
+      data: {
+        isSentToAccounts: true,
+        sentToAccountsAt: now,
+        sentToAccountsByUserId: req.user!.id,
+      },
+    });
+
+    // Also mark the deal as handed over to Accounts
+    const updatedDeal = await prisma.rentalDeal.update({
+      where: { id: existing.dealId },
+      data: {
+        isSentToAccounts: true,
+        sentToAccountsAt: now,
+        sentToAccountsByUserId: req.user!.id,
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'DELIVERY_CHALLAN',
+      entityId: updatedChallan.id,
+      action: 'SEND_TO_ACCOUNTS',
+      beforeState: existing,
+      afterState: updatedChallan,
+      reason: `Storekeeper sent DC ${existing.challanNumber} and Deal ${existing.deal?.dealNumber} to Accounts Department for billing`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Delivery Challan ${existing.challanNumber} sent to Accounts Department for invoicing.`,
+      deliveryChallan: updatedChallan,
+      deal: updatedDeal,
+    });
+  } catch (error) {
+    next(error);
+  }
+});

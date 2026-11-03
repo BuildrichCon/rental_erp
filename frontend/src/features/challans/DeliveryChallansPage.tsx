@@ -1,0 +1,812 @@
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { apiRequest } from '../../lib/api';
+import {
+  Printer,
+  Eye,
+  ShieldCheck,
+  Share2,
+  Plus,
+  Truck,
+  FileCheck,
+  CheckCircle2,
+  Download,
+  UploadCloud,
+  Trash2,
+  X,
+  Send,
+  Search,
+  RefreshCw,
+} from 'lucide-react';
+import { ShareChallanModal } from './ShareChallanModal';
+import { CreateDeliveryChallanModal } from './CreateDeliveryChallanModal';
+import { ConfirmModal } from '../../components/ConfirmModal';
+
+export const DeliveryChallansPage: React.FC = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const isStoreUser = user?.role === 'STORE' || user?.role === 'ADMIN';
+
+  const [challans, setChallans] = useState<any[]>([]);
+  const [selectedChallan, setSelectedChallan] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [shareModalChallan, setShareModalChallan] = useState<any | null>(null);
+  const [ackModalChallan, setAckModalChallan] = useState<any | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<{ name: string; size: number } | null>(null);
+  const [viewingDocUrl, setViewingDocUrl] = useState<string | null>(null);
+  const [sendingAccountsId, setSendingAccountsId] = useState<string | null>(null);
+  const [sendToAccountsAfterAck, setSendToAccountsAfterAck] = useState(true);
+
+  // Send to Accounts Confirmation Modal State
+  const [accountsChallanConfirm, setAccountsChallanConfirm] = useState<{ id: string; challanNumber: string } | null>(null);
+  const [showAccountsChallanModal, setShowAccountsChallanModal] = useState(false);
+
+  // Search & Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [ackFilter, setAckFilter] = useState('ALL');
+
+  const [ackFormData, setAckFormData] = useState({
+    ackStatus: 'STAMPED_COPY_RECEIVED',
+    customerSignName: '',
+    stampedCopyUrl: '',
+    dispatchEmailSent: true,
+  });
+
+  useEffect(() => {
+    fetchChallans();
+  }, []);
+
+  const fetchChallans = () => {
+    setLoading(true);
+    apiRequest('/delivery-challans')
+      .then((res) => setChallans(res.challans || []))
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to load delivery challans');
+      })
+      .finally(() => setLoading(false));
+  };
+
+  const openPreview = (challanId: string) => {
+    apiRequest(`/delivery-challans/${challanId}`)
+      .then((res) => setSelectedChallan(res.challan))
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to load challan preview');
+      });
+  };
+
+  const handleSendToAccounts = (challanId: string, challanNumber: string) => {
+    setAccountsChallanConfirm({ id: challanId, challanNumber });
+    setShowAccountsChallanModal(true);
+  };
+
+  const confirmSendChallanToAccounts = async () => {
+    if (!accountsChallanConfirm) return;
+    const challanId = accountsChallanConfirm.id;
+    setSendingAccountsId(challanId);
+    try {
+      const res = await apiRequest(`/delivery-challans/${challanId}/send-to-accounts`, {
+        method: 'POST',
+      });
+      toast.success(res.message || 'Challan and deal successfully sent to Accounts Department!');
+      setShowAccountsChallanModal(false);
+      setAccountsChallanConfirm(null);
+      fetchChallans();
+      if (selectedChallan && selectedChallan.id === challanId) {
+        setSelectedChallan({ ...selectedChallan, isSentToAccounts: true });
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to send to Accounts Department.');
+    } finally {
+      setSendingAccountsId(null);
+    }
+  };
+
+  const handleUpdateAck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ackModalChallan) return;
+    try {
+      await apiRequest(`/delivery-challans/${ackModalChallan.id}/acknowledge`, {
+        method: 'PATCH',
+        body: JSON.stringify(ackFormData),
+      });
+
+      if (sendToAccountsAfterAck) {
+        try {
+          await apiRequest(`/delivery-challans/${ackModalChallan.id}/send-to-accounts`, {
+            method: 'POST',
+          });
+        } catch (accErr) {
+          console.warn('Auto send to accounts notice:', accErr);
+        }
+      }
+
+      toast.success('Delivery acknowledgment status updated & processed successfully!');
+      setAckModalChallan(null);
+      fetchChallans();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update acknowledgment.');
+    }
+  };
+
+  const filteredChallans = challans.filter((c) => {
+    const q = searchQuery.toLowerCase().trim();
+    const matchQuery =
+      !q ||
+      (c.challanNumber && c.challanNumber.toLowerCase().includes(q)) ||
+      (c.deal?.customer?.legalName && c.deal.customer.legalName.toLowerCase().includes(q)) ||
+      (c.siteAddress && c.siteAddress.toLowerCase().includes(q)) ||
+      (c.vehicleNumber && c.vehicleNumber.toLowerCase().includes(q)) ||
+      (c.driverName && c.driverName.toLowerCase().includes(q));
+
+    const matchAck =
+      ackFilter === 'ALL' ||
+      (ackFilter === 'PENDING' && !c.ackStatus) ||
+      c.ackStatus === ackFilter;
+
+    return matchQuery && matchAck;
+  });
+
+  return (
+    <div className="space-y-5 max-w-7xl mx-auto pb-8">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Delivery Challans (Outward)</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Official returnable material delivery challans and dispatch records for warehouse and transport.
+          </p>
+        </div>
+        <div className="flex items-center space-x-2.5">
+          <button
+            onClick={fetchChallans}
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-all shadow-sm"
+            title="Refresh Challans"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+          </button>
+          {isStoreUser && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="crm-btn-primary"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ New Delivery Challan</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* CRM Toolbar matching reference CRM */}
+      <div className="crm-card p-3 flex flex-wrap items-center gap-3 no-print">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search challan no, customer name, vehicle, driver, site..."
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            value={ackFilter}
+            onChange={(e) => setAckFilter(e.target.value)}
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+          >
+            <option value="ALL">All Acknowledgment Statuses</option>
+            <option value="STAMPED_COPY_RECEIVED">Stamped Copy Received</option>
+            <option value="SIGNED_BY_DRIVER">Signed by Driver</option>
+            <option value="PENDING">Pending Acknowledgment</option>
+          </select>
+        </div>
+
+        <div className="text-xs font-semibold text-slate-500 pl-1">
+          Showing <strong>{filteredChallans.length}</strong> {filteredChallans.length === 1 ? 'challan' : 'challans'}
+        </div>
+      </div>
+
+      {/* Challans Table */}
+      <div className="crm-card overflow-hidden no-print">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[850px] border-collapse">
+            <thead>
+              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-4">Challan No</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Customer & Site</th>
+                <th className="py-3 px-4">Vehicle / Driver</th>
+                <th className="py-3 px-4">Transporter</th>
+                <th className="py-3 px-4">Total Items</th>
+                <th className="py-3 px-4">Client Acknowledgment</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-10 text-slate-400">
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    Loading delivery challans...
+                  </td>
+                </tr>
+              ) : filteredChallans.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-12 text-slate-400">
+                    <Truck className="w-9 h-9 mx-auto mb-2 text-slate-300" />
+                    No delivery challans found. {searchQuery ? 'Try clearing your search filters.' : 'Generate dispatch challans from approved rental deals.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredChallans.map((c) => (
+                  <tr key={c.id} className="hover:bg-blue-50/30 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{c.challanNumber}</td>
+                    <td className="py-3.5 px-4 text-slate-500">{new Date(c.challanDate).toLocaleDateString('en-GB')}</td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-slate-900">{c.deal?.customer?.legalName}</div>
+                      <div className="text-[11px] text-slate-500 truncate max-w-xs">{c.siteAddress}</div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono">
+                      <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px] font-bold text-slate-800">
+                        {c.vehicleNumber}
+                      </span>
+                      <div className="text-[11px] text-slate-500 font-sans mt-0.5">
+                        {c.driverName} ({c.driverPhone})
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 font-medium text-slate-700">{c.transporter}</td>
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-800">
+                        {c.items.reduce((s: number, i: any) => s + i.quantity, 0)} Nos
+                      </span>{' '}
+                      <span className="text-slate-400 text-[11px]">({c.items.length} materials)</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="space-y-1">
+                        <span
+                          className={`crm-tag ${
+                            c.ackStatus === 'STAMPED_COPY_RECEIVED'
+                              ? 'crm-tag--ok'
+                              : c.ackStatus === 'SIGNED_BY_DRIVER'
+                              ? 'crm-tag--accent'
+                              : 'crm-tag--warn'
+                          }`}
+                        >
+                          {c.ackStatus ? c.ackStatus.replace(/_/g, ' ') : 'AWAITING ACK'}
+                        </span>
+                        {c.stampedCopyUrl && (
+                          <button
+                            onClick={() => setViewingDocUrl(c.stampedCopyUrl)}
+                            className="flex items-center space-x-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 mt-1 transition-colors cursor-pointer"
+                            title="View client stamped & signed delivery copy"
+                          >
+                            <FileCheck className="w-3 h-3 text-emerald-600" />
+                            <span>View Signed Copy 📄</span>
+                          </button>
+                        )}
+                        {c.dispatchEmailSent && (
+                          <span className="block text-[10px] text-blue-700 font-semibold">
+                            ✓ Confirmation Email Sent
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      {c.isSentToAccounts ? (
+                        <span
+                          className="crm-tag crm-tag--accent"
+                          title={
+                            c.sentToAccountsAt
+                              ? `Sent to Accounts on ${new Date(c.sentToAccountsAt).toLocaleString('en-GB')}`
+                              : 'Sent to Accounts for Invoicing'
+                          }
+                        >
+                          <CheckCircle2 className="w-3 h-3 text-blue-600" />
+                          <span>Sent to Accounts</span>
+                        </span>
+                      ) : (
+                        isStoreUser && (
+                          <button
+                            onClick={() => handleSendToAccounts(c.id, c.challanNumber)}
+                            disabled={sendingAccountsId === c.id}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer"
+                            title="Storekeeper: Send this delivery challan and rental deal to Accounts Department for billing & invoicing"
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>{sendingAccountsId === c.id ? 'Sending...' : 'Send to Accounts'}</span>
+                          </button>
+                        )
+                      )}
+                      {isStoreUser && (
+                        <button
+                          onClick={() => {
+                            setAckModalChallan(c);
+                            setUploadedFile(null);
+                            setAckFormData({
+                              ackStatus: c.ackStatus || 'STAMPED_COPY_RECEIVED',
+                              customerSignName: c.customerSignName || '',
+                              stampedCopyUrl: c.stampedCopyUrl || '',
+                              dispatchEmailSent: c.dispatchEmailSent ?? true,
+                            });
+                          }}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors"
+                          title="Upload client stamped DC copy and acknowledge"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Acknowledge</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setShareModalChallan(c)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors"
+                        title="Share PDF and dispatch notice via WhatsApp / Email"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Share PDF</span>
+                      </button>
+                      <button
+                        onClick={() => openPreview(c.id)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View / Print</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Delivery Challan Document Modal / Print Layout */}
+      {selectedChallan && (
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[95vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Controls */}
+            <div className="flex justify-between items-center pb-4 mb-4 border-b border-slate-200 no-print">
+              <span className="text-sm font-bold text-slate-800">Print Preview: {selectedChallan.challanNumber}</span>
+              <div className="flex space-x-2">
+                {selectedChallan.isSentToAccounts ? (
+                  <span className="crm-tag crm-tag--accent">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Sent to Accounts</span>
+                  </span>
+                ) : (
+                  isStoreUser && (
+                    <button
+                      onClick={() => handleSendToAccounts(selectedChallan.id, selectedChallan.challanNumber)}
+                      disabled={sendingAccountsId === selectedChallan.id}
+                      className="crm-btn-primary bg-indigo-600 hover:bg-indigo-700"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{sendingAccountsId === selectedChallan.id ? 'Sending...' : 'Send to Accounts'}</span>
+                    </button>
+                  )
+                )}
+                <button
+                  onClick={() => setShareModalChallan(selectedChallan)}
+                  className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share PDF</span>
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="crm-btn-primary"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Challan</span>
+                </button>
+                <button
+                  onClick={() => setSelectedChallan(null)}
+                  className="crm-btn-ghost"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {/* Printable Document Sheet (Replicating Image 2 DC Layout) */}
+            <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs relative">
+              {/* Header */}
+              <div className="flex justify-between border-b-2 border-slate-900 pb-3">
+                <div className="flex items-center space-x-3">
+                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                    BS
+                  </div>
+                  <div>
+                    <h1 className="text-xl font-black tracking-wider uppercase">
+                      {selectedChallan.company?.legalName || 'BUILDRICH SCAFFOLDING'}
+                    </h1>
+                    <p className="text-[10px] text-slate-600 font-medium">
+                      {selectedChallan.company?.addressLine1 || 'Sr. No. 31/5/1, Besides Akemi Business School, Marunji Road'}
+                    </p>
+                    <p className="text-[10px] text-slate-600 font-medium">
+                      {selectedChallan.company?.addressLine2 || 'Marunji (Wakad), Tal - Mulshi, Dist- Pune - 411057'}
+                    </p>
+                    <p className="text-[10px] text-slate-600">
+                      Contact: 9284 924 724, 8788 188 985 | Email: rental@buildrich.in | Web: www.buildrich.in
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="inline-block bg-slate-900 text-white font-black text-sm px-4 py-1 uppercase rounded-sm tracking-widest">
+                    Delivery Challan
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer & Vehicle Metadata Box */}
+              <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px]">
+                <div className="p-2 border-r-2 border-slate-900 space-y-1">
+                  <div>
+                    <span className="font-bold">M/S.: </span>
+                    <strong className="text-xs uppercase">{selectedChallan.deal?.customer?.legalName}</strong>
+                  </div>
+                  <div className="text-slate-600">{selectedChallan.deal?.customer?.billingAddress}</div>
+                  <div>
+                    <span className="font-bold">GSTIN: </span>
+                    <span>{selectedChallan.deal?.customer?.gstin || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold">Site Add: </span>
+                    <span>{selectedChallan.siteAddress}</span>
+                  </div>
+                  <div className="pt-1">
+                    <span className="font-bold">Contact Detail: </span>
+                    <span>{selectedChallan.deal?.customer?.contactPerson} : {selectedChallan.deal?.customer?.contactPhone}</span>
+                  </div>
+                </div>
+
+                <div className="p-2 space-y-1 font-mono text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Challan No.:</span>
+                    <strong className="text-xs">{selectedChallan.challanNumber}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Challan Date:</span>
+                    <span>{new Date(selectedChallan.challanDate).toLocaleDateString('en-GB')}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Vehicle No.:</span>
+                    <strong>{selectedChallan.vehicleNumber}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Driver Name:</span>
+                    <span>{selectedChallan.driverName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Mob No.:</span>
+                    <span>{selectedChallan.driverPhone}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold font-sans">Transporter:</span>
+                    <span>{selectedChallan.transporter}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Materials Table */}
+              <div className="min-h-[220px]">
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead>
+                    <tr className="border-b-2 border-slate-900 font-bold bg-slate-50">
+                      <th className="p-2 border-r border-slate-400 w-12 text-center">Sr.No.</th>
+                      <th className="p-2 border-r border-slate-400">Description of Goods</th>
+                      <th className="p-2 border-r border-slate-400 text-center w-20">Qty</th>
+                      <th className="p-2 border-r border-slate-400 text-center w-16">Unit</th>
+                      <th className="p-2 text-center w-40">Remark</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedChallan.items.map((item: any, idx: number) => (
+                      <tr key={item.id} className="border-b border-slate-200">
+                        <td className="p-2 border-r border-slate-400 text-center font-mono">{idx + 1}</td>
+                        <td className="p-2 border-r border-slate-400 font-bold">
+                          {item.material?.name} {item.material?.size ? `(${item.material?.size})` : ''}
+                        </td>
+                        <td className="p-2 border-r border-slate-400 text-center font-bold font-mono">
+                          {item.quantity}
+                        </td>
+                        <td className="p-2 border-r border-slate-400 text-center">{item.material?.uom || 'Nos'}</td>
+                        <td className="p-2 text-center text-slate-600">{item.remarks || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-900 font-bold">
+                      <td colSpan={2} className="p-2 text-right border-r border-slate-400">
+                        Total Qty
+                      </td>
+                      <td className="p-2 text-center font-mono border-r border-slate-400">
+                        {selectedChallan.items.reduce((s: number, i: any) => s + i.quantity, 0)}
+                      </td>
+                      <td className="p-2 text-center border-r border-slate-400">Nos</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Terms and Conditions Section */}
+              <div className="border-t-2 border-slate-900 pt-2 grid grid-cols-2 gap-4 text-[9px] leading-tight mt-4">
+                <div>
+                  <h4 className="font-bold underline mb-1">TERMS & CONDITIONS:</h4>
+                  <ol className="list-decimal pl-3 space-y-0.5 text-slate-700">
+                    <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
+                    <li>Material should not be shifted from one site to another without permission.</li>
+                    <li>Transportation (both side), loading, unloading, and installation in client scope.</li>
+                  </ol>
+                </div>
+                <div className="text-center flex flex-col justify-center items-center p-2 border border-dashed border-red-300 bg-red-50/50 rounded">
+                  <span className="font-black text-xs text-red-700 tracking-wider">RETURNABLE MATERIAL</span>
+                  <span className="font-bold text-[10px] text-red-600">NOT FOR SALES</span>
+                  <span className="text-[9px] text-slate-600">DO NOT MODIFY OUR MATERIAL</span>
+                </div>
+              </div>
+
+              {/* Signatures Footer */}
+              <div className="border-t-2 border-slate-900 mt-4 pt-2 grid grid-cols-2 text-[10px]">
+                <div className="space-y-4">
+                  <div>Name of Receiver: __________________________</div>
+                  <div>Contact No: _______________________________</div>
+                  <div>Receiver Sign: ________________ Customer Seal: _______</div>
+                </div>
+                <div className="text-right space-y-8 flex flex-col justify-between">
+                  <div className="font-bold uppercase">FOR BUILDRICH SCAFFOLDING</div>
+                  <div>Authorised Signatory</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Acknowledgment Modal */}
+      {ackModalChallan && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900">Delivery Challan Acknowledgment</h3>
+                <p className="text-xs text-slate-500">
+                  Receiver receipt sign-off, client stamped copy, and dispatch confirmation
+                </p>
+              </div>
+              <button
+                onClick={() => setAckModalChallan(null)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateAck} className="my-4 space-y-4 text-xs">
+              <div>
+                <label className="crm-label">
+                  Acknowledgment Status <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={ackFormData.ackStatus}
+                  onChange={(e) => setAckFormData({ ...ackFormData, ackStatus: e.target.value })}
+                  className="crm-control font-semibold bg-white"
+                  required
+                >
+                  <option value="STAMPED_COPY_RECEIVED">Stamped & Signed Copy Received (Customer Vehicle / Site)</option>
+                  <option value="SIGNED_BY_DRIVER">Signed by Driver Only (In Transit)</option>
+                  <option value="PENDING">Pending Acknowledgment</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="crm-label">Receiver / Signatory Name</label>
+                <input
+                  type="text"
+                  value={ackFormData.customerSignName}
+                  onChange={(e) => setAckFormData({ ...ackFormData, customerSignName: e.target.value })}
+                  placeholder="e.g. Ramesh Patil (Site Supervisor)"
+                  className="crm-control bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="crm-label">Upload Client Stamped & Signed Challan Copy (PDF / Image)</label>
+                <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/60 text-center">
+                  <input
+                    type="file"
+                    id="ack-file-upload"
+                    accept=".pdf,image/png,image/jpeg,image/jpg"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setUploadedFile({ name: file.name, size: file.size });
+                        const reader = new FileReader();
+                        reader.onload = (loadEvt) => {
+                          const base64 = loadEvt.target?.result as string;
+                          setAckFormData((prev) => ({
+                            ...prev,
+                            stampedCopyUrl: base64,
+                          }));
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  {uploadedFile || ackFormData.stampedCopyUrl ? (
+                    <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-200">
+                      <div className="flex items-center space-x-2 truncate">
+                        <FileCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <span className="font-semibold text-slate-800 truncate">
+                          {uploadedFile?.name || 'Uploaded_Signed_Challan.pdf'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadedFile(null);
+                          setAckFormData((prev) => ({ ...prev, stampedCopyUrl: '' }));
+                        }}
+                        className="text-rose-500 hover:text-rose-700 p-1"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <label htmlFor="ack-file-upload" className="cursor-pointer block">
+                      <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-1" />
+                      <span className="text-xs font-bold text-blue-600 hover:underline">Click to upload stamped challan copy</span>
+                      <p className="text-[10px] text-slate-400 mt-1">Supports PDF, PNG, JPG (Max 10MB)</p>
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <label className="flex items-center space-x-2 text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ackFormData.dispatchEmailSent}
+                    onChange={(e) => setAckFormData({ ...ackFormData, dispatchEmailSent: e.target.checked })}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Dispatch confirmation email copy sent to client (SOP 12)</span>
+                </label>
+
+                <label className="flex items-center space-x-2 text-indigo-700 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendToAccountsAfterAck}
+                    onChange={(e) => setSendToAccountsAfterAck(e.target.checked)}
+                    className="rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Send to Accounts Department for Invoicing after acknowledgment (SOP Step 13)</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setAckModalChallan(null)}
+                  className="crm-btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="crm-btn-primary"
+                >
+                  Save Acknowledgment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* New Delivery Challan Dispatch Modal */}
+      {showCreateModal && (
+        <CreateDeliveryChallanModal
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={(newChallan) => {
+            fetchChallans();
+            if (newChallan) {
+              setSelectedChallan(newChallan);
+              setShareModalChallan(newChallan);
+            }
+          }}
+        />
+      )}
+
+      {/* Share Delivery Challan via WhatsApp / Email / PDF Modal */}
+      {shareModalChallan && (
+        <ShareChallanModal
+          isOpen={Boolean(shareModalChallan)}
+          onClose={() => setShareModalChallan(null)}
+          challan={shareModalChallan}
+          onPrint={() => {
+            setSelectedChallan(shareModalChallan);
+            setTimeout(() => window.print(), 300);
+          }}
+        />
+      )}
+
+      {/* Viewer Modal for Stamped/Signed DC Copy */}
+      {viewingDocUrl && (
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="p-4 bg-slate-900 text-white flex justify-between items-center">
+              <div className="flex items-center space-x-2">
+                <FileCheck className="w-5 h-5 text-emerald-400" />
+                <h3 className="font-bold text-sm">Client Stamped & Signed Delivery Challan Copy</h3>
+              </div>
+              <div className="flex items-center space-x-2">
+                <a
+                  href={viewingDocUrl}
+                  download="Signed_Delivery_Challan"
+                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </a>
+                <button
+                  onClick={() => setViewingDocUrl(null)}
+                  className="text-white/70 hover:text-white p-1 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 p-4 bg-slate-100 overflow-auto flex items-center justify-center min-h-[450px]">
+              {viewingDocUrl.startsWith('data:application/pdf') ? (
+                <iframe
+                  src={viewingDocUrl}
+                  className="w-full h-[650px] rounded-lg border border-slate-300 bg-white"
+                  title="Signed Delivery Challan PDF"
+                />
+              ) : (
+                <img
+                  src={viewingDocUrl}
+                  alt="Signed Challan"
+                  className="max-h-[650px] max-w-full rounded-lg shadow-md border border-slate-300 object-contain bg-white"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send to Accounts Confirmation Modal */}
+      {showAccountsChallanModal && (
+        <ConfirmModal
+          isOpen={showAccountsChallanModal}
+          title="Handover Challan to Accounts"
+          message={`Send Delivery Challan ${accountsChallanConfirm?.challanNumber} and its deal to Accounts Department for billing & invoicing?`}
+          confirmLabel="Handover to Accounts"
+          variant="primary"
+          onConfirm={confirmSendChallanToAccounts}
+          onCancel={() => {
+            setShowAccountsChallanModal(false);
+            setAccountsChallanConfirm(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};

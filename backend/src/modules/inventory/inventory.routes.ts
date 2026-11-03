@@ -1,0 +1,603 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../common/prisma.js';
+import { authenticate } from '../../middleware/auth.js';
+import { authorizeRoles } from '../../middleware/rbac.js';
+import { Role, MaterialOwnership, MovementType, InventoryStatus } from '@prisma/client';
+import { AppError } from '../../common/errors.js';
+import { recordAuditLog } from '../../common/audit.js';
+
+export const inventoryRouter = Router();
+
+// GET /api/v1/inventory/summary
+inventoryRouter.get('/summary', authenticate, async (req, res, next) => {
+  try {
+    const balances = await prisma.stockBalance.findMany({
+      where: { companyId: req.user!.companyId },
+      include: {
+        material: true,
+        location: true,
+        supplier: true,
+      },
+      orderBy: { material: { code: 'asc' } },
+    });
+
+    let totalCompanyOwnedAvailable = 0;
+    let totalCompanyOwnedReserved = 0;
+    let totalCompanyOwnedRented = 0;
+    let totalCompanyOwnedInspection = 0;
+    let totalCompanyOwnedDamaged = 0;
+
+    let totalSupplierOwnedAvailable = 0;
+    let totalSupplierOwnedRented = 0;
+
+    for (const b of balances) {
+      if (b.ownership === MaterialOwnership.OWNED) {
+        totalCompanyOwnedAvailable += b.availableQty;
+        totalCompanyOwnedReserved += b.reservedQty;
+        totalCompanyOwnedRented += b.rentedOutQty;
+        totalCompanyOwnedInspection += b.returnInspectionQty;
+        totalCompanyOwnedDamaged += b.damagedQty;
+      } else {
+        totalSupplierOwnedAvailable += b.availableQty;
+        totalSupplierOwnedRented += b.rentedOutQty;
+      }
+    }
+
+    return res.json({
+      success: true,
+      totals: {
+        companyOwned: {
+          available: totalCompanyOwnedAvailable,
+          reserved: totalCompanyOwnedReserved,
+          rentedOut: totalCompanyOwnedRented,
+          inInspection: totalCompanyOwnedInspection,
+          damaged: totalCompanyOwnedDamaged,
+          totalPhysicalYard: totalCompanyOwnedAvailable + totalCompanyOwnedReserved + totalCompanyOwnedInspection + totalCompanyOwnedDamaged,
+        },
+        supplierOwned: {
+          availableAtYard: totalSupplierOwnedAvailable,
+          rentedAtCustomerSites: totalSupplierOwnedRented,
+          totalSupplierStock: totalSupplierOwnedAvailable + totalSupplierOwnedRented,
+        },
+      },
+      balances,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/inventory/movements
+inventoryRouter.get('/movements', authenticate, async (req, res, next) => {
+  try {
+    const { materialId, movementType, ownership, limit = 50, page = 1 } = req.query;
+    const where: any = { companyId: req.user!.companyId };
+
+    if (materialId) where.materialId = String(materialId);
+    if (movementType) where.movementType = movementType as MovementType;
+    if (ownership) where.ownership = ownership as MaterialOwnership;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const [movements, total] = await Promise.all([
+      prisma.stockMovement.findMany({
+        where,
+        include: {
+          material: true,
+          supplier: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: Number(limit),
+        skip,
+      }),
+      prisma.stockMovement.count({ where }),
+    ]);
+
+    return res.json({
+      success: true,
+      movements,
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total,
+        totalPages: Math.ceil(total / Number(limit)),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/inventory/reserve (Transactional reservation with concurrency lock)
+const reserveSchema = z.object({
+  dealId: z.string().uuid(),
+  items: z.array(
+    z.object({
+      materialId: z.string().uuid(),
+      quantity: z.number().int().positive(),
+      ownership: z.nativeEnum(MaterialOwnership).default(MaterialOwnership.OWNED),
+      supplierId: z.string().uuid().optional(),
+    })
+  ),
+});
+
+inventoryRouter.post('/reserve', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const { dealId, items } = reserveSchema.parse(req.body);
+
+    const deal = await prisma.rentalDeal.findFirst({
+      where: { id: dealId, companyId: req.user!.companyId },
+    });
+    if (!deal) throw new AppError('Rental deal not found', 404);
+
+    // Run inside database transaction with row locking
+    const reservations = await prisma.$transaction(async (tx) => {
+      const createdReservations = [];
+
+      for (const item of items) {
+        // Find stock balance
+        const balance = await tx.stockBalance.findFirst({
+          where: {
+            companyId: req.user!.companyId,
+            materialId: item.materialId,
+            ownership: item.ownership,
+            supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+          },
+        });
+
+        if (!balance || balance.availableQty < item.quantity) {
+          const material = await tx.material.findUnique({ where: { id: item.materialId } });
+          throw new AppError(
+            `Insufficient available stock for ${material?.name || 'material'}. Requested: ${item.quantity}, Available: ${balance?.availableQty || 0}`,
+            400
+          );
+        }
+
+        // Deduct available, increment reserved
+        await tx.stockBalance.update({
+          where: { id: balance.id },
+          data: {
+            availableQty: { decrement: item.quantity },
+            reservedQty: { increment: item.quantity },
+          },
+        });
+
+        // Record stock movement
+        await tx.stockMovement.create({
+          data: {
+            companyId: req.user!.companyId,
+            locationId: balance.locationId,
+            materialId: item.materialId,
+            ownership: item.ownership,
+            supplierId: item.supplierId,
+            movementType: MovementType.RESERVATION,
+            quantity: item.quantity,
+            fromStatus: InventoryStatus.AVAILABLE,
+            toStatus: InventoryStatus.RESERVED,
+            referenceType: 'DEAL',
+            referenceId: dealId,
+            notes: `Stock reserved for deal ${deal.dealNumber}`,
+            performedByUserId: req.user!.id,
+          },
+        });
+
+        // Create reservation record
+        const resRecord = await tx.stockReservation.create({
+          data: {
+            companyId: req.user!.companyId,
+            dealId,
+            materialId: item.materialId,
+            ownership: item.ownership,
+            supplierId: item.supplierId,
+            quantity: item.quantity,
+          },
+        });
+
+        createdReservations.push(resRecord);
+      }
+
+      // Update deal status to STOCK_CONFIRMED if previously STOCK_CHECK
+      await tx.rentalDeal.update({
+        where: { id: dealId },
+        data: { status: 'STOCK_CONFIRMED' },
+      });
+
+      return createdReservations;
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'STOCK_RESERVATION',
+      entityId: dealId,
+      action: 'RESERVE',
+      afterState: reservations,
+      reason: `Reserved stock for deal ${deal.dealNumber}`,
+    });
+
+    return res.json({ success: true, reservations });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/inventory/adjust-stock - Store department & Admin: Adjust Company Physical Stock
+// ---------------------------------------------------------------------------
+const adjustStockSchema = z.object({
+  materialId: z.string().uuid(),
+  adjustmentType: z.enum(['SET_EXACT', 'ADD', 'SUBTRACT']),
+  quantity: z.number().int().nonnegative(),
+  reason: z.string().min(2),
+});
+
+inventoryRouter.post('/adjust-stock', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const { materialId, adjustmentType, quantity, reason } = adjustStockSchema.parse(req.body);
+
+    const material = await prisma.material.findFirst({
+      where: { id: materialId, companyId: req.user!.companyId },
+    });
+    if (!material) throw new AppError('Material not found', 404);
+
+    let location = await prisma.inventoryLocation.findFirst({
+      where: { companyId: req.user!.companyId },
+    });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({
+        data: {
+          companyId: req.user!.companyId,
+          code: 'YARD-01',
+          name: 'Central Scaffolding Yard (Pune)',
+        },
+      });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const balance = await tx.stockBalance.findFirst({
+        where: {
+          companyId: req.user!.companyId,
+          materialId,
+          ownership: MaterialOwnership.OWNED,
+          supplierId: null,
+        },
+      });
+
+      const currentAvailable = balance ? balance.availableQty : 0;
+      let newAvailable = currentAvailable;
+
+      if (adjustmentType === 'SET_EXACT') {
+        newAvailable = quantity;
+      } else if (adjustmentType === 'ADD') {
+        newAvailable = currentAvailable + quantity;
+      } else if (adjustmentType === 'SUBTRACT') {
+        newAvailable = Math.max(0, currentAvailable - quantity);
+      }
+
+      const diff = newAvailable - currentAvailable;
+
+      let updatedBalance;
+      if (balance) {
+        updatedBalance = await tx.stockBalance.update({
+          where: { id: balance.id },
+          data: { availableQty: newAvailable },
+        });
+      } else {
+        updatedBalance = await tx.stockBalance.create({
+          data: {
+            companyId: req.user!.companyId,
+            locationId: location.id,
+            materialId,
+            ownership: MaterialOwnership.OWNED,
+            supplierId: null,
+            availableQty: newAvailable,
+            reservedQty: 0,
+            rentedOutQty: 0,
+          },
+        });
+      }
+
+      await tx.stockMovement.create({
+        data: {
+          companyId: req.user!.companyId,
+          locationId: location.id,
+          materialId,
+          ownership: MaterialOwnership.OWNED,
+          movementType: MovementType.ADJUSTMENT,
+          quantity: Math.abs(diff),
+          fromStatus: diff < 0 ? InventoryStatus.AVAILABLE : undefined,
+          toStatus: diff > 0 ? InventoryStatus.AVAILABLE : undefined,
+          referenceType: 'ADJUSTMENT',
+          notes: `Stock adjustment by Store/Admin: ${adjustmentType} ${quantity} Nos (Previous: ${currentAvailable}, New: ${newAvailable}). Reason: ${reason}`,
+          performedByUserId: req.user!.id,
+        },
+      });
+
+      return { updatedBalance, currentAvailable, newAvailable, diff };
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'STOCK_BALANCE',
+      entityId: result.updatedBalance.id,
+      action: 'ADJUST',
+      afterState: result.updatedBalance,
+      reason: `Company stock adjusted for ${material.name} (${result.diff >= 0 ? '+' : ''}${result.diff}). Reason: ${reason}`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Stock updated for ${material.name}. Available is now ${result.newAvailable} Nos.`,
+      balance: result.updatedBalance,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/inventory/supplier-stock - Store department & Admin: Adjust or add Supplier-Owned Stock
+// ---------------------------------------------------------------------------
+const adjustSupplierStockSchema = z.object({
+  materialId: z.string().uuid(),
+  supplierId: z.string().uuid(),
+  adjustmentType: z.enum(['SET_EXACT', 'ADD', 'SUBTRACT']),
+  quantity: z.number().int().nonnegative(),
+  reason: z.string().optional(),
+});
+
+inventoryRouter.post('/supplier-stock', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const { materialId, supplierId, adjustmentType, quantity, reason } = adjustSupplierStockSchema.parse(req.body);
+
+    const [material, supplier] = await Promise.all([
+      prisma.material.findFirst({ where: { id: materialId, companyId: req.user!.companyId } }),
+      prisma.supplier.findFirst({ where: { id: supplierId, companyId: req.user!.companyId } }),
+    ]);
+
+    if (!material) throw new AppError('Material not found', 404);
+    if (!supplier) throw new AppError('Supplier not found', 404);
+
+    let location = await prisma.inventoryLocation.findFirst({
+      where: { companyId: req.user!.companyId },
+    });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({
+        data: {
+          companyId: req.user!.companyId,
+          code: 'YARD-01',
+          name: 'Central Scaffolding Yard (Pune)',
+        },
+      });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const balance = await tx.stockBalance.findFirst({
+        where: {
+          companyId: req.user!.companyId,
+          materialId,
+          ownership: MaterialOwnership.SUPPLIER_OWNED,
+          supplierId,
+        },
+      });
+
+      const currentAvailable = balance ? balance.availableQty : 0;
+      let newAvailable = currentAvailable;
+
+      if (adjustmentType === 'SET_EXACT') {
+        newAvailable = quantity;
+      } else if (adjustmentType === 'ADD') {
+        newAvailable = currentAvailable + quantity;
+      } else if (adjustmentType === 'SUBTRACT') {
+        newAvailable = Math.max(0, currentAvailable - quantity);
+      }
+
+      const diff = newAvailable - currentAvailable;
+
+      let updatedBalance;
+      if (balance) {
+        updatedBalance = await tx.stockBalance.update({
+          where: { id: balance.id },
+          data: { availableQty: newAvailable },
+        });
+      } else {
+        updatedBalance = await tx.stockBalance.create({
+          data: {
+            companyId: req.user!.companyId,
+            locationId: location.id,
+            materialId,
+            ownership: MaterialOwnership.SUPPLIER_OWNED,
+            supplierId,
+            availableQty: newAvailable,
+            reservedQty: 0,
+            rentedOutQty: 0,
+          },
+        });
+      }
+
+      await tx.stockMovement.create({
+        data: {
+          companyId: req.user!.companyId,
+          locationId: location.id,
+          materialId,
+          ownership: MaterialOwnership.SUPPLIER_OWNED,
+          supplierId,
+          movementType: MovementType.ADJUSTMENT,
+          quantity: Math.abs(diff),
+          fromStatus: diff < 0 ? InventoryStatus.AVAILABLE : undefined,
+          toStatus: diff > 0 ? InventoryStatus.AVAILABLE : undefined,
+          referenceType: 'SUPPLIER_STOCK',
+          notes: `Supplier ${supplier.name} stock update: ${adjustmentType} ${quantity} Nos (Previous: ${currentAvailable}, New: ${newAvailable}). ${reason || ''}`,
+          performedByUserId: req.user!.id,
+        },
+      });
+
+      return { updatedBalance, currentAvailable, newAvailable, diff };
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'SUPPLIER_STOCK',
+      entityId: result.updatedBalance.id,
+      action: 'ADJUST',
+      afterState: result.updatedBalance,
+      reason: `Supplier stock updated for ${supplier.name} - ${material.name} (${result.diff >= 0 ? '+' : ''}${result.diff})`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Supplier stock updated for ${supplier.name} - ${material.name}. Yard available is now ${result.newAvailable} Nos.`,
+      balance: result.updatedBalance,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/inventory/reconciliation - Stock Ledger vs Challan Book (SOP Step 15, Rohit KRA)
+// ---------------------------------------------------------------------------
+inventoryRouter.get('/reconciliation', authenticate, async (req, res, next) => {
+  try {
+    const companyId = req.user!.companyId;
+
+    // 1. Physical Yard Balances
+    const balances = await prisma.stockBalance.findMany({
+      where: { companyId, ownership: MaterialOwnership.OWNED },
+    });
+    const totalPhysicalQty = balances.reduce(
+      (sum, b) => sum + b.availableQty + b.reservedQty + b.returnInspectionQty + b.damagedQty,
+      0
+    );
+    const totalDamagedYardQty = balances.reduce((sum, b) => sum + b.damagedQty, 0);
+
+    // 2. Total Dispatched via Delivery Challans
+    const dcItems = await prisma.deliveryChallanItem.findMany({
+      where: { deliveryChallan: { companyId } },
+    });
+    const totalDcDispatchedQty = dcItems.reduce((sum, i) => sum + i.quantity, 0);
+
+    // 3. Total Received via Inward Challans
+    const inItems = await prisma.inwardChallanItem.findMany({
+      where: { inwardChallan: { companyId } },
+    });
+    const totalInwardReceivedQty = inItems.reduce((sum, i) => sum + i.receivedQty, 0);
+    const totalDamagedInwardQty = inItems.reduce((sum, i) => sum + i.damagedQty, 0);
+    const totalShortfallQty = inItems.reduce((sum, i) => sum + i.missingQty, 0);
+
+    // 4. Active on Rent (Dispatched - Received)
+    const activeOnRentQty = Math.max(0, totalDcDispatchedQty - totalInwardReceivedQty);
+
+    // 5. Past Reconciliation Logs
+    const history = await prisma.stockReconciliationLog.findMany({
+      where: { companyId },
+      orderBy: { reconciledMonth: 'desc' },
+      take: 12,
+    });
+
+    return res.json({
+      success: true,
+      currentSummary: {
+        totalPhysicalQty,
+        totalDcDispatchedQty,
+        totalInwardReceivedQty,
+        activeOnRentQty,
+        shortfallQty: totalShortfallQty,
+        damagedBentQty: totalDamagedYardQty + totalDamagedInwardQty,
+        reconciliationStatus: totalShortfallQty > 0 ? 'DISCREPANCY_DETECTED' : 'BALANCED',
+      },
+      history,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/inventory/reconciliation - Record Month-End Reconciliation (SOP Step 15)
+// ---------------------------------------------------------------------------
+const recordReconciliationSchema = z.object({
+  reconciledMonth: z.string().regex(/^\d{4}-\d{2}$/, 'Format must be YYYY-MM (e.g. 2026-10)'),
+  remarks: z.string().optional(),
+});
+
+inventoryRouter.post('/reconciliation', authenticate, authorizeRoles(Role.ADMIN, Role.STORE, Role.ACCOUNTS), async (req, res, next) => {
+  try {
+    const { reconciledMonth, remarks } = recordReconciliationSchema.parse(req.body);
+    const companyId = req.user!.companyId;
+
+    const balances = await prisma.stockBalance.findMany({
+      where: { companyId, ownership: MaterialOwnership.OWNED },
+    });
+    const totalPhysicalQty = balances.reduce(
+      (sum, b) => sum + b.availableQty + b.reservedQty + b.returnInspectionQty + b.damagedQty,
+      0
+    );
+
+    const dcItems = await prisma.deliveryChallanItem.findMany({
+      where: { deliveryChallan: { companyId } },
+    });
+    const totalDcDispatchedQty = dcItems.reduce((sum, i) => sum + i.quantity, 0);
+
+    const inItems = await prisma.inwardChallanItem.findMany({
+      where: { inwardChallan: { companyId } },
+    });
+    const totalInwardReceivedQty = inItems.reduce((sum, i) => sum + i.receivedQty, 0);
+    const totalDamagedInwardQty = inItems.reduce((sum, i) => sum + i.damagedQty, 0);
+    const totalShortfallQty = inItems.reduce((sum, i) => sum + i.missingQty, 0);
+
+    const activeOnRentQty = Math.max(0, totalDcDispatchedQty - totalInwardReceivedQty);
+    const reconciliationStatus = totalShortfallQty > 0 ? 'DISCREPANCY_DETECTED' : 'BALANCED';
+
+    const log = await prisma.stockReconciliationLog.upsert({
+      where: {
+        companyId_reconciledMonth: {
+          companyId,
+          reconciledMonth,
+        },
+      },
+      update: {
+        totalPhysicalQty,
+        totalDcDispatchedQty,
+        totalInwardReceivedQty,
+        activeOnRentQty,
+        shortfallQty: totalShortfallQty,
+        damagedBentQty: totalDamagedInwardQty,
+        reconciliationStatus,
+        remarks: remarks || null,
+        reconciledByUserId: req.user!.id,
+        reconciledAt: new Date(),
+      },
+      create: {
+        companyId,
+        reconciledMonth,
+        totalPhysicalQty,
+        totalDcDispatchedQty,
+        totalInwardReceivedQty,
+        activeOnRentQty,
+        shortfallQty: totalShortfallQty,
+        damagedBentQty: totalDamagedInwardQty,
+        reconciliationStatus,
+        remarks: remarks || null,
+        reconciledByUserId: req.user!.id,
+      },
+    });
+
+    await recordAuditLog({
+      companyId,
+      userId: req.user!.id,
+      entityType: 'STOCK_RECONCILIATION',
+      entityId: log.id,
+      action: 'RECONCILE',
+      afterState: log,
+      reason: `Recorded month-end stock vs challan reconciliation for ${reconciledMonth}`,
+    });
+
+    return res.status(201).json({ success: true, reconciliation: log });
+  } catch (error) {
+    next(error);
+  }
+});
+

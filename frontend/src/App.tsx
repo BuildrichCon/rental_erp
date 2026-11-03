@@ -1,0 +1,89 @@
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { Layout } from './components/Layout';
+import { LoginPage } from './features/auth/LoginPage';
+import { DashboardPage } from './features/dashboard/DashboardPage';
+import { LeadsPage } from './features/leads/LeadsPage';
+import { CustomersPage } from './features/customers/CustomersPage';
+import { DealsPage } from './features/deals/DealsPage';
+import { InventoryPage } from './features/inventory/InventoryPage';
+import { SuppliersPage } from './features/suppliers/SuppliersPage';
+import { DeliveryChallansPage } from './features/challans/DeliveryChallansPage';
+import { InwardChallansPage } from './features/returns/InwardChallansPage';
+import { InvoicesPage } from './features/invoices/InvoicesPage';
+import { PaymentsPage } from './features/payments/PaymentsPage';
+import { AuditLogsPage } from './features/audit/AuditLogsPage';
+import { PublicChallanViewPage } from './features/challans/PublicChallanViewPage';
+import { UsersPage } from './features/admin/UsersPage';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen text-slate-500 text-sm">
+        Authenticating session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+};
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <ToastProvider>
+          <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/challan-view/:id" element={<PublicChallanViewPage />} />
+
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <Layout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<DashboardPage />} />
+              <Route path="leads" element={<LeadsPage />} />
+              <Route path="customers" element={<CustomersPage />} />
+              <Route path="deals" element={<DealsPage />} />
+              <Route path="inventory" element={<InventoryPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="delivery-challans" element={<DeliveryChallansPage />} />
+              <Route path="inward-challans" element={<InwardChallansPage />} />
+              <Route path="invoices" element={<InvoicesPage />} />
+              <Route path="payments" element={<PaymentsPage />} />
+              <Route path="users" element={<UsersPage />} />
+              <Route path="audit" element={<AuditLogsPage />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+        </ToastProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+

@@ -1,0 +1,510 @@
+import React, { useEffect, useState, useMemo } from 'react';
+import { apiRequest } from '../../lib/api';
+import {
+  CreditCard,
+  Plus,
+  ShieldCheck,
+  PhoneCall,
+  Search,
+  X,
+  ArrowUpRight,
+  Receipt,
+  Building2,
+  Wallet,
+} from 'lucide-react';
+import { ChequesPdcTrackerModal } from '../cheques/ChequesPdcTrackerModal';
+import { RecoveryTrackerModal } from '../recovery/RecoveryTrackerModal';
+import { useToast } from '../../context/ToastContext';
+import { isPositiveNumber } from '../../lib/validators';
+
+export const PaymentsPage: React.FC = () => {
+  const toast = useToast();
+  const [payments, setPayments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [showChequesModal, setShowChequesModal] = useState(false);
+  const [showRecoveryModal, setShowRecoveryModal] = useState(false);
+  const [customers, setCustomers] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
+
+  // Search & Filter
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMethod, setSelectedMethod] = useState('ALL');
+
+  // Modal Form State & Validation
+  const [formData, setFormData] = useState({
+    customerId: '',
+    amount: '',
+    paymentMethod: 'NEFT',
+    referenceNumber: '',
+    bankName: 'HDFC Bank',
+    notes: '',
+    invoiceId: '',
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetchPayments();
+    apiRequest('/customers').then((r) => setCustomers(r.customers || [])).catch(() => {});
+    apiRequest('/invoices?status=ISSUED').then((r) => setInvoices(r.invoices || [])).catch(() => {});
+  }, []);
+
+  const fetchPayments = () => {
+    setLoading(true);
+    apiRequest('/payments')
+      .then((res) => setPayments(res.payments || []))
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to load payment receipts');
+      })
+      .finally(() => setLoading(false));
+  };
+
+  const filteredPayments = useMemo(() => {
+    return payments.filter((p) => {
+      const q = searchQuery.toLowerCase().trim();
+      const matchQuery =
+        !q ||
+        p.paymentNumber?.toLowerCase().includes(q) ||
+        p.customer?.legalName?.toLowerCase().includes(q) ||
+        p.referenceNumber?.toLowerCase().includes(q) ||
+        p.bankName?.toLowerCase().includes(q);
+
+      const matchMethod = selectedMethod === 'ALL' || p.paymentMethod === selectedMethod;
+
+      return matchQuery && matchMethod;
+    });
+  }, [payments, searchQuery, selectedMethod]);
+
+  const totalCollected = useMemo(() => {
+    return payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  }, [payments]);
+
+  const validateForm = () => {
+    const errs: Record<string, string> = {};
+    if (!formData.customerId) {
+      errs.customerId = 'Please select a customer';
+    }
+    if (!formData.amount || !isPositiveNumber(formData.amount)) {
+      errs.amount = 'Please enter a valid positive payment amount';
+    }
+    if (!formData.referenceNumber.trim()) {
+      errs.referenceNumber = 'Transaction UTR / Reference number is required';
+    }
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) {
+      toast.warning('Please fix the validation errors before submitting.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload: any = {
+        customerId: formData.customerId,
+        amount: parseFloat(formData.amount),
+        paymentMethod: formData.paymentMethod,
+        referenceNumber: formData.referenceNumber.trim(),
+        bankName: formData.bankName.trim(),
+        notes: formData.notes.trim(),
+      };
+
+      if (formData.invoiceId) {
+        payload.allocations = [
+          { invoiceId: formData.invoiceId, amount: parseFloat(formData.amount) },
+        ];
+      }
+
+      await apiRequest('/payments', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      toast.success('Payment receipt recorded & posted successfully!');
+      setShowModal(false);
+      setFormData({
+        customerId: '',
+        amount: '',
+        paymentMethod: 'NEFT',
+        referenceNumber: '',
+        bankName: 'HDFC Bank',
+        notes: '',
+        invoiceId: '',
+      });
+      setErrors({});
+      fetchPayments();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to record payment');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center space-x-2">
+            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Payments & Financial Settlements</h2>
+            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Live Bank Ledger
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Record customer payment receipts, invoice allocations, and deal final settlements
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setShowChequesModal(true)}
+            className="crm-btn-ghost inline-flex items-center space-x-1.5"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Security Cheques & PDCs</span>
+          </button>
+          <button
+            onClick={() => setShowRecoveryModal(true)}
+            className="crm-btn-ghost inline-flex items-center space-x-1.5"
+          >
+            <PhoneCall className="w-3.5 h-3.5 text-amber-600" />
+            <span>Recovery & Follow-ups</span>
+          </button>
+          <button
+            onClick={() => {
+              setErrors({});
+              setShowModal(true);
+            }}
+            className="crm-btn-primary inline-flex items-center space-x-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Record Payment</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="crm-card p-4 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
+              Total Realized Collections
+            </div>
+            <div className="text-2xl font-black text-slate-900 font-mono mt-1">
+              ₹ {totalCollected.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-[11px] text-emerald-600 font-medium flex items-center space-x-1 mt-0.5">
+              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>Verified bank postings</span>
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <Wallet className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="crm-card p-4 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
+              Total Receipts Count
+            </div>
+            <div className="text-2xl font-black text-slate-900 font-mono mt-1">
+              {payments.length}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {filteredPayments.length} matches in current view
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <Receipt className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="crm-card p-4 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
+              Direct Invoice Allocations
+            </div>
+            <div className="text-2xl font-black text-slate-900 font-mono mt-1">
+              {payments.filter((p) => p.allocations?.length > 0).length}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Tied to active GST Tax Invoices
+            </div>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+            <Building2 className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* Filter & Search Toolbar */}
+      <div className="crm-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by receipt no, customer, UTR ref, or bank..."
+            className="crm-control pl-9 text-xs"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center space-x-1 overflow-x-auto text-xs pb-1 md:pb-0">
+          {['ALL', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH'].map((m) => (
+            <button
+              key={m}
+              onClick={() => setSelectedMethod(m)}
+              className={`px-2.5 py-1 rounded-lg font-semibold transition-colors shrink-0 ${
+                selectedMethod === m
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Receipts Table */}
+      <div className="crm-card overflow-hidden">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+            <tr>
+              <th className="p-3">Receipt No</th>
+              <th className="p-3">Payment Date</th>
+              <th className="p-3">Customer</th>
+              <th className="p-3">Method & Bank</th>
+              <th className="p-3">Transaction Ref (UTR)</th>
+              <th className="p-3 font-mono">Amount (₹)</th>
+              <th className="p-3">Allocated Invoices</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-slate-700">
+            {filteredPayments.map((p) => (
+              <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                <td className="p-3 font-mono font-bold text-blue-600">{p.paymentNumber}</td>
+                <td className="p-3 text-slate-500">{new Date(p.paymentDate).toLocaleDateString('en-GB')}</td>
+                <td className="p-3">
+                  <div className="font-semibold text-slate-900">{p.customer?.legalName}</div>
+                  <div className="text-[10px] font-mono text-slate-400">{p.customer?.customerCode}</div>
+                </td>
+                <td className="p-3">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    {p.paymentMethod}
+                  </span>
+                  <span className="text-slate-500 ml-1.5 font-medium">({p.bankName || 'Direct'})</span>
+                </td>
+                <td className="p-3 font-mono text-slate-600 font-medium">{p.referenceNumber || 'N/A'}</td>
+                <td className="p-3 font-mono font-black text-slate-900 text-sm">
+                  ₹ {Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </td>
+                <td className="p-3">
+                  {p.allocations && p.allocations.length > 0 ? (
+                    p.allocations.map((a: any) => (
+                      <span
+                        key={a.id}
+                        className="inline-block bg-sky-50 text-sky-800 text-[10px] font-mono font-semibold px-2 py-0.5 rounded mr-1 border border-sky-200"
+                      >
+                        {a.invoice?.invoiceNumber}: ₹{Number(a.amountAllocated).toFixed(0)}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400 text-[11px] italic">Unallocated Advance</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {filteredPayments.length === 0 && !loading && (
+              <tr>
+                <td colSpan={7} className="p-8 text-center text-slate-400">
+                  No payment receipts match your search filter.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Record Payment Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="crm-card max-w-md w-full p-6 shadow-2xl border border-slate-300 animate-in fade-in zoom-in duration-150">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Record Payment Receipt</h3>
+                <p className="text-xs text-slate-500">Post client payment to bank register & invoices</p>
+              </div>
+              <button
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleRecordPayment} className="space-y-3.5 text-xs">
+              <div>
+                <label className="crm-label">Select Customer *</label>
+                <select
+                  value={formData.customerId}
+                  onChange={(e) => {
+                    setFormData({ ...formData, customerId: e.target.value });
+                    if (errors.customerId) setErrors({ ...errors, customerId: '' });
+                  }}
+                  className={`crm-control ${errors.customerId ? 'crm-control-error' : ''}`}
+                >
+                  <option value="">-- Choose Customer --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.legalName} ({c.customerCode})
+                    </option>
+                  ))}
+                </select>
+                {errors.customerId && <div className="crm-err">{errors.customerId}</div>}
+              </div>
+
+              <div>
+                <label className="crm-label">Amount (₹) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formData.amount}
+                  onChange={(e) => {
+                    setFormData({ ...formData, amount: e.target.value });
+                    if (errors.amount) setErrors({ ...errors, amount: '' });
+                  }}
+                  className={`crm-control font-mono font-bold text-sm ${
+                    errors.amount ? 'crm-control-error' : ''
+                  }`}
+                  placeholder="e.g. 25000.00"
+                />
+                {errors.amount && <div className="crm-err">{errors.amount}</div>}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="crm-label">Payment Method *</label>
+                  <select
+                    value={formData.paymentMethod}
+                    onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
+                    className="crm-control"
+                  >
+                    <option value="NEFT">NEFT</option>
+                    <option value="RTGS">RTGS</option>
+                    <option value="IMPS">IMPS</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="CASH">Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="crm-label">Bank Name</label>
+                  <input
+                    type="text"
+                    value={formData.bankName}
+                    onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                    className="crm-control"
+                    placeholder="e.g. HDFC Bank"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="crm-label">UTR / Cheque / Transaction Ref *</label>
+                <input
+                  type="text"
+                  value={formData.referenceNumber}
+                  onChange={(e) => {
+                    setFormData({ ...formData, referenceNumber: e.target.value });
+                    if (errors.referenceNumber) setErrors({ ...errors, referenceNumber: '' });
+                  }}
+                  className={`crm-control font-mono ${
+                    errors.referenceNumber ? 'crm-control-error' : ''
+                  }`}
+                  placeholder="e.g. HDFC20261028001 / UPI Ref ID"
+                />
+                {errors.referenceNumber && <div className="crm-err">{errors.referenceNumber}</div>}
+              </div>
+
+              <div>
+                <label className="crm-label">Allocate to Issued Invoice (Optional)</label>
+                <select
+                  value={formData.invoiceId}
+                  onChange={(e) => setFormData({ ...formData, invoiceId: e.target.value })}
+                  className="crm-control font-mono text-xs"
+                >
+                  <option value="">-- No direct invoice allocation --</option>
+                  {invoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.invoiceNumber} - ₹{Number(inv.outstandingAmount).toFixed(2)} due ({inv.customer?.legalName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="crm-label">Internal Settlement Notes</label>
+                <input
+                  type="text"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  className="crm-control"
+                  placeholder="e.g. Received towards advance deposit against Deal 061"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="crm-btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="crm-btn-primary"
+                >
+                  {submitting ? 'Posting...' : 'Confirm & Post Receipt'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Security Cheques & PDCs Register Modal */}
+      {showChequesModal && (
+        <ChequesPdcTrackerModal
+          isOpen={showChequesModal}
+          onClose={() => setShowChequesModal(false)}
+        />
+      )}
+
+      {/* Recovery Activities & Client Follow-up Tracker Modal */}
+      {showRecoveryModal && (
+        <RecoveryTrackerModal
+          isOpen={showRecoveryModal}
+          onClose={() => setShowRecoveryModal(false)}
+        />
+      )}
+    </div>
+  );
+};

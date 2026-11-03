@@ -1,0 +1,1204 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiRequest } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
+import {
+  isValidMobile,
+  isValidEmail,
+  MOBILE_ERROR_MESSAGE,
+  EMAIL_ERROR_MESSAGE,
+} from '../../lib/validators';
+import {
+  Users,
+  Plus,
+  CheckCircle,
+  AlertTriangle,
+  CheckCircle2,
+  PackageCheck,
+  Trash2,
+  X,
+  Search,
+  RefreshCw,
+  ArrowRight,
+  FileText,
+  Lock,
+  Building2,
+  Phone,
+  Mail,
+  MapPin,
+} from 'lucide-react';
+import { QuotationsTrackerModal } from '../quotations/QuotationsTrackerModal';
+import { ConfirmModal } from '../../components/ConfirmModal';
+
+interface MaterialReq {
+  materialId: string;
+  materialCode: string;
+  materialName: string;
+  uom: string;
+  requestedQty: number;
+  availableQty: number;
+  isAvailable: boolean;
+}
+
+export const LeadsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [leads, setLeads] = useState<any[]>([]);
+  const [materials, setMaterials] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [selectedLead, setSelectedLead] = useState<any | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showQuotationsModal, setShowQuotationsModal] = useState(false);
+  const [convertLeadId, setConvertLeadId] = useState<string | null>(null);
+  const [showConvertModal, setShowConvertModal] = useState(false);
+
+  // Search and Filter toolbar state (matching CRM toolbar)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [sourceFilter, setSourceFilter] = useState('ALL');
+
+  // Search filter for materials in dropdowns
+  const [matSearch, setMatSearch] = useState('');
+  const [viewMatSearch, setViewMatSearch] = useState('');
+
+  // Form State for New Lead
+  const [formData, setFormData] = useState({
+    customerName: '',
+    contactPerson: '',
+    contactPhone: '',
+    contactEmail: '',
+    siteAddress: '',
+    siteCity: 'Pune',
+    siteState: 'Maharashtra',
+    siteStateCode: '27',
+    source: 'DIRECT_VISIT',
+    transportResponsibility: 'CUSTOMER_ARRANGED',
+    transportMode: 'Customer Vehicle',
+    notes: '',
+  });
+
+  // Validation errors state
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
+
+  // Material Requirements during Creation
+  const [createReqItems, setCreateReqItems] = useState<MaterialReq[]>([]);
+  const [selectedMatId, setSelectedMatId] = useState<string>('');
+  const [inputQty, setInputQty] = useState<number | ''>('');
+
+  // Material Requirements for Viewing / Updating an Existing Lead
+  const [viewReqItems, setViewReqItems] = useState<MaterialReq[]>([]);
+  const [viewMatId, setViewMatId] = useState<string>('');
+  const [viewInputQty, setViewInputQty] = useState<number | ''>('');
+  const [isUpdatingReqs, setIsUpdatingReqs] = useState(false);
+
+  useEffect(() => {
+    fetchLeads();
+    fetchMaterials();
+  }, []);
+
+  const fetchLeads = () => {
+    setLoading(true);
+    apiRequest('/leads')
+      .then((res) => setLeads(res.leads || []))
+      .catch((err) => {
+        console.error(err);
+        toast.error('Failed to load leads pipeline');
+      })
+      .finally(() => setLoading(false));
+  };
+
+  const fetchMaterials = () => {
+    return apiRequest('/materials')
+      .then((res) => {
+        const list = res.materials || [];
+        setMaterials(list);
+        return list;
+      })
+      .catch((err) => {
+        console.error(err);
+        return [];
+      });
+  };
+
+  const validateField = (field: string, value: any): string => {
+    switch (field) {
+      case 'customerName':
+        if (!value || !value.trim()) return 'Organization / Customer Name is required.';
+        if (value.trim().length < 2) return 'Customer Name must be at least 2 characters.';
+        return '';
+      case 'contactPerson':
+        if (!value || !value.trim()) return 'Contact person name is required.';
+        return '';
+      case 'contactPhone':
+        if (!value || !value.trim()) return 'Contact mobile number is required.';
+        if (!isValidMobile(value)) return MOBILE_ERROR_MESSAGE;
+        return '';
+      case 'contactEmail':
+        if (value && value.trim() && !isValidEmail(value)) return EMAIL_ERROR_MESSAGE;
+        return '';
+      case 'siteAddress':
+        if (!value || !value.trim()) return 'Site delivery address is required.';
+        return '';
+      default:
+        return '';
+    }
+  };
+
+  const handleBlur = (field: string) => {
+    setTouchedFields((prev) => ({ ...prev, [field]: true }));
+    const error = validateField(field, (formData as any)[field]);
+    setFormErrors((prev) => ({ ...prev, [field]: error }));
+  };
+
+  const handleFieldChange = (field: string, value: any) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (touchedFields[field]) {
+      const error = validateField(field, value);
+      setFormErrors((prev) => ({ ...prev, [field]: error }));
+    }
+  };
+
+  // Helper to safely parse requirements JSON
+  const parseReqs = (jsonStr: any, liveMats?: any[]): MaterialReq[] => {
+    if (!jsonStr) return [];
+    try {
+      const parsed = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      if (!Array.isArray(parsed)) return [];
+      const matList = liveMats || materials;
+      return parsed.map((item) => {
+        const mat = matList.find((m) => m.id === item.materialId);
+        const liveAvail = mat ? (mat.ownedAvailable ?? 0) : (item.availableQty ?? 0);
+        const reqQty = Number(item.requestedQty) || 0;
+        return {
+          materialId: item.materialId,
+          materialCode: item.materialCode || mat?.code || 'MAT',
+          materialName: item.materialName || mat?.name || 'Material',
+          uom: item.uom || mat?.uom || 'Nos',
+          requestedQty: reqQty,
+          availableQty: liveAvail,
+          isAvailable: liveAvail >= reqQty,
+        };
+      });
+    } catch {
+      return [];
+    }
+  };
+
+  // Add material to create list
+  const handleAddMaterialToCreate = () => {
+    if (!selectedMatId || !inputQty || Number(inputQty) <= 0) {
+      toast.warning('Please select a material and enter a positive quantity');
+      return;
+    }
+    const mat = materials.find((m) => m.id === selectedMatId);
+    if (!mat) return;
+
+    const available = mat.ownedAvailable || 0;
+    const requested = Number(inputQty);
+    const existingIndex = createReqItems.findIndex((x) => x.materialId === mat.id);
+
+    const newItem: MaterialReq = {
+      materialId: mat.id,
+      materialCode: mat.code,
+      materialName: mat.name,
+      uom: mat.uom || 'Nos',
+      requestedQty: requested,
+      availableQty: available,
+      isAvailable: available >= requested,
+    };
+
+    if (existingIndex >= 0) {
+      const updated = [...createReqItems];
+      updated[existingIndex] = newItem;
+      setCreateReqItems(updated);
+    } else {
+      setCreateReqItems([...createReqItems, newItem]);
+    }
+
+    setSelectedMatId('');
+    setInputQty('');
+    setMatSearch('');
+  };
+
+  const handleRemoveMaterialFromCreate = (matId: string) => {
+    setCreateReqItems(createReqItems.filter((i) => i.materialId !== matId));
+  };
+
+  const handleCreateLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Trigger full validation
+    const fieldsToValidate = ['customerName', 'contactPerson', 'contactPhone', 'contactEmail', 'siteAddress'];
+    const newErrors: Record<string, string> = {};
+    const newTouched: Record<string, boolean> = {};
+
+    let hasError = false;
+    fieldsToValidate.forEach((f) => {
+      newTouched[f] = true;
+      const err = validateField(f, (formData as any)[f]);
+      if (err) {
+        newErrors[f] = err;
+        hasError = true;
+      }
+    });
+
+    setTouchedFields(newTouched);
+    setFormErrors(newErrors);
+
+    if (hasError) {
+      toast.error('Please fix the highlighted errors before submitting');
+      return;
+    }
+
+    try {
+      const payload = {
+        ...formData,
+        contactEmail: formData.contactEmail?.trim() || undefined,
+        siteAddress: formData.siteAddress?.trim(),
+        requestedMaterialsJson: createReqItems.length > 0 ? JSON.stringify(createReqItems) : undefined,
+      };
+
+      await apiRequest('/leads', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      toast.success('Lead and scaffolding requirements captured successfully!');
+      setShowCreateModal(false);
+      setFormData({
+        customerName: '',
+        contactPerson: '',
+        contactPhone: '',
+        contactEmail: '',
+        siteAddress: '',
+        siteCity: 'Pune',
+        siteState: 'Maharashtra',
+        siteStateCode: '27',
+        source: 'DIRECT_VISIT',
+        transportResponsibility: 'CUSTOMER_ARRANGED',
+        transportMode: 'Customer Vehicle',
+        notes: '',
+      });
+      setFormErrors({});
+      setTouchedFields({});
+      setCreateReqItems([]);
+      fetchLeads();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to capture lead');
+    }
+  };
+
+  // Open Lead Detail & Stock Validation Popup
+  const handleOpenLeadDetail = async (lead: any) => {
+    setSelectedLead(lead);
+    const liveMats = await fetchMaterials();
+    const parsed = parseReqs(lead.requestedMaterialsJson, liveMats);
+    setViewReqItems(parsed);
+    setViewMatId('');
+    setViewInputQty('');
+    setViewMatSearch('');
+    setShowDetailModal(true);
+  };
+
+  const handleAddMaterialToView = () => {
+    if (!viewMatId || !viewInputQty || Number(viewInputQty) <= 0) {
+      toast.warning('Please select a material and enter a positive quantity');
+      return;
+    }
+    const mat = materials.find((m) => m.id === viewMatId);
+    if (!mat) return;
+
+    const available = mat.ownedAvailable || 0;
+    const requested = Number(viewInputQty);
+    const existingIndex = viewReqItems.findIndex((x) => x.materialId === mat.id);
+
+    const newItem: MaterialReq = {
+      materialId: mat.id,
+      materialCode: mat.code,
+      materialName: mat.name,
+      uom: mat.uom || 'Nos',
+      requestedQty: requested,
+      availableQty: available,
+      isAvailable: available >= requested,
+    };
+
+    if (existingIndex >= 0) {
+      const updated = [...viewReqItems];
+      updated[existingIndex] = newItem;
+      setViewReqItems(updated);
+    } else {
+      setViewReqItems([...viewReqItems, newItem]);
+    }
+
+    setViewMatId('');
+    setViewInputQty('');
+    setViewMatSearch('');
+  };
+
+  const handleRemoveMaterialFromView = (matId: string) => {
+    setViewReqItems(viewReqItems.filter((i) => i.materialId !== matId));
+  };
+
+  const handleSaveUpdatedRequirements = async () => {
+    if (!selectedLead) return;
+    setIsUpdatingReqs(true);
+    try {
+      await apiRequest(`/leads/${selectedLead.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          requestedMaterialsJson: JSON.stringify(viewReqItems),
+        }),
+      });
+      toast.success('Material requirements & stock verification saved successfully!');
+      fetchLeads();
+      setSelectedLead({
+        ...selectedLead,
+        requestedMaterialsJson: JSON.stringify(viewReqItems),
+      });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update requirements');
+    } finally {
+      setIsUpdatingReqs(false);
+    }
+  };
+
+  const handleConvert = (leadId: string) => {
+    setConvertLeadId(leadId);
+    setShowConvertModal(true);
+  };
+
+  const confirmConvertLead = async () => {
+    if (!convertLeadId) return;
+    try {
+      const res = await apiRequest(`/leads/${convertLeadId}/convert`, {
+        method: 'POST',
+        body: JSON.stringify({ customerType: 'PROPRIETORSHIP' }),
+      });
+      toast.success(`Lead converted successfully! Customer: ${res.customer.legalName} (${res.customer.customerCode})`);
+      setShowConvertModal(false);
+      setConvertLeadId(null);
+      fetchLeads();
+      setShowDetailModal(false);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to convert lead');
+    }
+  };
+
+  // Filtered materials for create modal
+  const filteredCreateMats = materials.filter(
+    (m) =>
+      m.name.toLowerCase().includes(matSearch.toLowerCase()) ||
+      m.code.toLowerCase().includes(matSearch.toLowerCase()) ||
+      (m.category && m.category.toLowerCase().includes(matSearch.toLowerCase()))
+  );
+
+  // Filtered materials for view modal
+  const filteredViewMats = materials.filter(
+    (m) =>
+      m.name.toLowerCase().includes(viewMatSearch.toLowerCase()) ||
+      m.code.toLowerCase().includes(viewMatSearch.toLowerCase()) ||
+      (m.category && m.category.toLowerCase().includes(viewMatSearch.toLowerCase()))
+  );
+
+  // Filter leads based on search query and status filters
+  const filteredLeads = leads.filter((l) => {
+    const q = searchQuery.toLowerCase().trim();
+    const matchQuery =
+      !q ||
+      (l.customerName && l.customerName.toLowerCase().includes(q)) ||
+      (l.leadNumber && l.leadNumber.toLowerCase().includes(q)) ||
+      (l.contactPerson && l.contactPerson.toLowerCase().includes(q)) ||
+      (l.contactPhone && l.contactPhone.toLowerCase().includes(q)) ||
+      (l.siteAddress && l.siteAddress.toLowerCase().includes(q));
+
+    const matchStatus = statusFilter === 'ALL' || l.status === statusFilter;
+    const matchSource = sourceFilter === 'ALL' || l.source === sourceFilter;
+
+    return matchQuery && matchStatus && matchSource;
+  });
+
+  // Preview selected material
+  const currentCreateMat = materials.find((m) => m.id === selectedMatId);
+  const currentViewMat = materials.find((m) => m.id === viewMatId);
+
+  return (
+    <div className="space-y-5 max-w-7xl mx-auto pb-8">
+      {/* Page Header matching CRM design */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Leads & Enquiries Pipeline</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Capture scaffolding inquiries, check real-time yard stock availability, and qualify prospects.
+          </p>
+        </div>
+        <div className="flex items-center space-x-2.5">
+          <button
+            onClick={fetchLeads}
+            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-all shadow-sm"
+            title="Refresh Leads"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+          </button>
+          <button
+            onClick={() => setShowQuotationsModal(true)}
+            className="crm-btn-ghost text-xs"
+          >
+            <FileText className="w-3.5 h-3.5 text-blue-600" />
+            <span>Quotations & Rates</span>
+          </button>
+          <button
+            onClick={() => {
+              setCreateReqItems([]);
+              setSelectedMatId('');
+              setInputQty('');
+              setMatSearch('');
+              setFormErrors({});
+              setTouchedFields({});
+              setShowCreateModal(true);
+            }}
+            className="crm-btn-primary"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ New Lead</span>
+          </button>
+        </div>
+      </div>
+
+      {/* CRM Toolbar matching reference CRM */}
+      <div className="crm-card p-3 flex flex-wrap items-center gap-3">
+        {/* Search input with icon and clear button */}
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search lead no, organization, contact, phone, location..."
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        {/* Filter dropdowns */}
+        <div className="flex items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="NEW">NEW</option>
+            <option value="CONTACTED">CONTACTED</option>
+            <option value="QUALIFIED">QUALIFIED</option>
+            <option value="WON">WON (Converted)</option>
+            <option value="LOST">LOST</option>
+          </select>
+
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+          >
+            <option value="ALL">All Sources</option>
+            <option value="DIRECT_VISIT">Direct Visit</option>
+            <option value="PHONE_CALL">Phone Call</option>
+            <option value="INDIAMART">IndiaMART</option>
+            <option value="JUSTDIAL">JustDial</option>
+            <option value="WEBSITE">Website</option>
+            <option value="REFERRAL">Referral</option>
+          </select>
+        </div>
+
+        <div className="text-xs font-semibold text-slate-500 pl-1">
+          Showing <strong>{filteredLeads.length}</strong> {filteredLeads.length === 1 ? 'lead' : 'leads'}
+        </div>
+      </div>
+
+      {/* Leads Table Container */}
+      <div className="crm-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[760px] border-collapse">
+            <thead>
+              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-4">Lead No</th>
+                <th className="py-3 px-4">Organization / Prospect</th>
+                <th className="py-3 px-4">Contact Person</th>
+                <th className="py-3 px-4">Site Location</th>
+                <th className="py-3 px-4">Material Requirements & Stock</th>
+                <th className="py-3 px-4">KYC Documents</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-10 text-slate-400">
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    Loading leads pipeline...
+                  </td>
+                </tr>
+              ) : filteredLeads.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-12 text-slate-400">
+                    <Users className="w-9 h-9 mx-auto mb-2 text-slate-300" />
+                    No leads found. {searchQuery ? 'Try adjusting your search filters.' : 'Click "+ New Lead" to capture an enquiry.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredLeads.map((l) => {
+                  const reqs = parseReqs(l.requestedMaterialsJson);
+                  const hasItems = reqs.length > 0;
+                  const allAvailable = hasItems && reqs.every((r) => r.isAvailable);
+
+                  return (
+                    <tr
+                      key={l.id}
+                      onClick={() => handleOpenLeadDetail(l)}
+                      className="hover:bg-blue-50/30 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{l.leadNumber}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-slate-900">{l.customerName}</div>
+                        <div className="text-[10px] text-slate-400 font-medium">{l.source}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800">{l.contactPerson}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{l.contactPhone}</div>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600 truncate max-w-xs">{l.siteAddress}</td>
+                      <td className="py-3.5 px-4">
+                        {hasItems ? (
+                          <div className="flex items-center space-x-1.5">
+                            <span className="font-bold text-slate-800">{reqs.length} items</span>
+                            {allAvailable ? (
+                              <span className="crm-tag crm-tag--ok">
+                                <CheckCircle2 className="w-3 h-3 mr-0.5" /> Stock Ready
+                              </span>
+                            ) : (
+                              <span className="crm-tag crm-tag--warn">
+                                <AlertTriangle className="w-3 h-3 mr-0.5" /> Shortage
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 italic text-[11px]">Click to add items</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {l.status === 'WON' ? (
+                          l.isDocsVerified ? (
+                            <span className="crm-tag crm-tag--ok">
+                              <CheckCircle2 className="w-3 h-3 mr-0.5" /> Verified
+                            </span>
+                          ) : (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate('/customers');
+                              }}
+                              className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors"
+                              title="Click to go to Customers & Docs to upload/verify"
+                            >
+                              <AlertTriangle className="w-3 h-3 mr-0.5" /> Pending ({l.missingDocs?.length || 0})
+                            </button>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">Verify after convert</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`crm-tag ${
+                            l.status === 'WON'
+                              ? 'crm-tag--ok'
+                              : l.status === 'QUALIFIED'
+                              ? 'crm-tag--accent'
+                              : l.status === 'LOST'
+                              ? 'crm-tag--bad'
+                              : 'crm-tag--muted'
+                          }`}
+                        >
+                          {l.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          onClick={() => handleOpenLeadDetail(l)}
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                        >
+                          Inspect
+                        </button>
+
+                        {l.status !== 'WON' ? (
+                          <button
+                            onClick={() => handleConvert(l.id)}
+                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-colors"
+                          >
+                            Convert
+                          </button>
+                        ) : (
+                          (() => {
+                            const isReadyForDeal = allAvailable && l.isDocsVerified;
+                            return (
+                              <button
+                                onClick={() => {
+                                  if (isReadyForDeal) {
+                                    navigate('/deals');
+                                  } else if (!l.isDocsVerified) {
+                                    toast.warning(
+                                      `Documents Pending for ${l.customerName}!\nPlease verify in Customers & Docs.`
+                                    );
+                                    navigate('/customers');
+                                  } else if (!allAvailable) {
+                                    toast.warning(`Yard stock shortage for ${l.customerName}!`);
+                                  }
+                                }}
+                                disabled={!isReadyForDeal}
+                                className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg shadow-sm transition-all ${
+                                  isReadyForDeal
+                                    ? 'bg-blue-600 text-white hover:bg-blue-700 cursor-pointer animate-pulse'
+                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
+                                }`}
+                              >
+                                {!isReadyForDeal && <Lock className="w-3 h-3 mr-0.5 text-slate-400" />}
+                                <span>Deal</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            );
+                          })()
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ---------------- NEW LEAD MODAL WITH REAL-TIME STOCK CHECK ---------------- */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-100 shrink-0">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900 tracking-tight">Capture Scaffolding Lead</h3>
+                <p className="text-xs text-slate-500">Capture client requirements & perform instant yard stock check</p>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateLead} className="p-6 space-y-5 text-xs overflow-y-auto flex-1">
+              {/* Section 1: Customer Details */}
+              <div>
+                <h4 className="crm-section-title">Organization & Contact Info</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="crm-label">
+                      Company / Organization <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.customerName}
+                      onChange={(e) => handleFieldChange('customerName', e.target.value)}
+                      onBlur={() => handleBlur('customerName')}
+                      placeholder="e.g. Apex Infratech Pvt Ltd"
+                      className={`crm-control ${formErrors.customerName ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.customerName && <p className="crm-err">{formErrors.customerName}</p>}
+                  </div>
+
+                  <div>
+                    <label className="crm-label">
+                      Contact Person <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.contactPerson}
+                      onChange={(e) => handleFieldChange('contactPerson', e.target.value)}
+                      onBlur={() => handleBlur('contactPerson')}
+                      placeholder="e.g. Ramesh Patil"
+                      className={`crm-control ${formErrors.contactPerson ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.contactPerson && <p className="crm-err">{formErrors.contactPerson}</p>}
+                  </div>
+
+                  <div>
+                    <label className="crm-label">
+                      Mobile Number (10 Digits) <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={formData.contactPhone}
+                      onChange={(e) => handleFieldChange('contactPhone', e.target.value.replace(/\D/g, ''))}
+                      onBlur={() => handleBlur('contactPhone')}
+                      placeholder="e.g. 9876543210"
+                      className={`crm-control font-mono ${formErrors.contactPhone ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.contactPhone && <p className="crm-err">{formErrors.contactPhone}</p>}
+                  </div>
+
+                  <div>
+                    <label className="crm-label">Email Address (Optional)</label>
+                    <input
+                      type="email"
+                      value={formData.contactEmail}
+                      onChange={(e) => handleFieldChange('contactEmail', e.target.value)}
+                      onBlur={() => handleBlur('contactEmail')}
+                      placeholder="e.g. contact@apexinfratech.com"
+                      className={`crm-control ${formErrors.contactEmail ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.contactEmail && <p className="crm-err">{formErrors.contactEmail}</p>}
+                  </div>
+
+                  <div className="col-span-1 md:col-span-2">
+                    <label className="crm-label">
+                      Site Delivery Address <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.siteAddress}
+                      onChange={(e) => handleFieldChange('siteAddress', e.target.value)}
+                      onBlur={() => handleBlur('siteAddress')}
+                      placeholder="e.g. Survey No. 45, Phase 2, Hinjewadi, Pune"
+                      className={`crm-control ${formErrors.siteAddress ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.siteAddress && <p className="crm-err">{formErrors.siteAddress}</p>}
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Material Requirements with Instant Stock Check */}
+              <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="font-extrabold text-slate-800 flex items-center space-x-1.5">
+                    <PackageCheck className="w-4 h-4 text-blue-600" />
+                    <span>Scaffolding Items & Instant Stock Availability</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Yard Live Balance</span>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Filter 57 scaffolding materials (e.g. cuplock, prop, h-frame)..."
+                      value={matSearch}
+                      onChange={(e) => setMatSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-7">
+                      <select
+                        value={selectedMatId}
+                        onChange={(e) => setSelectedMatId(e.target.value)}
+                        className="w-full p-2 bg-white border border-slate-200 rounded-lg font-medium text-xs truncate focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="">-- Select Material Item ({filteredCreateMats.length} available) --</option>
+                        {filteredCreateMats.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.code} - {m.name} [Available: {m.ownedAvailable} {m.uom}]
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="col-span-3">
+                      <input
+                        type="number"
+                        min="1"
+                        value={inputQty}
+                        onChange={(e) => setInputQty(e.target.value === '' ? '' : Number(e.target.value))}
+                        placeholder="Qty"
+                        className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddMaterialToCreate}
+                        disabled={!selectedMatId || !inputQty}
+                        className="w-full py-2 bg-blue-600 disabled:bg-slate-300 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Instant Stock Indicator */}
+                {currentCreateMat && inputQty && Number(inputQty) > 0 && (
+                  <div
+                    className={`p-2.5 rounded-lg text-xs flex items-center justify-between ${
+                      (currentCreateMat.ownedAvailable || 0) >= Number(inputQty)
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-1.5 font-bold">
+                      {(currentCreateMat.ownedAvailable || 0) >= Number(inputQty) ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>STOCK AVAILABLE: Yard has {currentCreateMat.ownedAvailable} {currentCreateMat.uom}</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>SHORTAGE: Yard has {currentCreateMat.ownedAvailable} / Needed {inputQty}. Sourcing required!</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Added items list */}
+                {createReqItems.length > 0 && (
+                  <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mt-2">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5 px-3">Material Description</th>
+                          <th className="p-2.5 text-right">Required</th>
+                          <th className="p-2.5 text-right">Yard Stock</th>
+                          <th className="p-2.5 text-center">Status</th>
+                          <th className="p-2.5 text-right px-3">Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {createReqItems.map((item) => (
+                          <tr key={item.materialId} className="hover:bg-slate-50">
+                            <td className="p-2.5 px-3 font-semibold text-slate-800">
+                              <span className="font-mono text-blue-700 font-bold mr-1.5">{item.materialCode}</span>
+                              {item.materialName}
+                            </td>
+                            <td className="p-2.5 text-right font-bold text-slate-900">
+                              {item.requestedQty} {item.uom}
+                            </td>
+                            <td className="p-2.5 text-right font-mono font-bold text-slate-700">
+                              {item.availableQty} {item.uom}
+                            </td>
+                            <td className="p-2.5 text-center">
+                              {item.isAvailable ? (
+                                <span className="crm-tag crm-tag--ok">In Stock</span>
+                              ) : (
+                                <span className="crm-tag crm-tag--bad">Short ({item.requestedQty - item.availableQty})</span>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-right px-3">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMaterialFromCreate(item.materialId)}
+                                className="text-rose-500 hover:text-rose-700 p-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex justify-end space-x-2.5 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="crm-btn-ghost"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="crm-btn-primary"
+                >
+                  Save Lead & Requirements
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ---------------- DETAIL & STOCK VALIDATION POPUP ---------------- */}
+      {showDetailModal && selectedLead && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-100 shrink-0">
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="font-mono font-bold text-blue-700 text-sm">{selectedLead.leadNumber}</span>
+                  <h3 className="font-extrabold text-base text-slate-900">{selectedLead.customerName}</h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Contact: {selectedLead.contactPerson} ({selectedLead.contactPhone}) • Location: {selectedLead.siteAddress}
+                </p>
+              </div>
+              <button
+                onClick={() => setShowDetailModal(false)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs overflow-y-auto flex-1">
+              {/* Requirements & Stock Check Section */}
+              <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="font-extrabold text-slate-800 flex items-center space-x-1.5">
+                    <PackageCheck className="w-4 h-4 text-blue-600" />
+                    <span>Customer Requirements & Yard Stock Verification</span>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Live Yard Stock</span>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Filter 57 scaffolding materials..."
+                      value={viewMatSearch}
+                      onChange={(e) => setViewMatSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2 items-end">
+                    <div className="col-span-7">
+                      <select
+                        value={viewMatId}
+                        onChange={(e) => setViewMatId(e.target.value)}
+                        className="w-full p-2 bg-white border border-slate-200 rounded-lg font-medium text-xs truncate focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="">-- Choose Material Item ({filteredViewMats.length} available) --</option>
+                        {filteredViewMats.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.code} - {m.name} [Available: {m.ownedAvailable} {m.uom}]
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="col-span-3">
+                      <input
+                        type="number"
+                        min="1"
+                        value={viewInputQty}
+                        onChange={(e) => setViewInputQty(e.target.value === '' ? '' : Number(e.target.value))}
+                        placeholder="Qty"
+                        className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddMaterialToView}
+                        disabled={!viewMatId || !viewInputQty}
+                        className="w-full py-2 bg-blue-600 disabled:bg-slate-300 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Instant Stock Indicator */}
+                {currentViewMat && viewInputQty && Number(viewInputQty) > 0 && (
+                  <div
+                    className={`p-2.5 rounded-lg text-xs flex items-center justify-between ${
+                      (currentViewMat.ownedAvailable || 0) >= Number(viewInputQty)
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-1.5 font-bold">
+                      {(currentViewMat.ownedAvailable || 0) >= Number(viewInputQty) ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>STOCK READY: Yard has {currentViewMat.ownedAvailable} {currentViewMat.uom}</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>SHORTAGE: Yard has {currentViewMat.ownedAvailable} / Needed {viewInputQty}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Requirements Table */}
+                {viewReqItems.length > 0 ? (
+                  <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mt-2">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5 px-3">Material Description</th>
+                          <th className="p-2.5 text-right">Required</th>
+                          <th className="p-2.5 text-right">Yard Balance</th>
+                          <th className="p-2.5 text-center">Status</th>
+                          <th className="p-2.5 text-right px-3">Remove</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {viewReqItems.map((item) => (
+                          <tr key={item.materialId} className="hover:bg-slate-50">
+                            <td className="p-2.5 px-3 font-semibold text-slate-800">
+                              <span className="font-mono text-blue-700 font-bold mr-1.5">{item.materialCode}</span>
+                              {item.materialName}
+                            </td>
+                            <td className="p-2.5 text-right font-bold text-slate-900">
+                              {item.requestedQty} {item.uom}
+                            </td>
+                            <td className="p-2.5 text-right font-mono font-bold text-slate-700">
+                              {item.availableQty} {item.uom}
+                            </td>
+                            <td className="p-2.5 text-center">
+                              {item.isAvailable ? (
+                                <span className="crm-tag crm-tag--ok">In Stock</span>
+                              ) : (
+                                <span className="crm-tag crm-tag--bad">Short ({item.requestedQty - item.availableQty})</span>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-right px-3">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMaterialFromView(item.materialId)}
+                                className="text-rose-500 hover:text-rose-700 p-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-5 text-slate-400 bg-white border border-dashed border-slate-200 rounded-xl">
+                    No material requirements specified yet. Select items above to check stock.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 px-6 border-t border-slate-100 flex items-center justify-between shrink-0">
+              <div>
+                {selectedLead.status !== 'WON' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleConvert(selectedLead.id)}
+                    className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700"
+                  >
+                    <CheckCircle className="w-4 h-4" />
+                    <span>Convert to Customer & Deal</span>
+                  </button>
+                ) : (
+                  (() => {
+                    const isReady = selectedLead.isDocsVerified;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isReady) {
+                            setShowDetailModal(false);
+                            navigate('/deals');
+                          } else {
+                            toast.warning(
+                              `Documents Pending for ${selectedLead.customerName}!\nPlease verify in Customers & Docs.`
+                            );
+                            setShowDetailModal(false);
+                            navigate('/customers');
+                          }
+                        }}
+                        disabled={!isReady}
+                        className={`crm-btn-primary ${
+                          isReady ? 'bg-blue-600 animate-pulse' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {!isReady && <Lock className="w-3.5 h-3.5" />}
+                        <FileText className="w-4 h-4" />
+                        <span>Open in Rental Deals</span>
+                        <ArrowRight className="w-4 h-4 ml-1" />
+                      </button>
+                    );
+                  })()
+                )}
+              </div>
+
+              <div className="flex space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDetailModal(false)}
+                  className="crm-btn-ghost"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveUpdatedRequirements}
+                  disabled={isUpdatingReqs}
+                  className="crm-btn-primary"
+                >
+                  {isUpdatingReqs ? 'Saving...' : 'Save Requirements'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quotations Modal */}
+      {showQuotationsModal && (
+        <QuotationsTrackerModal
+          isOpen={showQuotationsModal}
+          onClose={() => setShowQuotationsModal(false)}
+        />
+      )}
+
+      {/* Convert Lead Confirmation Modal */}
+      {showConvertModal && (
+        <ConfirmModal
+          isOpen={showConvertModal}
+          title="Convert Lead to Customer & Deal"
+          message="Are you sure you want to convert this lead into a registered customer record and initiate a Rental Deal for order processing?"
+          confirmLabel="Convert Lead"
+          variant="primary"
+          onConfirm={confirmConvertLead}
+          onCancel={() => {
+            setShowConvertModal(false);
+            setConvertLeadId(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};
