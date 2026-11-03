@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -42,6 +42,7 @@ interface MaterialReq {
 
 export const LeadsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const [leads, setLeads] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
@@ -93,10 +94,47 @@ export const LeadsPage: React.FC = () => {
   const [viewInputQty, setViewInputQty] = useState<number | ''>('');
   const [isUpdatingReqs, setIsUpdatingReqs] = useState(false);
 
+  const handleOpenCreateModal = () => {
+    setFormData({
+      customerName: '',
+      contactPerson: '',
+      contactPhone: '',
+      contactEmail: '',
+      siteAddress: '',
+      siteCity: 'Pune',
+      siteState: 'Maharashtra',
+      siteStateCode: '27',
+      source: 'DIRECT_VISIT',
+      transportResponsibility: 'CUSTOMER_ARRANGED',
+      transportMode: 'Customer Vehicle',
+      notes: '',
+    });
+    setFormErrors({});
+    setTouchedFields({});
+    setCreateReqItems([]);
+    setSelectedMatId('');
+    setInputQty('');
+    setMatSearch('');
+    setShowCreateModal(true);
+  };
+
   useEffect(() => {
     fetchLeads();
     fetchMaterials();
   }, []);
+
+  // Listen for ?create=1 or ?quotation=1 query parameters
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      handleOpenCreateModal();
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    } else if (searchParams.get('quotation') === '1') {
+      setShowQuotationsModal(true);
+      searchParams.delete('quotation');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const fetchLeads = () => {
     setLoading(true);
@@ -435,13 +473,16 @@ export const LeadsPage: React.FC = () => {
         </div>
         <div className="flex items-center space-x-2.5">
           <button
+            type="button"
             onClick={fetchLeads}
-            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-all shadow-sm"
-            title="Refresh Leads"
+            className="crm-btn-icon"
+            title="Refresh Leads Pipeline"
+            aria-label="Refresh Leads Pipeline"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
           </button>
           <button
+            type="button"
             onClick={() => setShowQuotationsModal(true)}
             className="crm-btn-ghost text-xs"
           >
@@ -449,19 +490,12 @@ export const LeadsPage: React.FC = () => {
             <span>Quotations & Rates</span>
           </button>
           <button
-            onClick={() => {
-              setCreateReqItems([]);
-              setSelectedMatId('');
-              setInputQty('');
-              setMatSearch('');
-              setFormErrors({});
-              setTouchedFields({});
-              setShowCreateModal(true);
-            }}
-            className="crm-btn-primary"
+            type="button"
+            onClick={handleOpenCreateModal}
+            className="crm-btn-primary text-xs"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ New Lead</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Lead</span>
           </button>
         </div>
       </div>
@@ -549,9 +583,40 @@ export const LeadsPage: React.FC = () => {
                 </tr>
               ) : filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
-                    <Users className="w-9 h-9 mx-auto mb-2 text-slate-300" />
-                    No leads found. {searchQuery ? 'Try adjusting your search filters.' : 'Click "+ New Lead" to capture an enquiry.'}
+                  <td colSpan={8} className="text-center py-16 px-4">
+                    <div className="max-w-sm mx-auto flex flex-col items-center">
+                      <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mb-3 shadow-2xs">
+                        <Users className="w-6 h-6 text-blue-600" />
+                      </div>
+                      <div className="text-sm font-bold text-slate-800">No leads found</div>
+                      <p className="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">
+                        {searchQuery || statusFilter !== 'ALL' || sourceFilter !== 'ALL'
+                          ? 'No prospect leads match your current search query or status filters.'
+                          : 'Capture your first customer lead to check stock availability and prepare quotations.'}
+                      </p>
+                      {searchQuery || statusFilter !== 'ALL' || sourceFilter !== 'ALL' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('ALL');
+                            setSourceFilter('ALL');
+                          }}
+                          className="crm-btn-ghost text-xs"
+                        >
+                          Clear Filters
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleOpenCreateModal}
+                          className="crm-btn-primary text-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>New Lead</span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (

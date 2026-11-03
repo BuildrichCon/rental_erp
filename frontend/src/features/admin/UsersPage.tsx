@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -83,12 +84,21 @@ export const UsersPage: React.FC = () => {
   const { user: currentUser } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const [showAddModal, setShowAddModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      setShowAddModal(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<StaffUser | null>(null);

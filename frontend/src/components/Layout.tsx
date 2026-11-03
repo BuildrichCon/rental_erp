@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { CreatePickerModal } from './CreatePickerModal';
 import {
   LayoutDashboard,
   Users,
@@ -24,7 +25,7 @@ import {
 export const Layout: React.FC = () => {
   const { user, logout, switchCompany } = useAuth();
   const navigate = useNavigate();
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [createPickerOpen, setCreatePickerOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -79,70 +80,16 @@ export const Layout: React.FC = () => {
         </div>
 
         {/* Create Action Button (Exact .sidebar__create from reference CRM) */}
-        <div className="sidebar__create-wrap relative">
+        <div className="sidebar__create-wrap">
           <button
             type="button"
-            onClick={() => setCreateMenuOpen(!createMenuOpen)}
+            onClick={() => setCreatePickerOpen(true)}
             className="sidebar__create"
             aria-label="Create new record"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Create New</span>
+            <span>Create New</span>
           </button>
-
-          {/* Quick Create Dropdown Menu */}
-          {createMenuOpen && (
-            <div
-              className="absolute left-3 right-3 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100"
-              onClick={() => setCreateMenuOpen(false)}
-            >
-              {(user?.role === 'ADMIN' || user?.role === 'RENTAL_LEAD') && (
-                <button
-                  onClick={() => navigate('/leads')}
-                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 flex items-center gap-2"
-                >
-                  <Users className="w-3.5 h-3.5 text-blue-500" />
-                  <span>New Customer Lead</span>
-                </button>
-              )}
-              {(user?.role === 'ADMIN' || user?.role === 'STORE') && (
-                <button
-                  onClick={() => navigate('/delivery-challans')}
-                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 flex items-center gap-2"
-                >
-                  <Truck className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Outward Delivery Challan</span>
-                </button>
-              )}
-              {(user?.role === 'ADMIN' || user?.role === 'STORE') && (
-                <button
-                  onClick={() => navigate('/inward-challans')}
-                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 flex items-center gap-2"
-                >
-                  <ArrowDownLeft className="w-3.5 h-3.5 text-purple-500" />
-                  <span>Inward Return Gate-In</span>
-                </button>
-              )}
-              {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
-                <button
-                  onClick={() => navigate('/payments')}
-                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 flex items-center gap-2"
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Record Payment Receipt</span>
-                </button>
-              )}
-              {user?.role === 'ADMIN' && (
-                <button
-                  onClick={() => navigate('/users')}
-                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 flex items-center gap-2"
-                >
-                  <UserCog className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Onboard Team Member</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Company Switcher */}
@@ -259,6 +206,12 @@ export const Layout: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* Global Create Picker Modal */}
+      <CreatePickerModal
+        isOpen={createPickerOpen}
+        onClose={() => setCreatePickerOpen(false)}
+      />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -79,6 +80,7 @@ interface StockItemInput {
 export const SuppliersPage: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [materials, setMaterials] = useState<MaterialOption[]>([]);
@@ -87,6 +89,16 @@ export const SuppliersPage: React.FC = () => {
 
   // Register Supplier Modal
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      setRegisterErrors({});
+      setInitialStockItems([]);
+      setShowRegisterModal(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     code: '',

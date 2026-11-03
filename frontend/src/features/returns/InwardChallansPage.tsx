@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import {
   ArrowDownLeft,
@@ -17,10 +18,19 @@ import { CreateInwardChallanModal } from './CreateInwardChallanModal';
 
 export const InwardChallansPage: React.FC = () => {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [inwardChallans, setInwardChallans] = useState<any[]>([]);
   const [selectedInward, setSelectedInward] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      setShowCreateModal(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');

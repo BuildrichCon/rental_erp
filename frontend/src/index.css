@@ -322,40 +322,174 @@ textarea {
   gap: 0.5rem;
 }
 
-.leads__btn {
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  border: none;
+/* ==========================================================================
+   BUTTON DESIGN SYSTEM (Exact CodingEra-CRM Button Tokens)
+   ========================================================================== */
+
+.leads__btn,
+.crm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
+  padding: 0.525rem 1rem;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  border: 1px solid transparent;
+  user-select: none;
+  white-space: nowrap;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.leads__btn--solid,
+.crm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.525rem 1.15rem;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  background: var(--tertiary-color, #2563eb);
+  color: #ffffff !important;
+  border: 1px solid #1d4ed8;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(37, 99, 235, 0.18);
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.leads__btn--solid:hover:not(:disabled),
+.crm-btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1e40af;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28);
+  transform: translateY(-1px);
+}
+
+.leads__btn--solid:active:not(:disabled),
+.crm-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.leads__btn--solid:disabled,
+.crm-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.leads__btn--ghost,
+.crm-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.525rem 1rem;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  background: #ffffff;
+  color: var(--text-primary, #0f172a);
+  border: 1px solid var(--card-border, #cbd5e1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.leads__btn--ghost:hover:not(:disabled),
+.crm-btn-ghost:hover:not(:disabled) {
+  color: #0f172a;
+  border-color: #94a3b8;
+  background: #f8fafc;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+.leads__btn--ghost:active:not(:disabled),
+.crm-btn-ghost:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.leads__btn--icon,
+.crm-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm, 8px);
+  background: #ffffff;
+  color: var(--text-muted, #64748b);
+  border: 1px solid var(--card-border, #e2e8f0);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition: all 0.15s ease;
 }
 
-.leads__btn--ghost {
-  background: #ffffff;
-  color: var(--text-muted);
-  border: 1px solid var(--card-border);
-}
-
-.leads__btn--ghost:hover:not(:disabled) {
-  color: var(--text-primary);
-  border-color: #cbd5e1;
+.leads__btn--icon:hover:not(:disabled),
+.crm-btn-icon:hover:not(:disabled) {
   background: #f8fafc;
+  color: var(--text-primary, #0f172a);
+  border-color: #cbd5e1;
 }
 
-.leads__btn--solid {
-  background: var(--tertiary-color);
-  color: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+.crm-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.525rem 1rem;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: #dc2626;
+  color: #ffffff !important;
+  border: 1px solid #b91c1c;
+  box-shadow: 0 1px 2px rgba(220, 38, 38, 0.2);
+  transition: all 0.15s ease;
 }
 
-.leads__btn--solid:hover:not(:disabled) {
-  filter: brightness(1.06);
+.crm-btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 6px rgba(220, 38, 38, 0.3);
+}
+
+.crm-btn-success {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.525rem 1rem;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: #16a34a;
+  color: #ffffff !important;
+  border: 1px solid #15803d;
+  box-shadow: 0 1px 2px rgba(22, 163, 74, 0.2);
+  transition: all 0.15s ease;
+}
+
+.crm-btn-success:hover:not(:disabled) {
+  background: #15803d;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 6px rgba(22, 163, 74, 0.3);
 }
 
 /* Common Card */

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import {
   CreditCard,
@@ -19,9 +20,18 @@ import { isPositiveNumber } from '../../lib/validators';
 
 export const PaymentsPage: React.FC = () => {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      setShowModal(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [showChequesModal, setShowChequesModal] = useState(false);
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
   const [customers, setCustomers] = useState<any[]>([]);

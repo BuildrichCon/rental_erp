@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
@@ -26,12 +27,21 @@ import { ConfirmModal } from '../../components/ConfirmModal';
 export const DeliveryChallansPage: React.FC = () => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isStoreUser = user?.role === 'STORE' || user?.role === 'ADMIN';
 
   const [challans, setChallans] = useState<any[]>([]);
   const [selectedChallan, setSelectedChallan] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1' && isStoreUser) {
+      setShowCreateModal(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams, isStoreUser]);
   const [shareModalChallan, setShareModalChallan] = useState<any | null>(null);
   const [ackModalChallan, setAckModalChallan] = useState<any | null>(null);
   const [uploadedFile, setUploadedFile] = useState<{ name: string; size: number } | null>(null);
