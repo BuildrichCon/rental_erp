@@ -941,17 +941,27 @@ textarea {
    ========================================================================== */
 
 @media print {
+  @page {
+    size: auto;
+    margin: 8mm 6mm 8mm 6mm;
+  }
   body {
     background: white !important;
     color: black !important;
     margin: 0 !important;
     padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .no-print, nav, aside, header {
     display: none !important;
   }
   .print-only {
     display: block !important;
+  }
+  /* Prevent scrollbars and clipping in print */
+  .overflow-x-auto, .overflow-y-auto, .overflow-auto, .overflow-hidden {
+    overflow: visible !important;
   }
   .fixed.bg-black\/60,
   .fixed.bg-black\/50 {

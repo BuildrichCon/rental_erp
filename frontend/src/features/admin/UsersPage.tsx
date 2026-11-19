@@ -28,6 +28,16 @@ import {
   UserCheck,
   Building,
   UserX,
+  RefreshCw,
+  Copy,
+  Check,
+  FolderPlus,
+  TrendingUp,
+  Wrench,
+  Headphones,
+  CheckSquare,
+  Target,
+  Trophy,
 } from 'lucide-react';
 
 interface StaffUser {
@@ -37,48 +47,87 @@ interface StaffUser {
   phone?: string | null;
   role: 'ADMIN' | 'RENTAL_LEAD' | 'STORE' | 'ACCOUNTS';
   isActive: boolean;
+  monthlyTarget?: number;
+  targetDeals?: number;
   memberSince?: string;
   createdAt: string;
 }
 
-const DEPARTMENTS = [
+export interface DepartmentConfig {
+  id: string;
+  role: 'ADMIN' | 'RENTAL_LEAD' | 'STORE' | 'ACCOUNTS';
+  title: string;
+  roleLabel: string;
+  iconName: 'Briefcase' | 'Package' | 'CreditCard' | 'Shield' | 'TrendingUp' | 'Wrench' | 'Headphones' | 'Building';
+  color: 'blue' | 'emerald' | 'amber' | 'rose' | 'purple' | 'indigo' | 'cyan';
+  badgeClass: string;
+  description: string;
+  isCustom?: boolean;
+}
+
+const DEFAULT_DEPARTMENTS: DepartmentConfig[] = [
   {
+    id: 'dept-rental',
     role: 'RENTAL_LEAD',
-    title: 'Rental Department',
-    roleLabel: 'Rental Lead',
-    icon: Briefcase,
+    title: 'Rental & Sales Department',
+    roleLabel: 'Rental / Sales Lead',
+    iconName: 'Briefcase',
     color: 'blue',
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-    description: 'Manages Leads, Rental Deals, Quotations, Customer KYC & Cheques',
+    description: 'Manages Leads, Rental Deals, Quotations, Customer KYC & Commercial agreements',
   },
   {
+    id: 'dept-store',
     role: 'STORE',
     title: 'Store & Yard Department',
     roleLabel: 'Store Keeper',
-    icon: Package,
+    iconName: 'Package',
     color: 'emerald',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     description: 'Manages Inventory, Yard Stock, Outward Challans & Return Gate-Ins',
   },
   {
+    id: 'dept-accounts',
     role: 'ACCOUNTS',
     title: 'Accounts & Billing Department',
     roleLabel: 'Accounts Officer',
-    icon: CreditCard,
+    iconName: 'CreditCard',
     color: 'amber',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
     description: 'Manages GST Invoicing, Monthly Billing, Payments & Settlements',
   },
   {
+    id: 'dept-admin',
     role: 'ADMIN',
     title: 'Administration',
     roleLabel: 'System Admin',
-    icon: Shield,
+    iconName: 'Shield',
     color: 'rose',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     description: 'Superuser access: User management, Company policies & Audit trail',
   },
 ];
+
+const ICON_MAP = {
+  Briefcase,
+  Package,
+  CreditCard,
+  Shield,
+  TrendingUp,
+  Wrench,
+  Headphones,
+  Building,
+};
+
+const COLOR_MAP: Record<string, { badge: string; bg: string; text: string }> = {
+  blue: { badge: 'bg-blue-50 text-blue-700 border-blue-200', bg: 'bg-blue-50', text: 'text-blue-600' },
+  emerald: { badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', bg: 'bg-emerald-50', text: 'text-emerald-600' },
+  amber: { badge: 'bg-amber-50 text-amber-700 border-amber-200', bg: 'bg-amber-50', text: 'text-amber-600' },
+  rose: { badge: 'bg-rose-50 text-rose-700 border-rose-200', bg: 'bg-rose-50', text: 'text-rose-600' },
+  purple: { badge: 'bg-purple-50 text-purple-700 border-purple-200', bg: 'bg-purple-50', text: 'text-purple-600' },
+  indigo: { badge: 'bg-indigo-50 text-indigo-700 border-indigo-200', bg: 'bg-indigo-50', text: 'text-indigo-600' },
+  cyan: { badge: 'bg-cyan-50 text-cyan-700 border-cyan-200', bg: 'bg-cyan-50', text: 'text-cyan-600' },
+};
 
 export const UsersPage: React.FC = () => {
   const { user: currentUser } = useAuth();
@@ -91,6 +140,57 @@ export const UsersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddDeptModal, setShowAddDeptModal] = useState(false);
+
+  // Dynamic Departments State (persisted per company in localStorage)
+  const storageKey = useMemo(() => {
+    return `custom_departments_${currentUser?.currentCompany?.id || 'default'}`;
+  }, [currentUser?.currentCompany?.id]);
+
+  const [departments, setDepartments] = useState<DepartmentConfig[]>(() => {
+    try {
+      const saved = localStorage.getItem(`custom_departments_${currentUser?.currentCompany?.id || 'default'}`);
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.error('Failed to load saved departments', e);
+    }
+    return DEFAULT_DEPARTMENTS;
+  });
+
+  // Sync when company changes
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        setDepartments(JSON.parse(saved));
+      } else {
+        setDepartments(DEFAULT_DEPARTMENTS);
+      }
+    } catch (e) {
+      console.error('Failed to load departments', e);
+    }
+  }, [storageKey]);
+
+  const saveDepartments = (newDepts: DepartmentConfig[]) => {
+    setDepartments(newDepts);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(newDepts));
+    } catch (e) {
+      console.error('Failed to save departments', e);
+    }
+  };
+
+  // Add Department Form State
+  const [deptForm, setDeptForm] = useState({
+    title: '',
+    roleLabel: '',
+    role: 'RENTAL_LEAD' as 'ADMIN' | 'RENTAL_LEAD' | 'STORE' | 'ACCOUNTS',
+    iconName: 'TrendingUp' as DepartmentConfig['iconName'],
+    color: 'indigo' as DepartmentConfig['color'],
+    description: '',
+  });
 
   useEffect(() => {
     if (searchParams.get('create') === '1') {
@@ -103,6 +203,17 @@ export const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
   const [deleteConfirmUser, setDeleteConfirmUser] = useState<StaffUser | null>(null);
 
+  // Admin Reset Password Modal state
+  const [resetPasswordUser, setResetPasswordUser] = useState<StaffUser | null>(null);
+  const [adminNewPassword, setAdminNewPassword] = useState('Buildrich@2026');
+  const [showResetPasswordEye, setShowResetPasswordEye] = useState(false);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+
+  // Performance Target Modal state
+  const [targetModalUser, setTargetModalUser] = useState<StaffUser | null>(null);
+  const [targetRevenue, setTargetRevenue] = useState<number | string>(0);
+  const [targetDealsCount, setTargetDealsCount] = useState<number | string>(0);
+
   // Add Form state
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
@@ -114,12 +225,15 @@ export const UsersPage: React.FC = () => {
   });
 
   // Edit Form state
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [editFormData, setEditFormData] = useState({
     name: '',
     phone: '',
     role: 'RENTAL_LEAD' as 'ADMIN' | 'RENTAL_LEAD' | 'STORE' | 'ACCOUNTS',
     isActive: true,
     newPassword: '',
+    monthlyTarget: 0,
+    targetDeals: 0,
   });
 
   // Fetch Users
@@ -188,16 +302,52 @@ export const UsersPage: React.FC = () => {
     onError: (err: any) => toast.error(err.message || 'Failed to remove user.'),
   });
 
+  // Admin Reset User Password Mutation
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
+      api.post(`/users/${id}/reset-password`, { newPassword }),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || 'Password reset successfully!');
+      setResetPasswordUser(null);
+    },
+    onError: (err: any) => toast.error(err.message || 'Failed to reset password.'),
+  });
+
+  const generateRandomPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    let res = '';
+    for (let i = 0; i < 10; i++) {
+      res += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setAdminNewPassword(res);
+  };
+
+  const handleCopyPassword = () => {
+    navigator.clipboard.writeText(adminNewPassword);
+    setCopiedPassword(true);
+    setTimeout(() => setCopiedPassword(false), 2000);
+    toast.info('Password copied to clipboard');
+  };
+
   const handleOpenEdit = (user: StaffUser) => {
     setEditingUser(user);
+    setShowEditPassword(false);
     setEditFormData({
       name: user.name,
       phone: user.phone || '',
       role: user.role,
       isActive: user.isActive,
       newPassword: '',
+      monthlyTarget: user.monthlyTarget || 0,
+      targetDeals: user.targetDeals || 0,
     });
     setShowEditModal(true);
+  };
+
+  const handleOpenTargetModal = (user: StaffUser) => {
+    setTargetModalUser(user);
+    setTargetRevenue(user.monthlyTarget || 0);
+    setTargetDealsCount(user.targetDeals || 0);
   };
 
   const handleToggleActive = (user: StaffUser) => {
@@ -225,48 +375,61 @@ export const UsersPage: React.FC = () => {
                 Team & Department User Management
               </h1>
               <p className="text-xs text-slate-500">
-                Admin Control: Create department accounts (Rental Lead, Store Keeper, Accounts), assign roles & control access
+                Admin Control: Create department accounts (Rental / Sales Lead, Store Keeper, Accounts), add custom departments & assign roles
               </p>
             </div>
           </div>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="crm-btn-primary inline-flex items-center space-x-2 py-2 px-4 shadow-sm"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>+ Add User / Staff</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => {
+              setDeptForm({
+                title: '',
+                roleLabel: '',
+                role: 'RENTAL_LEAD',
+                iconName: 'TrendingUp',
+                color: 'indigo',
+                description: '',
+              });
+              setShowAddDeptModal(true);
+            }}
+            className="crm-btn-secondary inline-flex items-center space-x-1.5 py-2 px-3.5 shadow-sm text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+          >
+            <FolderPlus className="w-4 h-4 text-blue-600" />
+            <span>+ Add Department</span>
+          </button>
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="crm-btn-primary inline-flex items-center space-x-2 py-2 px-4 shadow-sm"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>+ Add User / Staff</span>
+          </button>
+        </div>
       </div>
 
       {/* Department Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {DEPARTMENTS.map((dept) => {
-          const Icon = dept.icon;
+        {departments.map((dept) => {
+          const Icon = ICON_MAP[dept.iconName] || Briefcase;
+          const colorStyles = COLOR_MAP[dept.color] || COLOR_MAP.blue;
           const count = stats?.byRole?.[dept.role] || 0;
           return (
             <div
-              key={dept.role}
+              key={dept.id || dept.role}
               onClick={() => setRoleFilter(roleFilter === dept.role ? 'ALL' : dept.role)}
-              className={`crm-card p-4 cursor-pointer transition-all border ${
+              className={`crm-card p-4 cursor-pointer transition-all border relative group ${
                 roleFilter === dept.role
                   ? 'border-blue-600 ring-2 ring-blue-100 shadow-md'
                   : 'hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500">{dept.title}</span>
+                <span className="text-xs font-semibold text-slate-500 truncate">{dept.title}</span>
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                    dept.color === 'blue'
-                      ? 'bg-blue-50 text-blue-600'
-                      : dept.color === 'emerald'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : dept.color === 'amber'
-                      ? 'bg-amber-50 text-amber-600'
-                      : 'bg-rose-50 text-rose-600'
-                  }`}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${colorStyles.bg} ${colorStyles.text}`}
                 >
                   <Icon className="w-4 h-4" />
                 </div>
@@ -275,7 +438,25 @@ export const UsersPage: React.FC = () => {
                 <span className="text-2xl font-extrabold text-slate-900">{count}</span>
                 <span className="text-xs text-slate-400">staff active</span>
               </div>
-              <div className="mt-1 text-[11px] text-slate-500 truncate">{dept.roleLabel}</div>
+              <div className="mt-1 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 truncate">{dept.roleLabel}</span>
+                {dept.isCustom && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (window.confirm(`Delete custom department "${dept.title}"?`)) {
+                        saveDepartments(departments.filter((d) => d.id !== dept.id));
+                        toast.info(`Department "${dept.title}" removed.`);
+                      }
+                    }}
+                    className="opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 p-0.5"
+                    title="Remove custom department"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
@@ -307,10 +488,11 @@ export const UsersPage: React.FC = () => {
             className="crm-control text-xs w-44"
           >
             <option value="ALL">All Departments</option>
-            <option value="RENTAL_LEAD">Rental Lead</option>
-            <option value="STORE">Store Keeper</option>
-            <option value="ACCOUNTS">Accounts</option>
-            <option value="ADMIN">System Admin</option>
+            {departments.map((d) => (
+              <option key={d.id || d.role} value={d.role}>
+                {d.title}
+              </option>
+            ))}
           </select>
 
           <select
@@ -333,6 +515,7 @@ export const UsersPage: React.FC = () => {
               <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
                 <th className="p-3.5">Staff Member</th>
                 <th className="p-3.5">Department / Role</th>
+                <th className="p-3.5">Performance Target</th>
                 <th className="p-3.5">Contact Details</th>
                 <th className="p-3.5">Access Status</th>
                 <th className="p-3.5">Member Since</th>
@@ -342,13 +525,13 @@ export const UsersPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100 bg-white">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-slate-400">
                     Loading team directory...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-12 text-center text-slate-500">
+                  <td colSpan={7} className="p-12 text-center text-slate-500">
                     <UserX className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                     <div className="text-sm font-semibold text-slate-700">No staff users found</div>
                     <p className="text-xs text-slate-400 mt-1">
@@ -360,8 +543,9 @@ export const UsersPage: React.FC = () => {
                 </tr>
               ) : (
                 users.map((u) => {
-                  const dept = DEPARTMENTS.find((d) => d.role === u.role) || DEPARTMENTS[0];
-                  const DeptIcon = dept.icon;
+                  const dept = departments.find((d) => d.role === u.role) || DEFAULT_DEPARTMENTS[0];
+                  const DeptIcon = ICON_MAP[dept.iconName] || Briefcase;
+                  const colorStyles = COLOR_MAP[dept.color] || COLOR_MAP.blue;
                   const initials = u.name
                     .split(' ')
                     .map((n) => n[0])
@@ -399,12 +583,40 @@ export const UsersPage: React.FC = () => {
                       {/* Department / Role */}
                       <td className="p-3.5">
                         <span
-                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${dept.badgeClass}`}
+                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${colorStyles.badge}`}
                         >
                           <DeptIcon className="w-3.5 h-3.5" />
                           <span>{dept.roleLabel}</span>
                         </span>
                         <div className="text-[10px] text-slate-400 mt-0.5">{dept.title}</div>
+                      </td>
+
+                      {/* Performance Target */}
+                      <td className="p-3.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTargetModal(u)}
+                          className="group text-left block hover:bg-blue-50/60 p-1.5 -m-1.5 rounded-lg border border-transparent hover:border-blue-200 transition-all"
+                          title="Click to set or adjust individual targets"
+                        >
+                          {Number(u.monthlyTarget || 0) > 0 || Number(u.targetDeals || 0) > 0 ? (
+                            <div>
+                              <div className="flex items-center space-x-1 font-bold text-slate-800 text-xs font-mono">
+                                <Target className="w-3.5 h-3.5 text-blue-600" />
+                                <span>₹ {Number(u.monthlyTarget || 0).toLocaleString('en-IN')}</span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 flex items-center space-x-1 mt-0.5">
+                                <Trophy className="w-3 h-3 text-amber-500" />
+                                <span>{u.targetDeals || 0} deals / month</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center space-x-1 text-[11px] font-medium text-slate-400 group-hover:text-blue-600">
+                              <Target className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                              <span>Set target</span>
+                            </span>
+                          )}
+                        </button>
                       </td>
 
                       {/* Contact Phone */}
@@ -456,12 +668,37 @@ export const UsersPage: React.FC = () => {
 
                       {/* Actions */}
                       <td className="p-3.5 text-right">
-                        <div className="inline-flex items-center space-x-1 justify-end">
+                        <div className="inline-flex items-center space-x-1.5 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTargetModal(u)}
+                            className="inline-flex items-center space-x-1 py-1 px-2 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+                            title="Set Monthly Target & Deals for this user"
+                          >
+                            <Target className="w-3.5 h-3.5" />
+                            <span>Target</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetPasswordUser(u);
+                              setAdminNewPassword('Buildrich@2026');
+                              setShowResetPasswordEye(false);
+                              setCopiedPassword(false);
+                            }}
+                            className="inline-flex items-center space-x-1 py-1 px-2 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors"
+                            title="Reset forgotten password for this user"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Reset Pwd</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(u)}
                             className="crm-btn-ghost py-1 px-2 text-[11px] text-blue-700 hover:bg-blue-50"
-                            title="Edit user details or reset password"
+                            title="Edit user details or change role"
                           >
                             <Edit2 className="w-3.5 h-3.5 mr-1 inline" />
                             <span>Edit</span>
@@ -572,12 +809,12 @@ export const UsersPage: React.FC = () => {
               <div className="space-y-1.5">
                 <label className="crm-label">Department & System Role *</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {DEPARTMENTS.map((dept) => {
-                    const Icon = dept.icon;
+                  {departments.map((dept) => {
+                    const Icon = ICON_MAP[dept.iconName] || Briefcase;
                     const isSelected = formData.role === dept.role;
                     return (
                       <div
-                        key={dept.role}
+                        key={dept.id || dept.role}
                         onClick={() =>
                           setFormData({
                             ...formData,
@@ -692,6 +929,8 @@ export const UsersPage: React.FC = () => {
                   phone: editFormData.phone || null,
                   role: editFormData.role,
                   isActive: editFormData.isActive,
+                  monthlyTarget: Number(editFormData.monthlyTarget || 0),
+                  targetDeals: Number(editFormData.targetDeals || 0),
                 };
                 if (editFormData.newPassword.trim()) {
                   payload.password = editFormData.newPassword.trim();
@@ -727,12 +966,12 @@ export const UsersPage: React.FC = () => {
               <div className="space-y-1.5">
                 <label className="crm-label">Department & System Role *</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {DEPARTMENTS.map((dept) => {
-                    const Icon = dept.icon;
+                  {departments.map((dept) => {
+                    const Icon = ICON_MAP[dept.iconName] || Briefcase;
                     const isSelected = editFormData.role === dept.role;
                     return (
                       <div
-                        key={dept.role}
+                        key={dept.id || dept.role}
                         onClick={() =>
                           setEditFormData({
                             ...editFormData,
@@ -763,6 +1002,42 @@ export const UsersPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Performance Targets */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-800">
+                  <Target className="w-4 h-4 text-blue-600" />
+                  <span>Monthly Performance Target</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-600">Rental Target (₹)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editFormData.monthlyTarget}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, monthlyTarget: Number(e.target.value) })
+                      }
+                      placeholder="e.g. 500000"
+                      className="crm-control text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-600">Target Deals (Count)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={editFormData.targetDeals}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, targetDeals: Number(e.target.value) })
+                      }
+                      placeholder="e.g. 10"
+                      className="crm-control text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Account Status Toggle */}
               <div className="pt-1">
                 <label className="flex items-center space-x-2 text-xs text-slate-700 cursor-pointer select-none">
@@ -790,14 +1065,25 @@ export const UsersPage: React.FC = () => {
                   <KeyRound className="w-3 h-3 text-slate-400" />
                   <span>Reset Password (Leave blank to keep current)</span>
                 </label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={editFormData.newPassword}
-                  onChange={(e) => setEditFormData({ ...editFormData, newPassword: e.target.value })}
-                  placeholder="Enter new password if resetting..."
-                  className="crm-control text-xs font-mono"
-                />
+                <div className="relative">
+                  <input
+                    type={showEditPassword ? 'text' : 'password'}
+                    minLength={6}
+                    value={editFormData.newPassword}
+                    onChange={(e) => setEditFormData({ ...editFormData, newPassword: e.target.value })}
+                    placeholder="Enter new password if resetting..."
+                    className="crm-control text-xs font-mono pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowEditPassword(!showEditPassword)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                    title={showEditPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showEditPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showEditPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {/* Modal Footer */}
@@ -833,6 +1119,511 @@ export const UsersPage: React.FC = () => {
           onConfirm={() => deleteUserMutation.mutate(deleteConfirmUser.id)}
           onCancel={() => setDeleteConfirmUser(null)}
         />
+      )}
+
+      {/* ADMIN RESET PASSWORD MODAL */}
+      {resetPasswordUser && (
+        <div className="crm-modal__root">
+          <div className="crm-modal__backdrop" onClick={() => setResetPasswordUser(null)} />
+          <div className="crm-modal__panel max-w-md">
+            <div className="crm-modal__head bg-amber-50/60 border-b border-amber-100">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="crm-modal__title text-slate-900 font-bold">Admin Reset User Password</h3>
+                  <p className="text-xs text-slate-500">
+                    Reset forgotten password for team member account
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setResetPasswordUser(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (adminNewPassword.length < 6) {
+                  toast.error('Password must be at least 6 characters.');
+                  return;
+                }
+                resetPasswordMutation.mutate({
+                  id: resetPasswordUser.id,
+                  newPassword: adminNewPassword,
+                });
+              }}
+              className="crm-modal__body space-y-4"
+            >
+              {/* User Summary Card */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 font-bold flex items-center justify-center shrink-0 text-sm">
+                  {resetPasswordUser.name
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .substring(0, 2)
+                    .toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-slate-900 text-sm truncate">
+                    {resetPasswordUser.name}
+                  </div>
+                  <div className="text-xs text-slate-500 flex items-center space-x-1 truncate">
+                    <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>{resetPasswordUser.email}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    Role: <span className="font-semibold text-slate-600">{resetPasswordUser.role}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Password Input & Generator */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="crm-label text-slate-700 font-semibold">New Password *</label>
+                  <button
+                    type="button"
+                    onClick={generateRandomPassword}
+                    className="text-[11px] text-blue-600 hover:text-blue-700 font-medium inline-flex items-center space-x-1"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Generate Strong</span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <input
+                    type={showResetPasswordEye ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={adminNewPassword}
+                    onChange={(e) => setAdminNewPassword(e.target.value)}
+                    className="crm-control text-sm font-mono pr-20"
+                    placeholder="Enter new password (min 6 characters)"
+                  />
+                  <div className="absolute inset-y-0 right-0 flex items-center pr-2 space-x-1">
+                    <button
+                      type="button"
+                      onClick={handleCopyPassword}
+                      className="p-1 text-slate-400 hover:text-slate-600"
+                      title="Copy to clipboard"
+                    >
+                      {copiedPassword ? (
+                        <Check className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPasswordEye(!showResetPasswordEye)}
+                      className="p-1 text-slate-400 hover:text-slate-600"
+                      title={showResetPasswordEye ? 'Hide password' : 'Show password'}
+                    >
+                      {showResetPasswordEye ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Minimum 6 characters. You can copy and share this password with the user.
+                </p>
+              </div>
+
+              {/* Informational Warning */}
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 leading-relaxed flex items-start space-x-2">
+                <Shield className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  As an Administrator, resetting this password will immediately update their login credentials. The user will be able to sign in with this new password right away.
+                </span>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="crm-modal__foot pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setResetPasswordUser(null)}
+                  className="crm-btn-ghost text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetPasswordMutation.isPending}
+                  className="crm-btn-primary bg-amber-600 hover:bg-amber-700 text-xs inline-flex items-center space-x-1.5"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>
+                    {resetPasswordMutation.isPending ? 'Resetting Password...' : 'Confirm Reset Password'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PERFORMANCE TARGET MODAL */}
+      {targetModalUser && (
+        <div className="crm-modal__root">
+          <div className="crm-modal__backdrop" onClick={() => setTargetModalUser(null)} />
+          <div className="crm-modal__panel max-w-lg">
+            <div className="crm-modal__head bg-blue-50/60 border-b border-blue-100 pb-3">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
+                  <Target className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="crm-modal__title text-blue-950 font-bold">Set Monthly Performance Target</h3>
+                  <p className="text-xs text-blue-700/80">
+                    Assign monthly rental revenue & closed deals quotas for individual staff
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setTargetModalUser(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                editUserMutation.mutate({
+                  id: targetModalUser.id,
+                  payload: {
+                    monthlyTarget: Number(targetRevenue || 0),
+                    targetDeals: Number(targetDealsCount || 0),
+                  },
+                });
+                setTargetModalUser(null);
+              }}
+              className="crm-modal__body space-y-4 pt-4"
+            >
+              {/* User badge */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-slate-900">{targetModalUser.name}</div>
+                  <div className="text-[11px] text-slate-500">{targetModalUser.email}</div>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                  {targetModalUser.role}
+                </span>
+              </div>
+
+              {/* Monthly Revenue Target */}
+              <div className="space-y-1.5">
+                <label className="crm-label flex items-center justify-between text-slate-700 font-semibold">
+                  <span>Monthly Rental Revenue Target (₹)</span>
+                  <span className="text-[11px] text-blue-600 font-mono font-bold">
+                    ₹ {Number(targetRevenue || 0).toLocaleString('en-IN')}
+                  </span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
+                    ₹
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    required
+                    value={targetRevenue}
+                    onChange={(e) => setTargetRevenue(e.target.value)}
+                    className="crm-control pl-8 text-sm font-mono font-semibold"
+                    placeholder="e.g. 500000"
+                  />
+                </div>
+
+                {/* Quick Presets */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] text-slate-400 font-medium">Quick Presets:</span>
+                  {[
+                    { label: '₹ 1 Lakh', val: 100000 },
+                    { label: '₹ 2.5 Lakh', val: 250000 },
+                    { label: '₹ 5 Lakh', val: 500000 },
+                    { label: '₹ 10 Lakh', val: 1000000 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setTargetRevenue(preset.val)}
+                      className={`text-[10px] px-2 py-0.5 rounded-md border font-medium transition-colors ${
+                        Number(targetRevenue) === preset.val
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Target Deals count */}
+              <div className="space-y-1.5">
+                <label className="crm-label flex items-center justify-between text-slate-700 font-semibold">
+                  <span>Target Rental Deals Closed (Nos / Month)</span>
+                  <span className="text-[11px] text-slate-600 font-mono font-bold">
+                    {targetDealsCount || 0} Deals
+                  </span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    required
+                    value={targetDealsCount}
+                    onChange={(e) => setTargetDealsCount(e.target.value)}
+                    className="crm-control text-sm font-mono font-semibold"
+                    placeholder="e.g. 8"
+                  />
+                </div>
+
+                {/* Quick Deals Presets */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] text-slate-400 font-medium">Deals Presets:</span>
+                  {[5, 10, 15, 20, 30].map((deals) => (
+                    <button
+                      key={deals}
+                      type="button"
+                      onClick={() => setTargetDealsCount(deals)}
+                      className={`text-[10px] px-2 py-0.5 rounded-md border font-medium transition-colors ${
+                        Number(targetDealsCount) === deals
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {deals} Deals
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Notice */}
+              <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 text-[11px] text-blue-900 leading-relaxed flex items-start space-x-2">
+                <Target className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                <span>
+                  This quota is company-specific and will be tracked against closed rental contracts and revenue attributed to this staff member in real time.
+                </span>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="crm-modal__foot pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setTargetModalUser(null)}
+                  className="crm-btn-ghost text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editUserMutation.isPending}
+                  className="crm-btn-primary bg-blue-600 hover:bg-blue-700 text-xs inline-flex items-center space-x-1.5"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>{editUserMutation.isPending ? 'Saving Targets...' : 'Save Performance Targets'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE NEW DEPARTMENT MODAL */}
+      {showAddDeptModal && (
+        <div className="crm-modal__root">
+          <div className="crm-modal__backdrop" onClick={() => setShowAddDeptModal(false)} />
+          <div className="crm-modal__panel max-w-lg">
+            <div className="crm-modal__head bg-blue-50/60 border-b border-blue-100">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
+                  <FolderPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="crm-modal__title text-slate-900 font-bold">Add New Department</h3>
+                  <p className="text-xs text-slate-500">
+                    Define custom business departments (e.g. Sales, Yard, Accounts, Quality)
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAddDeptModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!deptForm.title.trim()) {
+                  toast.error('Please enter department title.');
+                  return;
+                }
+                const newDept: DepartmentConfig = {
+                  id: `dept-${Date.now()}`,
+                  title: deptForm.title.trim(),
+                  roleLabel: deptForm.roleLabel.trim() || `${deptForm.title.trim()} Lead`,
+                  role: deptForm.role,
+                  iconName: deptForm.iconName,
+                  color: deptForm.color,
+                  badgeClass: COLOR_MAP[deptForm.color]?.badge || COLOR_MAP.indigo.badge,
+                  description: deptForm.description.trim() || `Department for ${deptForm.title.trim()}`,
+                  isCustom: true,
+                };
+                saveDepartments([...departments, newDept]);
+                setShowAddDeptModal(false);
+                toast.success(`Department "${newDept.title}" created successfully!`);
+              }}
+              className="crm-modal__body space-y-4"
+            >
+              {/* Department Name */}
+              <div className="space-y-1">
+                <label className="crm-label">Department Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={deptForm.title}
+                  onChange={(e) => setDeptForm({ ...deptForm, title: e.target.value })}
+                  placeholder="e.g. Sales Department, Maintenance, Yard Operations"
+                  className="crm-control text-xs"
+                />
+              </div>
+
+              {/* Role Title Label */}
+              <div className="space-y-1">
+                <label className="crm-label">Designation / Role Title Label</label>
+                <input
+                  type="text"
+                  value={deptForm.roleLabel}
+                  onChange={(e) => setDeptForm({ ...deptForm, roleLabel: e.target.value })}
+                  placeholder="e.g. Sales Executive, Field Engineer, Billing Officer"
+                  className="crm-control text-xs"
+                />
+                <p className="text-[10px] text-slate-400">
+                  Label displayed on badges for staff members in this department
+                </p>
+              </div>
+
+              {/* System Permission Baseline */}
+              <div className="space-y-1.5">
+                <label className="crm-label">System Access & Permission Mapping *</label>
+                <select
+                  value={deptForm.role}
+                  onChange={(e) =>
+                    setDeptForm({
+                      ...deptForm,
+                      role: e.target.value as any,
+                    })
+                  }
+                  className="crm-control text-xs"
+                >
+                  <option value="RENTAL_LEAD">Rental & Sales Permissions (Leads, Deals, Quotes, KYC)</option>
+                  <option value="STORE">Store & Yard Permissions (Inventory, Challans, Returns)</option>
+                  <option value="ACCOUNTS">Accounts & Billing Permissions (Invoices, GST, Payments)</option>
+                  <option value="ADMIN">Administration Permissions (Full Superuser Access)</option>
+                </select>
+                <p className="text-[10px] text-slate-400">
+                  Determines what operational menus and actions users assigned to this department can access.
+                </p>
+              </div>
+
+              {/* Department Icon and Color theme */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="crm-label">Icon</label>
+                  <select
+                    value={deptForm.iconName}
+                    onChange={(e) =>
+                      setDeptForm({
+                        ...deptForm,
+                        iconName: e.target.value as any,
+                      })
+                    }
+                    className="crm-control text-xs"
+                  >
+                    <option value="TrendingUp">Trending Up (Sales)</option>
+                    <option value="Briefcase">Briefcase (Business / Commercial)</option>
+                    <option value="Package">Package (Warehouse / Inventory)</option>
+                    <option value="CreditCard">Credit Card (Finance / Accounts)</option>
+                    <option value="Wrench">Wrench (Operations / Maintenance)</option>
+                    <option value="Headphones">Headphones (Support / Customer Care)</option>
+                    <option value="Building">Building (Corporate / Facilities)</option>
+                    <option value="Shield">Shield (Security / Admin)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="crm-label">Color Theme</label>
+                  <select
+                    value={deptForm.color}
+                    onChange={(e) =>
+                      setDeptForm({
+                        ...deptForm,
+                        color: e.target.value as any,
+                      })
+                    }
+                    className="crm-control text-xs"
+                  >
+                    <option value="indigo">Indigo</option>
+                    <option value="blue">Blue</option>
+                    <option value="emerald">Emerald Green</option>
+                    <option value="amber">Amber / Orange</option>
+                    <option value="rose">Rose Red</option>
+                    <option value="purple">Purple</option>
+                    <option value="cyan">Cyan</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div className="space-y-1">
+                <label className="crm-label">Department Description / Scope</label>
+                <textarea
+                  rows={2}
+                  value={deptForm.description}
+                  onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })}
+                  placeholder="e.g. Responsible for commercial outreach, sales targets, and inquiry conversion..."
+                  className="crm-control text-xs"
+                />
+              </div>
+
+              {/* Modal Footer */}
+              <div className="crm-modal__foot pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddDeptModal(false)}
+                  className="crm-btn-ghost text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="crm-btn-primary text-xs inline-flex items-center space-x-1.5"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Create Department</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

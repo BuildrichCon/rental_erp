@@ -60,6 +60,78 @@ customersRouter.post('/document-policies', authenticate, authorizeRoles(Role.ADM
   }
 });
 
+// Standard statutory document templates by customer constitution
+const STATUTORY_POLICIES: Record<string, Array<{ type: string; name: string; description: string }>> = {
+  PROPRIETORSHIP: [
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the proprietor or business entity' },
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate (Form GST REG-06)' },
+    { type: 'UDYAM_OR_SHOP_ACT', name: 'Udyam / Shop Act License', description: 'MSME Udyam registration or Shop & Establishment Act license' },
+  ],
+  INDIVIDUAL: [
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the individual customer' },
+    { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar / Address Proof', description: 'Government issued identity and permanent address proof' },
+  ],
+  PARTNERSHIP: [
+    { type: 'PAN', name: 'Firm PAN Card', description: 'PAN card of partnership firm' },
+    { type: 'PARTNERSHIP_DEED', name: 'Partnership Deed', description: 'Registered Partnership Deed' },
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate' },
+    { type: 'AUTHORIZED_SIGNATORY_LETTER', name: 'Authorized Signatory Letter', description: 'Letter of authorization on partnership letterhead' },
+  ],
+  PRIVATE_LIMITED: [
+    { type: 'PAN', name: 'Company PAN Card', description: 'Company PAN card' },
+    { type: 'INCORPORATION_CERTIFICATE', name: 'Certificate of Incorporation', description: 'MCA Certificate of Incorporation' },
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate' },
+    { type: 'BOARD_RESOLUTION', name: 'Board Resolution', description: 'Board resolution authorizing scaffolding rental agreement' },
+    { type: 'AUTHORIZED_SIGNATORY_ID', name: 'Authorized Signatory ID', description: 'Photo ID and signature proof of authorized director/signatory' },
+  ],
+  PUBLIC_LIMITED: [
+    { type: 'PAN', name: 'Company PAN Card', description: 'Company PAN card' },
+    { type: 'INCORPORATION_CERTIFICATE', name: 'Certificate of Incorporation', description: 'MCA Certificate of Incorporation' },
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate' },
+    { type: 'BOARD_RESOLUTION', name: 'Board Resolution', description: 'Board resolution authorizing scaffolding rental agreement' },
+    { type: 'AUTHORIZED_SIGNATORY_ID', name: 'Authorized Signatory ID', description: 'Photo ID and signature proof of authorized director/signatory' },
+  ],
+};
+
+const DOC_TITLES: Record<string, { name: string; desc: string }> = {
+  PAN: {
+    name: 'PAN Card',
+    desc: 'Permanent Account Number of proprietor, firm, or company',
+  },
+  GST_CERTIFICATE: {
+    name: 'GST Registration Certificate',
+    desc: 'Form GST REG-06 with principal place of business',
+  },
+  UDYAM_OR_SHOP_ACT: {
+    name: 'Udyam / Shop & Establishment Act',
+    desc: 'MSME Udyam registration or municipal Gumasta/Shop Act license',
+  },
+  AADHAAR_ADDRESS_PROOF: {
+    name: 'Aadhaar / Government ID & Address Proof',
+    desc: 'UIDAI Aadhaar Card or Passport/Voter ID with permanent address',
+  },
+  PARTNERSHIP_DEED: {
+    name: 'Registered Partnership Deed',
+    desc: 'Attested copy of deed defining profit sharing & business power',
+  },
+  AUTHORIZED_SIGNATORY_LETTER: {
+    name: 'Authorized Signatory Authority Letter',
+    desc: 'Partnership firm authorization letter on official letterhead',
+  },
+  INCORPORATION_CERTIFICATE: {
+    name: 'Certificate of Incorporation (COI)',
+    desc: 'MCA Ministry of Corporate Affairs incorporation certificate',
+  },
+  BOARD_RESOLUTION: {
+    name: 'Board Resolution for Scaffolding Rental',
+    desc: 'Signed board resolution approving rental credit and authorized officer',
+  },
+  AUTHORIZED_SIGNATORY_ID: {
+    name: 'Authorized Signatory Photo ID & Signature',
+    desc: 'Director / manager government ID with signature proof',
+  },
+};
+
 // GET /api/v1/customers
 customersRouter.get('/', authenticate, async (req, res, next) => {
   try {
@@ -79,20 +151,31 @@ customersRouter.get('/', authenticate, async (req, res, next) => {
       where.isActive = status === 'active';
     }
 
-    const customers = await prisma.customer.findMany({
-      where,
-      include: {
-        documents: true,
-        _count: { select: { deals: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [customers, policies] = await Promise.all([
+      prisma.customer.findMany({
+        where,
+        include: {
+          documents: true,
+          _count: { select: { deals: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.customerDocumentPolicy.findMany({
+        where: { companyId: req.user!.companyId, isMandatory: true },
+      }),
+    ]);
+
+    const policyCountByType: Record<string, number> = {};
+    for (const p of policies) {
+      policyCountByType[p.customerType] = (policyCountByType[p.customerType] || 0) + 1;
+    }
 
     const results = customers.map((c) => {
       const verifiedDocs = c.documents.filter((d) => d.verificationStatus === DocumentVerificationStatus.VERIFIED).length;
+      const totalDocs = policyCountByType[c.customerType] || (STATUTORY_POLICIES[c.customerType]?.length ?? 3);
       return {
         ...c,
-        totalDocs: c.documents.length,
+        totalDocs,
         verifiedDocs,
       };
     });
@@ -110,7 +193,9 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
     const customer = await prisma.customer.findFirst({
       where: { id, companyId: req.user!.companyId },
       include: {
-        documents: true,
+        documents: {
+          orderBy: { createdAt: 'desc' },
+        },
         deals: {
           orderBy: { createdAt: 'desc' },
           take: 5,
@@ -120,7 +205,7 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!customer) throw new AppError('Customer not found', 404);
 
-    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
+    let mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
       where: {
         companyId: req.user!.companyId,
         customerType: customer.customerType,
@@ -128,24 +213,78 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
       },
     });
 
+    // If policies don't exist yet for this company, populate from standard statutory templates
+    if (mandatoryPolicies.length === 0) {
+      const defaults = STATUTORY_POLICIES[customer.customerType] || [];
+      if (defaults.length > 0) {
+        await prisma.customerDocumentPolicy.createMany({
+          data: defaults.map((d) => ({
+            companyId: req.user!.companyId,
+            customerType: customer.customerType,
+            documentType: d.type,
+            isMandatory: true,
+            description: d.description,
+          })),
+          skipDuplicates: true,
+        });
+
+        mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
+          where: {
+            companyId: req.user!.companyId,
+            customerType: customer.customerType,
+            isMandatory: true,
+          },
+        });
+      }
+    }
+
     const checklist = mandatoryPolicies.map((p) => {
       const uploadedDoc = customer.documents.find((d) => d.documentType === p.documentType);
+      const titleInfo = DOC_TITLES[p.documentType] || {
+        name: p.documentType.replace(/_/g, ' '),
+        desc: p.description || 'Mandatory compliance document under Rule D',
+      };
+
       return {
         documentType: p.documentType,
-        description: p.description,
+        name: titleInfo.name,
+        description: p.description || titleInfo.desc,
         isMandatory: true,
         isUploaded: !!uploadedDoc,
         status: uploadedDoc ? uploadedDoc.verificationStatus : 'MISSING',
         docId: uploadedDoc ? uploadedDoc.id : null,
+        uploadedDoc: uploadedDoc
+          ? {
+              id: uploadedDoc.id,
+              originalName: uploadedDoc.originalName,
+              mimeType: uploadedDoc.mimeType,
+              fileSize: uploadedDoc.fileSize,
+              fileKey: uploadedDoc.fileKey,
+              verificationStatus: uploadedDoc.verificationStatus,
+              rejectionReason: uploadedDoc.rejectionReason,
+              verifiedAt: uploadedDoc.verifiedAt,
+              createdAt: uploadedDoc.createdAt,
+            }
+          : null,
       };
     });
 
-    const isComplianceComplete = checklist.every((item) => item.status === DocumentVerificationStatus.VERIFIED);
+    const isComplianceComplete =
+      checklist.length > 0 && checklist.every((item) => item.status === DocumentVerificationStatus.VERIFIED);
 
     return res.json({
       success: true,
       customer,
       checklist,
+      policyRequirements: checklist.map((item) => ({
+        type: item.documentType,
+        name: item.name,
+        description: item.description,
+        isMandatory: item.isMandatory,
+        status: item.status,
+        docId: item.docId,
+      })),
+      documents: customer.documents,
       isComplianceComplete,
     });
   } catch (error) {

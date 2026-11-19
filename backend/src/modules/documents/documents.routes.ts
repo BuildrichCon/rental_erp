@@ -39,18 +39,41 @@ documentsRouter.post('/upload', authenticate, authorizeRoles(Role.ADMIN, Role.RE
     });
     if (!customer) throw new AppError('Customer not found', 404);
 
-    const doc = await prisma.customerDocument.create({
-      data: {
-        customerId: data.customerId,
-        documentType: data.documentType,
-        originalName: data.originalName,
-        mimeType: data.mimeType,
-        fileSize: data.fileSize,
-        fileKey: data.fileKey,
-        verificationStatus: DocumentVerificationStatus.PENDING,
-        expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
-      },
+    const existingDoc = await prisma.customerDocument.findFirst({
+      where: { customerId: data.customerId, documentType: data.documentType },
+      orderBy: { createdAt: 'desc' },
     });
+
+    let doc;
+    if (existingDoc) {
+      doc = await prisma.customerDocument.update({
+        where: { id: existingDoc.id },
+        data: {
+          originalName: data.originalName,
+          mimeType: data.mimeType,
+          fileSize: data.fileSize,
+          fileKey: data.fileKey,
+          verificationStatus: DocumentVerificationStatus.PENDING,
+          verifiedByUserId: null,
+          verifiedAt: null,
+          rejectionReason: null,
+          expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+        },
+      });
+    } else {
+      doc = await prisma.customerDocument.create({
+        data: {
+          customerId: data.customerId,
+          documentType: data.documentType,
+          originalName: data.originalName,
+          mimeType: data.mimeType,
+          fileSize: data.fileSize,
+          fileKey: data.fileKey,
+          verificationStatus: DocumentVerificationStatus.PENDING,
+          expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+        },
+      });
+    }
 
     await recordAuditLog({
       companyId: req.user!.companyId,

@@ -16,10 +16,12 @@ billingRouter.get('/', authenticate, async (req, res, next) => {
     const { status, customerId, dealId, hasOutstanding } = req.query;
     const where: any = { companyId: req.user!.companyId };
 
-    if (hasOutstanding === 'true') {
-      where.status = { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] };
-      where.outstandingAmount = { gt: 0 };
-    } else if (status) {
+    if (status === 'PENDING' || hasOutstanding === 'true') {
+      where.OR = [
+        { status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] } },
+        { outstandingAmount: { gt: 0 } },
+      ];
+    } else if (status && status !== 'ALL') {
       where.status = status as InvoiceStatus;
     }
 
@@ -32,6 +34,10 @@ billingRouter.get('/', authenticate, async (req, res, next) => {
         customer: true,
         deal: true,
         items: true,
+        recoveryActivities: {
+          orderBy: { activityDate: 'desc' },
+          take: 5,
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -72,7 +78,26 @@ billingRouter.get('/handover-queue', authenticate, authorizeRoles(Role.ADMIN, Ro
       orderBy: { updatedAt: 'desc' },
     });
 
-    return res.json({ success: true, queue: deals });
+    const enrichedQueue = await Promise.all(
+      deals.map(async (deal) => {
+        const commercialAudit = await prisma.auditLog.findFirst({
+          where: {
+            companyId: req.user!.companyId,
+            entityType: 'DEAL',
+            entityId: deal.id,
+            action: 'COMMERCIALS_CONFIRMED',
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        return {
+          ...deal,
+          isCommercialsReviewed: Boolean(commercialAudit),
+          commercialsReviewedAt: commercialAudit?.createdAt || null,
+        };
+      })
+    );
+
+    return res.json({ success: true, queue: enrichedQueue });
   } catch (error) {
     next(error);
   }

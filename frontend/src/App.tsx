@@ -15,9 +15,11 @@ import { DeliveryChallansPage } from './features/challans/DeliveryChallansPage';
 import { InwardChallansPage } from './features/returns/InwardChallansPage';
 import { InvoicesPage } from './features/invoices/InvoicesPage';
 import { PaymentsPage } from './features/payments/PaymentsPage';
+import { CaLedgerPage } from './features/payments/CaLedgerPage';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { PublicChallanViewPage } from './features/challans/PublicChallanViewPage';
 import { UsersPage } from './features/admin/UsersPage';
+import { TermsAndConditionsPage } from './features/admin/TermsAndConditionsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -143,10 +145,26 @@ export default function App() {
                 }
               />
               <Route
+                path="ca-ledger"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS']}>
+                    <CaLedgerPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
                 path="users"
                 element={
                   <RoleRoute allowedRoles={['ADMIN']}>
                     <UsersPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="terms-conditions"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN']}>
+                    <TermsAndConditionsPage />
                   </RoleRoute>
                 }
               />

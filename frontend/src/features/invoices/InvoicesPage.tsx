@@ -14,9 +14,25 @@ import {
   X,
   Search,
   Building2,
+  Bell,
+  Phone,
+  MessageSquare,
+  Calendar,
+  AlertCircle,
+  Clock,
+  Copy,
+  ExternalLink,
+  IndianRupee,
+  CreditCard,
+  ArrowRight,
+  Share2,
+  Check,
+  ShieldAlert,
+  Edit3,
 } from 'lucide-react';
 
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { RecordInvoicePaymentModal } from './RecordInvoicePaymentModal';
 
 export const InvoicesPage: React.FC = () => {
   const { user } = useAuth();
@@ -26,7 +42,7 @@ export const InvoicesPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
   const [showMonthlyBillingModal, setShowMonthlyBillingModal] = useState(false);
-  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterStatus, setFilterStatus] = useState<string>('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
   const [distModalInvoice, setDistModalInvoice] = useState<any | null>(null);
   const [distFormData, setDistFormData] = useState({
@@ -37,6 +53,29 @@ export const InvoicesPage: React.FC = () => {
     deliveryDate: '',
     handoverToName: '',
   });
+
+  // Recovery / Follow-up State
+  const [followUpInvoice, setFollowUpInvoice] = useState<any | null>(null);
+  const [showFollowUpModal, setShowFollowUpModal] = useState(false);
+  const [followUpFormData, setFollowUpFormData] = useState({
+    activityType: 'PHONE_CALL',
+    contactPerson: '',
+    phone: '',
+    discussedSummary: '',
+    commitmentDate: '',
+    commitmentAmount: 0,
+    nextFollowUpDate: '',
+  });
+  const [submittingFollowUp, setSubmittingFollowUp] = useState(false);
+
+  // Payment Recording Modal State
+  const [paymentModalInvoice, setPaymentModalInvoice] = useState<any | null>(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+
+  const openPaymentModal = (inv: any) => {
+    setPaymentModalInvoice(inv);
+    setShowPaymentModal(true);
+  };
 
   // Store Handover Queue State (Accounts Invoicing)
   const [handoverQueue, setHandoverQueue] = useState<any[]>([]);
@@ -225,7 +264,110 @@ export const InvoicesPage: React.FC = () => {
     }
   };
 
+  const openFollowUpModal = (inv: any) => {
+    setFollowUpInvoice(inv);
+    setFollowUpFormData({
+      activityType: 'PHONE_CALL',
+      contactPerson: inv.customer?.contactPerson || '',
+      phone: inv.customer?.phone || '',
+      discussedSummary: '',
+      commitmentDate: '',
+      commitmentAmount: Number(inv.outstandingAmount) || Number(inv.totalAmount) || 0,
+      nextFollowUpDate: '',
+    });
+    setShowFollowUpModal(true);
+  };
+
+  const handleSaveFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUpInvoice) return;
+    if (!followUpFormData.discussedSummary.trim()) {
+      toast.error('Please enter discussion summary / follow-up notes');
+      return;
+    }
+
+    setSubmittingFollowUp(true);
+    try {
+      await apiRequest('/recovery', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId: followUpInvoice.customerId,
+          invoiceId: followUpInvoice.id,
+          dealId: followUpInvoice.dealId,
+          activityType: followUpFormData.activityType,
+          contactPerson: followUpFormData.contactPerson || followUpInvoice.customer?.contactPerson || null,
+          phone: followUpFormData.phone || followUpInvoice.customer?.phone || null,
+          discussedSummary: followUpFormData.discussedSummary.trim(),
+          commitmentDate: followUpFormData.commitmentDate || null,
+          commitmentAmount: Number(followUpFormData.commitmentAmount) || null,
+          nextFollowUpDate: followUpFormData.nextFollowUpDate || null,
+        }),
+      });
+
+      toast.success('Follow-up record saved successfully!');
+      setShowFollowUpModal(false);
+      setFollowUpInvoice(null);
+      fetchInvoices();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to record follow-up');
+    } finally {
+      setSubmittingFollowUp(false);
+    }
+  };
+
+  const generateWhatsAppMessage = (inv: any) => {
+    const custName = inv.customer?.legalName || 'Valued Client';
+    const invNo = inv.invoiceNumber;
+    const invAmt = Number(inv.outstandingAmount || inv.totalAmount).toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+    });
+    const dueDateStr = inv.dueDate ? new Date(inv.dueDate).toLocaleDateString('en-GB') : 'Immediate';
+    const siteStr = inv.deal?.siteAddress || 'Site';
+
+    const companyName = inv.company?.legalName || user?.currentCompany?.legalName || 'Buildrich Scaffolding';
+    const bankName = inv.company?.bankName || user?.currentCompany?.bankName || 'HDFC Bank Ltd';
+    const acName = inv.company?.bankAccountName || inv.company?.legalName || user?.currentCompany?.legalName || 'Buildrich Scaffolding';
+    const acNo = inv.company?.bankAccountNumber || '50200084920194';
+    const ifsc = inv.company?.bankIfscCode || 'HDFC0001802';
+    const upi = inv.company?.bankUpiId || 'buildrich@hdfcbank';
+
+    return `Dear ${custName},\n\nGreetings from ${companyName}.\n\nThis is a gentle payment reminder regarding Rental Tax Invoice *${invNo}* for site *${siteStr}*.\n\nOutstanding Amount: *₹ ${invAmt}*\nDue Date: *${dueDateStr}*\n\nPlease arrange for payment clearance via NEFT/RTGS or UPI to ensure uninterrupted scaffolding service at your site.\n\n*Bank Transfer Details:*\nBank: ${bankName}\nA/C Name: ${acName}\nA/C No: ${acNo}\nIFSC: ${ifsc}\nUPI ID: ${upi}\n\nKindly share the payment UTR once transferred. Thank you!`;
+  };
+
+  const handleSendWhatsApp = (inv: any) => {
+    const rawPhone = inv.customer?.phone || '';
+    const cleanPhone = rawPhone.replace(/[^0-9]/g, '');
+    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const text = generateWhatsAppMessage(inv);
+    const url = `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
+  const pendingBills = invoices.filter(
+    (inv) =>
+      inv.status === 'ISSUED' ||
+      inv.status === 'PARTIALLY_PAID' ||
+      Number(inv.outstandingAmount) > 0
+  );
+
+  const totalOutstanding = pendingBills.reduce(
+    (sum, inv) => sum + Number(inv.outstandingAmount || inv.totalAmount || 0),
+    0
+  );
+
+  const overdueBills = pendingBills.filter((inv) => {
+    if (!inv.dueDate) return false;
+    return new Date(inv.dueDate) < new Date();
+  });
+
   const filteredInvoices = invoices.filter((inv) => {
+    if (filterStatus === 'PENDING') {
+      const isPending =
+        inv.status === 'ISSUED' ||
+        inv.status === 'PARTIALLY_PAID' ||
+        Number(inv.outstandingAmount) > 0;
+      if (!isPending) return false;
+    }
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
     return (
@@ -257,6 +399,188 @@ export const InvoicesPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* 🔔 Daily Payment Follow-up & Pending Bills Reminder */}
+      {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
+        <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-blue-500/5 border-2 border-amber-300 rounded-2xl p-5 shadow-sm space-y-4 no-print">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-amber-200/80 pb-3.5">
+            <div className="flex items-start space-x-3">
+              <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-md shrink-0">
+                <Bell className="w-5 h-5 animate-bounce" />
+              </div>
+              <div>
+                <div className="flex items-center space-x-2.5 flex-wrap gap-y-1">
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+                    Daily Payment Follow-up & Pending Bills Reminder
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                    Daily Accounts SOP
+                  </span>
+                  <span className="text-xs text-slate-500 font-medium">
+                    📅 {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Rule: Take proactive payment follow-up every morning with all customers having pending/unpaid rental invoices.
+                </p>
+              </div>
+            </div>
+
+            {/* Metrics */}
+            <div className="flex items-center space-x-3 shrink-0">
+              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-right shadow-xs">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Total Pending Dues</div>
+                <div className="text-base font-black text-rose-700 font-mono">
+                  ₹ {totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-center shadow-xs">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Pending Bills</div>
+                <div className="text-base font-black text-amber-800 font-mono">
+                  {pendingBills.length}
+                </div>
+              </div>
+              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-center shadow-xs">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Overdue</div>
+                <div className="text-base font-black text-rose-600 font-mono">
+                  {overdueBills.length}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Pending Bills Follow-up Cards */}
+          {pendingBills.length === 0 ? (
+            <div className="p-4 bg-white/80 rounded-xl border border-amber-200/60 flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <div>
+                  <div className="text-xs font-bold text-slate-900">
+                    All accounts receivables are up to date!
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    No pending customer bills requiring follow-up today. Dispatches ready for monthly invoicing are listed in the Store Handover Queue below.
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setFilterStatus('ALL')}
+                className="text-xs text-blue-600 hover:text-blue-800 font-semibold underline cursor-pointer"
+              >
+                View All Invoices
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="text-xs font-bold text-slate-800 flex items-center justify-between">
+                <span>Pending Collection Queue (Call or WhatsApp clients today):</span>
+                <span className="text-[11px] text-slate-500 font-normal">
+                  Showing top {Math.min(pendingBills.length, 6)} priority collection items
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {pendingBills.slice(0, 6).map((inv) => {
+                  const dueDate = inv.dueDate ? new Date(inv.dueDate) : null;
+                  const isOverdue = dueDate && dueDate < new Date();
+                  const overdueDays = dueDate
+                    ? Math.max(0, Math.floor((new Date().getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)))
+                    : 0;
+                  const latestRecovery = inv.recoveryActivities?.[0];
+
+                  return (
+                    <div
+                      key={inv.id}
+                      className="bg-white rounded-xl p-3.5 border border-amber-200 shadow-xs flex flex-col justify-between space-y-3 hover:border-amber-400 transition-all"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-xs font-bold text-blue-700">
+                            {inv.invoiceNumber}
+                          </span>
+                          {isOverdue ? (
+                            <span className="crm-tag crm-tag--bad flex items-center space-x-0.5 text-[10px]">
+                              <AlertCircle className="w-3 h-3 text-rose-600" />
+                              <span>{overdueDays} Days Overdue</span>
+                            </span>
+                          ) : (
+                            <span className="crm-tag crm-tag--warn text-[10px]">
+                              Due: {dueDate ? dueDate.toLocaleDateString('en-GB') : 'Immediate'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="font-bold text-xs text-slate-900 truncate">
+                            {inv.customer?.legalName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {inv.deal?.siteAddress || 'Site Location'}
+                          </div>
+                        </div>
+
+                        <div className="bg-slate-50 rounded-lg p-2 border border-slate-200 text-xs flex justify-between items-center">
+                          <span className="text-[11px] text-slate-500 font-medium">Pending Dues:</span>
+                          <span className="font-mono font-black text-rose-700 text-sm">
+                            ₹ {Number(inv.outstandingAmount || inv.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+
+                        {latestRecovery && (
+                          <div className="text-[10px] bg-amber-50/70 border border-amber-200 rounded p-1.5 text-amber-900 truncate">
+                            <span className="font-bold">Last note:</span> {latestRecovery.discussedSummary}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Action buttons */}
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                        {inv.customer?.phone && (
+                          <a
+                            href={`tel:${inv.customer.phone}`}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                            title={`Call ${inv.customer.contactPerson || inv.customer.legalName} at ${inv.customer.phone}`}
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>Call</span>
+                          </a>
+                        )}
+
+                        <button
+                          onClick={() => handleSendWhatsApp(inv)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                          title="Open WhatsApp with pre-filled payment reminder message"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+
+                        <button
+                          onClick={() => openFollowUpModal(inv)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          title="Log phone call outcome, customer payment commitment date, or next follow-up"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Log Note</span>
+                        </button>
+
+                        <button
+                          onClick={() => openPaymentModal(inv)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                          title="Client cleared payment: Record UTR (bank transfer), Cash, UPI or Cheque receipt"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          <span>Mark Paid</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Handover from Store Department Queue */}
       {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
@@ -311,15 +635,26 @@ export const InvoicesPage: React.FC = () => {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-mono text-xs font-black text-blue-400">{deal.dealNumber}</span>
-                        {deal.isSentToAccounts ? (
-                          <span className="crm-tag crm-tag--accent">
-                            ✓ Handed Over
-                          </span>
-                        ) : (
-                          <span className="crm-tag crm-tag--ok">
-                            Active Rental
-                          </span>
-                        )}
+                        <div className="flex items-center space-x-1.5">
+                          {deal.isCommercialsReviewed ? (
+                            <span className="crm-tag crm-tag--ok text-[10px]" title="Commercial terms reviewed and confirmed by Accounts">
+                              <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-400" /> Terms Reviewed
+                            </span>
+                          ) : (
+                            <span className="crm-tag crm-tag--warn text-[10px]" title="Commercial terms pending Accounts review">
+                              Commercials Pending
+                            </span>
+                          )}
+                          {deal.isSentToAccounts ? (
+                            <span className="crm-tag crm-tag--accent">
+                              ✓ Handed Over
+                            </span>
+                          ) : (
+                            <span className="crm-tag crm-tag--ok">
+                              Active Rental
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div>
@@ -406,15 +741,15 @@ export const InvoicesPage: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-1 overflow-x-auto text-xs py-1">
-          {['ALL', 'DRAFT', 'APPROVED', 'ISSUED', 'PAID'].map((st) => (
+          {['PENDING', 'ALL', 'DRAFT', 'APPROVED', 'ISSUED', 'PAID'].map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 filterStatus === st ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {st}
+              {st === 'PENDING' ? `Pending (${pendingBills.length})` : st}
             </button>
           ))}
         </div>
@@ -528,6 +863,34 @@ export const InvoicesPage: React.FC = () => {
                           Distribute
                         </button>
                       )}
+                      {(inv.status === 'ISSUED' || inv.status === 'PARTIALLY_PAID' || Number(inv.outstandingAmount) > 0) && (
+                        <>
+                          <button
+                            onClick={() => handleSendWhatsApp(inv)}
+                            className="inline-flex items-center space-x-1 px-2 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer"
+                            title="Open WhatsApp with payment reminder"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </button>
+                          <button
+                            onClick={() => openFollowUpModal(inv)}
+                            className="inline-flex items-center space-x-1 px-2 py-1 text-xs font-bold rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-300 transition-colors cursor-pointer"
+                            title="Log daily recovery/payment follow-up note"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Follow-up</span>
+                          </button>
+                          <button
+                            onClick={() => openPaymentModal(inv)}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer"
+                            title="Client cleared payment: Record bank UTR, Cash, UPI, or Cheque details"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>Mark Payment Done</span>
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -563,6 +926,20 @@ export const InvoicesPage: React.FC = () => {
                     className="crm-btn-primary bg-purple-600 hover:bg-purple-700"
                   >
                     Issue Final Invoice
+                  </button>
+                )}
+                {(selectedInvoice.status === 'ISSUED' || selectedInvoice.status === 'PARTIALLY_PAID' || Number(selectedInvoice.outstandingAmount) > 0) && (
+                  <button
+                    onClick={() => {
+                      const inv = selectedInvoice;
+                      setSelectedInvoice(null);
+                      openPaymentModal(inv);
+                    }}
+                    className="crm-btn-primary flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    title="Client cleared payment: Record UTR or Cash"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Mark Payment Done</span>
                   </button>
                 )}
                 <div className="border-l border-slate-300 pl-2 flex items-center space-x-1">
@@ -689,13 +1066,32 @@ export const InvoicesPage: React.FC = () => {
               <div className="border-t-2 border-slate-900 pt-2 grid grid-cols-2 text-[11px]">
                 <div className="space-y-2 pr-4 border-r border-slate-400">
                   <div className="p-2 bg-slate-50 border border-slate-200 rounded text-[10px] space-y-1">
-                    <div className="font-bold text-slate-800 uppercase">Bank Payment Details:</div>
-                    <div>Bank: HDFC Bank Ltd | Branch: Wakad, Pune</div>
-                    <div>A/C Name: BUILDRICH SCAFFOLDING</div>
-                    <div>A/C No: 50200084920194 | IFSC: HDFC0001802</div>
+                    <div className="font-bold text-slate-800 uppercase flex items-center justify-between">
+                      <span>Bank Payment Details:</span>
+                      {selectedInvoice.company?.bankUpiId && (
+                        <span className="text-[9px] font-mono font-normal text-blue-600">
+                          UPI: {selectedInvoice.company.bankUpiId}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      Bank: {selectedInvoice.company?.bankName || 'HDFC Bank Ltd'} | {selectedInvoice.company?.bankBranch || 'Wakad, Pune'}
+                    </div>
+                    <div>
+                      A/C Name: {selectedInvoice.company?.bankAccountName || selectedInvoice.company?.legalName || 'BUILDRICH SCAFFOLDING'}
+                    </div>
+                    <div className="font-mono font-bold">
+                      A/C No: {selectedInvoice.company?.bankAccountNumber || '50200084920194'} | IFSC: {selectedInvoice.company?.bankIfscCode || 'HDFC0001802'}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-600 italic">
-                    Note: Please quote Invoice No on payment advice. Payment due within 7 days.
+                  {/* Custom Terms and Conditions for Invoices */}
+                  <div className="text-[9px] text-slate-700 leading-tight">
+                    <span className="font-bold underline block uppercase mb-0.5">TERMS OF PAYMENT:</span>
+                    <div className="whitespace-pre-line text-slate-600">
+                      {localStorage.getItem(`invoice_terms_${selectedInvoice.companyId}`) ||
+                        `1. Payment must be cleared within 7 days of invoice issuance.
+2. Please quote Invoice No on payment advice. Overdue bills attract interest @ 18% p.a.`}
+                    </div>
                   </div>
                 </div>
 
@@ -978,6 +1374,149 @@ export const InvoicesPage: React.FC = () => {
           variant="primary"
           onConfirm={confirmRunMonthlyBilling}
           onCancel={() => setShowMonthlyBillingModal(false)}
+        />
+      )}
+
+      {/* Log Payment Follow-up & Recovery Commitment Modal */}
+      {showFollowUpModal && followUpInvoice && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-start pb-3.5 border-b border-slate-100">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900">
+                  Log Payment Follow-up Note
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Record call / WhatsApp outcome for Invoice {followUpInvoice.invoiceNumber}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setShowFollowUpModal(false);
+                  setFollowUpInvoice(null);
+                }}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveFollowUp} className="mt-4 space-y-4">
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 flex justify-between items-center text-xs">
+                <div>
+                  <div className="font-bold text-slate-900">{followUpInvoice.customer?.legalName}</div>
+                  <div className="text-[11px] text-slate-500 font-mono">Invoice: {followUpInvoice.invoiceNumber}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] text-slate-500 uppercase font-semibold">Outstanding Dues</div>
+                  <div className="font-black text-rose-700 font-mono text-sm">
+                    ₹ {Number(followUpInvoice.outstandingAmount || followUpInvoice.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="crm-label">Activity Type</label>
+                  <select
+                    value={followUpFormData.activityType}
+                    onChange={(e) => setFollowUpFormData({ ...followUpFormData, activityType: e.target.value })}
+                    className="crm-input text-xs"
+                  >
+                    <option value="PHONE_CALL">Phone Call</option>
+                    <option value="WHATSAPP">WhatsApp</option>
+                    <option value="MAIL_SENT">Email</option>
+                    <option value="SITE_VISIT">Site Visit</option>
+                    <option value="OFFICE_VISIT">Office Visit</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="crm-label">Contact Person</label>
+                  <input
+                    type="text"
+                    value={followUpFormData.contactPerson}
+                    onChange={(e) => setFollowUpFormData({ ...followUpFormData, contactPerson: e.target.value })}
+                    placeholder="e.g. Ramesh"
+                    className="crm-input text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="crm-label">
+                  Discussion Summary / Outcome <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  value={followUpFormData.discussedSummary}
+                  onChange={(e) => setFollowUpFormData({ ...followUpFormData, discussedSummary: e.target.value })}
+                  placeholder="e.g. Spoke with accountant Ramesh. Promised payment transfer by Thursday 2 PM via RTGS."
+                  rows={3}
+                  required
+                  className="crm-input text-xs resize-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="crm-label">Promised Commitment Date</label>
+                  <input
+                    type="date"
+                    value={followUpFormData.commitmentDate}
+                    onChange={(e) => setFollowUpFormData({ ...followUpFormData, commitmentDate: e.target.value })}
+                    className="crm-input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="crm-label">Next Follow-up Date</label>
+                  <input
+                    type="date"
+                    value={followUpFormData.nextFollowUpDate}
+                    onChange={(e) => setFollowUpFormData({ ...followUpFormData, nextFollowUpDate: e.target.value })}
+                    className="crm-input text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFollowUpModal(false);
+                    setFollowUpInvoice(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingFollowUp}
+                  className="crm-btn-primary flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{submittingFollowUp ? 'Saving...' : 'Save Follow-up Note'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Record Payment / Mark Payment Done Modal */}
+      {showPaymentModal && paymentModalInvoice && (
+        <RecordInvoicePaymentModal
+          isOpen={showPaymentModal}
+          onClose={() => {
+            setShowPaymentModal(false);
+            setPaymentModalInvoice(null);
+          }}
+          invoice={paymentModalInvoice}
+          onSuccess={() => {
+            fetchInvoices();
+            if (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') {
+              fetchHandoverQueue();
+            }
+          }}
         />
       )}
     </div>

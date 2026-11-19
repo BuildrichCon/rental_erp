@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { CreatePickerModal } from './CreatePickerModal';
+import { NotificationsPopover } from './NotificationsPopover';
+import { UserProfileModal } from './UserProfileModal';
+import { CreateCompanyModal } from './CreateCompanyModal';
 import {
   LayoutDashboard,
   Users,
@@ -20,12 +23,16 @@ import {
   ChevronDown,
   Building,
   UserCog,
+  FileSignature,
+  BookOpen,
 } from 'lucide-react';
 
 export const Layout: React.FC = () => {
   const { user, logout, switchCompany } = useAuth();
   const navigate = useNavigate();
   const [createPickerOpen, setCreatePickerOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [createCompanyModalOpen, setCreateCompanyModalOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -43,7 +50,9 @@ export const Layout: React.FC = () => {
     { label: 'Inward Challans', to: '/inward-challans', icon: ArrowDownLeft, roles: ['ADMIN', 'STORE'] },
     { label: 'Billing & Invoices', to: '/invoices', icon: FileText, roles: ['ADMIN', 'ACCOUNTS'] },
     { label: 'Payments', to: '/payments', icon: CreditCard, roles: ['ADMIN', 'ACCOUNTS'] },
+    { label: 'CA Ledger Statement', to: '/ca-ledger', icon: BookOpen, roles: ['ADMIN', 'ACCOUNTS'] },
     { label: 'Team & Users', to: '/users', icon: UserCog, roles: ['ADMIN'] },
+    { label: 'Terms & Conditions', to: '/terms-conditions', icon: FileSignature, roles: ['ADMIN'] },
     { label: 'Audit Trail', to: '/audit', icon: History, roles: ['ADMIN'] },
   ];
 
@@ -97,7 +106,17 @@ export const Layout: React.FC = () => {
           <div className="p-2 rounded-xl bg-slate-50 border border-slate-200">
             <div className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-400 mb-1 tracking-wider">
               <span>Active Company</span>
-              <Building className="w-3 h-3 text-slate-400" />
+              {user?.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setCreateCompanyModalOpen(true)}
+                  className="text-blue-600 hover:text-blue-800 font-bold hover:underline flex items-center space-x-0.5 text-[10px]"
+                  title="Create a new company workspace"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>New</span>
+                </button>
+              )}
             </div>
             <select
               value={user?.currentCompany?.id || ''}
@@ -137,18 +156,31 @@ export const Layout: React.FC = () => {
 
         {/* Sidebar Footer User Info & Sign Out */}
         <div className="sidebar__footer-nav">
-          <div className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="navbar__avatar shrink-0">
-              {initials}
+          <div
+            onClick={() => setProfileModalOpen(true)}
+            className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-blue-300 cursor-pointer transition-all group"
+            title="Click to view & edit your profile, password, or photo"
+          >
+            <div className="navbar__avatar shrink-0 overflow-hidden ring-1 ring-slate-200 group-hover:ring-blue-400">
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover rounded-full" />
+              ) : (
+                initials
+              )}
             </div>
             <div className="truncate flex-1 min-w-0">
-              <div className="text-xs font-bold text-slate-900 truncate">{user?.name}</div>
+              <div className="text-xs font-bold text-slate-900 truncate group-hover:text-blue-600 transition-colors">
+                {user?.name}
+              </div>
               <div className="text-[10px] text-slate-500 truncate">{user?.email}</div>
             </div>
+            <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
+              Edit
+            </span>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center space-x-1.5 py-1.5 mt-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg border border-rose-200 transition-colors font-semibold"
+            className="w-full flex items-center justify-center space-x-1.5 py-1.5 mt-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg border border-rose-200 transition-colors font-semibold cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -181,21 +213,22 @@ export const Layout: React.FC = () => {
               Role: {user?.role?.replace('_', ' ')}
             </span>
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              className="navbar__icon-btn"
-              aria-label="Notifications"
-              title="Recent System Alerts"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="navbar__badge">3</span>
-            </button>
+            {/* Dynamic Notifications Popover */}
+            <NotificationsPopover />
 
             {/* User Avatar Circle */}
-            <div className="navbar__avatar" title={user?.name || 'User Profile'}>
-              {initials}
-            </div>
+            <button
+              type="button"
+              onClick={() => setProfileModalOpen(true)}
+              className="navbar__avatar overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-500/50 hover:scale-105 transition-all p-0 border-0"
+              title={`${user?.name || 'User Profile'} - Click to edit profile, password & photo`}
+            >
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user?.name || 'Avatar'} className="w-full h-full object-cover rounded-full" />
+              ) : (
+                initials
+              )}
+            </button>
           </div>
         </header>
 
@@ -211,6 +244,18 @@ export const Layout: React.FC = () => {
       <CreatePickerModal
         isOpen={createPickerOpen}
         onClose={() => setCreatePickerOpen(false)}
+      />
+
+      {/* User Profile & Account Settings Modal */}
+      <UserProfileModal
+        isOpen={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+      />
+
+      {/* Create New Company Modal */}
+      <CreateCompanyModal
+        isOpen={createCompanyModalOpen}
+        onClose={() => setCreateCompanyModalOpen(false)}
       />
     </div>
   );

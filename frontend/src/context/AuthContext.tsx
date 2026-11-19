@@ -14,6 +14,8 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
   role: 'ADMIN' | 'RENTAL_LEAD' | 'STORE' | 'ACCOUNTS';
   currentCompany: Company;
   companies: Company[];
@@ -26,6 +28,7 @@ interface AuthContextType {
   logout: () => void;
   switchCompany: (companyId: string) => void;
   refreshUser: () => Promise<void>;
+  updateUser: (updatedUser: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -83,8 +86,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   };
 
+  const updateUser = (updatedUser: User) => {
+    setUser(updatedUser);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, switchCompany, refreshUser }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, switchCompany, refreshUser, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

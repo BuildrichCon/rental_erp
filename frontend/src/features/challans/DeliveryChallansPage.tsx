@@ -329,34 +329,57 @@ export const DeliveryChallansPage: React.FC = () => {
                         </span>
                       ) : (
                         isStoreUser && (
-                          <button
-                            onClick={() => handleSendToAccounts(c.id, c.challanNumber)}
-                            disabled={sendingAccountsId === c.id}
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer"
-                            title="Storekeeper: Send this delivery challan and rental deal to Accounts Department for billing & invoicing"
-                          >
-                            <Send className="w-3 h-3" />
-                            <span>{sendingAccountsId === c.id ? 'Sending...' : 'Send to Accounts'}</span>
-                          </button>
+                          c.ackStatus === 'STAMPED_COPY_RECEIVED' ? (
+                            <button
+                              onClick={() => handleSendToAccounts(c.id, c.challanNumber)}
+                              disabled={sendingAccountsId === c.id}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer"
+                              title="Storekeeper: Send this delivery challan to Accounts Department for billing & update inventory"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>{sendingAccountsId === c.id ? 'Sending...' : 'Send to Accounts'}</span>
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                toast.warning(
+                                  'Customer signed & stamped Delivery Challan is COMPULSORY before sending to Accounts. Please upload the stamped DC copy first.'
+                                );
+                                setAckModalChallan(c);
+                                setUploadedFile(null);
+                                setAckFormData({
+                                  ackStatus: 'STAMPED_COPY_RECEIVED',
+                                  customerSignName: c.customerSignName || '',
+                                  stampedCopyUrl: c.stampedCopyUrl || '',
+                                  dispatchEmailSent: c.dispatchEmailSent ?? true,
+                                });
+                              }}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-500 hover:text-amber-800 border border-slate-200 hover:border-amber-300 transition-colors cursor-pointer"
+                              title="Upload Stamped DC copy first to enable Send to Accounts"
+                            >
+                              <UploadCloud className="w-3 h-3 text-amber-600" />
+                              <span>Upload Stamped DC</span>
+                            </button>
+                          )
                         )
                       )}
-                      {isStoreUser && (
+                      {isStoreUser && !c.isSentToAccounts && c.ackStatus !== 'STAMPED_COPY_RECEIVED' && (
                         <button
                           onClick={() => {
                             setAckModalChallan(c);
                             setUploadedFile(null);
                             setAckFormData({
-                              ackStatus: c.ackStatus || 'STAMPED_COPY_RECEIVED',
+                              ackStatus: 'STAMPED_COPY_RECEIVED',
                               customerSignName: c.customerSignName || '',
                               stampedCopyUrl: c.stampedCopyUrl || '',
                               dispatchEmailSent: c.dispatchEmailSent ?? true,
                             });
                           }}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors"
+                          className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-colors"
                           title="Upload client stamped DC copy and acknowledge"
                         >
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Acknowledge</span>
+                          <UploadCloud className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Upload Stamped DC</span>
                         </button>
                       )}
                       <button
@@ -365,7 +388,7 @@ export const DeliveryChallansPage: React.FC = () => {
                         title="Share PDF and dispatch notice via WhatsApp / Email"
                       >
                         <Share2 className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Share PDF</span>
+                        <span>Share / Download</span>
                       </button>
                       <button
                         onClick={() => openPreview(c.id)}
@@ -557,11 +580,17 @@ export const DeliveryChallansPage: React.FC = () => {
               <div className="border-t-2 border-slate-900 pt-2 grid grid-cols-2 gap-4 text-[9px] leading-tight mt-4">
                 <div>
                   <h4 className="font-bold underline mb-1">TERMS & CONDITIONS:</h4>
-                  <ol className="list-decimal pl-3 space-y-0.5 text-slate-700">
-                    <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
-                    <li>Material should not be shifted from one site to another without permission.</li>
-                    <li>Transportation (both side), loading, unloading, and installation in client scope.</li>
-                  </ol>
+                  {selectedChallan.company?.termsAndConditions ? (
+                    <div className="text-slate-700 whitespace-pre-line leading-relaxed font-sans">
+                      {selectedChallan.company.termsAndConditions}
+                    </div>
+                  ) : (
+                    <ol className="list-decimal pl-3 space-y-0.5 text-slate-700">
+                      <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
+                      <li>Material should not be shifted from one site to another without permission.</li>
+                      <li>Transportation (both side), loading, unloading, and installation in client scope.</li>
+                    </ol>
+                  )}
                 </div>
                 <div className="text-center flex flex-col justify-center items-center p-2 border border-dashed border-red-300 bg-red-50/50 rounded">
                   <span className="font-black text-xs text-red-700 tracking-wider">RETURNABLE MATERIAL</span>

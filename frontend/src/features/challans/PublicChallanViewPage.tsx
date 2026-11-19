@@ -264,11 +264,17 @@ export const PublicChallanViewPage: React.FC = () => {
         <div className="grid grid-cols-2 border-t-2 border-b-2 border-slate-900 mt-4 text-[10px]">
           <div className="p-2 border-r-2 border-slate-900 space-y-1">
             <div className="font-bold underline uppercase">Terms & Conditions:</div>
-            <ol className="list-decimal list-inside space-y-0.5 text-slate-700">
-              <li>If any scaffolding material found damaged/scrap/lost then you have to pay charges of new material.</li>
-              <li>Material Should not be shifted from one site to another site without our permission.</li>
-              <li>Transportation (Both side), Loading, Unloading, Installation, Removing in Client scope.</li>
-            </ol>
+            {challan.company?.termsAndConditions ? (
+              <div className="text-slate-700 whitespace-pre-line leading-relaxed font-sans text-[9px]">
+                {challan.company.termsAndConditions}
+              </div>
+            ) : (
+              <ol className="list-decimal list-inside space-y-0.5 text-slate-700">
+                <li>If any scaffolding material found damaged/scrap/lost then you have to pay charges of new material.</li>
+                <li>Material Should not be shifted from one site to another site without our permission.</li>
+                <li>Transportation (Both side), Loading, Unloading, Installation, Removing in Client scope.</li>
+              </ol>
+            )}
           </div>
           <div className="p-3 text-center flex flex-col justify-center items-center bg-slate-50/60 font-black tracking-widest text-red-700 space-y-1">
             <div className="text-sm border-b border-red-300 pb-0.5 w-full">RETURNABLE MATERIAL</div>

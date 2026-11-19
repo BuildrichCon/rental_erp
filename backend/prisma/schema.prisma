@@ -144,6 +144,7 @@ model User {
   passwordHash String
   name         String
   phone        String?
+  avatarUrl    String?
   isActive     Boolean            @default(true)
   memberships  CompanyMembership[]
   auditLogs    AuditLog[]
@@ -170,6 +171,12 @@ model Company {
   dcPrefix           String              @default("DC")
   inPrefix           String              @default("IN")
   termsAndConditions String?
+  bankName           String?             @default("HDFC Bank Ltd")
+  bankBranch         String?             @default("Wakad, Pune")
+  bankAccountName    String?             @default("Buildrich Scaffolding")
+  bankAccountNumber   String?             @default("50200084920194")
+  bankIfscCode       String?             @default("HDFC0001802")
+  bankUpiId          String?             @default("buildrich@hdfcbank")
   isActive           Boolean             @default(true)
   memberships        CompanyMembership[]
   customers          Customer[]
@@ -200,14 +207,16 @@ model Company {
 }
 
 model CompanyMembership {
-  id        String   @id @default(uuid())
-  userId    String
-  companyId String
-  role      Role     @default(RENTAL_LEAD)
-  isDefault Boolean  @default(false)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id              String   @id @default(uuid())
+  userId          String
+  companyId       String
+  role            Role     @default(RENTAL_LEAD)
+  isDefault       Boolean  @default(false)
+  monthlyTarget   Decimal? @default(0) @db.Decimal(12, 2)
+  targetDeals     Int?     @default(0)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
 
   @@unique([userId, companyId])
 }
@@ -603,6 +612,8 @@ model DeliveryChallan {
   isSentToAccounts        Boolean                 @default(false)
   sentToAccountsByUserId  String?
   sentToAccountsAt        DateTime?
+  inventoryDeducted       Boolean                 @default(false)
+  inventoryDeductedAt     DateTime?
   notes                   String?
   createdByUserId         String?
   company                 Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)

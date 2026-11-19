@@ -101,13 +101,14 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
     setLoadingDeals(true);
     try {
       const res = await apiRequest('/deals');
+      // Only include deals that do NOT already have a Delivery Challan created
       const eligible = (res.deals || []).filter(
         (d: any) =>
-          d.status === 'APPROVED' ||
-          d.status === 'STOCK_CONFIRMED' ||
-          d.status === 'PARTIALLY_DISPATCHED' ||
-          d.status === 'READY_FOR_DISPATCH' ||
-          d.status === 'ACTIVE_RENTAL'
+          (d.status === 'APPROVED' ||
+            d.status === 'STOCK_CONFIRMED' ||
+            d.status === 'READY_FOR_DISPATCH') &&
+          (!d.deliveryChallans || d.deliveryChallans.length === 0) &&
+          (d._count?.deliveryChallans ?? 0) === 0
       );
       setDeals(eligible);
 
@@ -205,6 +206,9 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
     }
 
     setErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      setErrorMsg(Object.values(errs)[0]);
+    }
     return Object.keys(errs).length === 0;
   };
 
@@ -212,6 +216,15 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
     setDispatchItems((prev) => {
       const updated = [...prev];
       updated[idx] = { ...updated[idx], dispatchQty: Math.max(0, val) };
+      return updated;
+    });
+  };
+
+  const handleSetMax = (idx: number) => {
+    setDispatchItems((prev) => {
+      const updated = [...prev];
+      const maxAllowed = Math.min(updated[idx].remainingQty, updated[idx].availableQty);
+      updated[idx] = { ...updated[idx], dispatchQty: Math.max(0, maxAllowed) };
       return updated;
     });
   };
@@ -335,7 +348,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 text-xs">
+        <form noValidate onSubmit={handleSubmit} className="p-6 space-y-5 text-xs">
           {/* Step 1: Select Deal */}
           <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
             <div className="flex justify-between items-center">
@@ -550,14 +563,49 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                           </span>
                         </td>
                         <td className="p-2.5 text-center">
-                          <input
-                            type="number"
-                            min="0"
-                            max={item.remainingQty}
-                            value={item.dispatchQty}
-                            onChange={(e) => handleQtyChange(idx, parseInt(e.target.value) || 0)}
-                            className="w-20 p-1.5 text-center font-bold font-mono border border-slate-300 rounded-lg bg-blue-50/50 text-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                          />
+                          <div className="flex flex-col items-center space-y-1">
+                            <div className="flex items-center space-x-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                value={item.dispatchQty === 0 ? '' : item.dispatchQty}
+                                placeholder="0"
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const parsed = raw === '' ? 0 : parseInt(raw, 10);
+                                  handleQtyChange(idx, isNaN(parsed) ? 0 : parsed);
+                                }}
+                                className={`w-20 p-1.5 text-center font-bold font-mono border rounded-lg focus:outline-none transition-colors ${
+                                  item.dispatchQty > item.remainingQty
+                                    ? 'border-rose-400 bg-rose-50 text-rose-900 focus:ring-2 focus:ring-rose-500'
+                                    : item.dispatchQty > item.availableQty
+                                    ? 'border-amber-400 bg-amber-50 text-amber-900 focus:ring-2 focus:ring-amber-500'
+                                    : 'border-slate-300 bg-blue-50/50 text-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-500'
+                                }`}
+                              />
+                              {item.remainingQty > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMax(idx)}
+                                  className="text-[10px] font-bold px-1.5 py-1 rounded bg-slate-100 hover:bg-blue-100 text-blue-700 border border-slate-200 transition-colors cursor-pointer"
+                                  title={`Click to fill maximum remaining deal allocation (${item.remainingQty} Nos)`}
+                                >
+                                  Max
+                                </button>
+                              )}
+                            </div>
+                            {item.dispatchQty > item.remainingQty && (
+                              <span className="text-[10px] font-semibold text-rose-600 block leading-tight">
+                                Max {item.remainingQty} allowed
+                              </span>
+                            )}
+                            {item.dispatchQty > item.availableQty && item.dispatchQty <= item.remainingQty && (
+                              <span className="text-[10px] font-semibold text-amber-600 block leading-tight">
+                                Exceeds yard stock ({item.availableQty})
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-2.5 px-3">
                           <input

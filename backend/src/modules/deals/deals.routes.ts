@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
-import { Role, DealStatus, TransportResponsibility, TransportBillingTreatment, MaterialOwnership, DocumentVerificationStatus } from '@prisma/client';
+import { Role, DealStatus, TransportResponsibility, TransportBillingTreatment, MaterialOwnership, DocumentVerificationStatus, MovementType, InventoryStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 
@@ -27,6 +27,18 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
           },
         },
         items: { include: { material: true } },
+        deliveryChallans: {
+          select: {
+            id: true,
+            challanNumber: true,
+            ackStatus: true,
+            stampedCopyUrl: true,
+            customerSignName: true,
+            isSentToAccounts: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        },
         _count: { select: { deliveryChallans: true, inwardChallans: true, invoices: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -87,6 +99,23 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
           select: { id: true, leadNumber: true, customerName: true, source: true },
         });
 
+        const hasDeliveryChallans = deal.deliveryChallans.length > 0;
+        const allChallansStamped =
+          hasDeliveryChallans && deal.deliveryChallans.every((c) => c.ackStatus === 'STAMPED_COPY_RECEIVED');
+        const pendingAckChallans = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
+
+        const commercialAudit = await prisma.auditLog.findFirst({
+          where: {
+            companyId: req.user!.companyId,
+            entityType: 'DEAL',
+            entityId: deal.id,
+            action: 'COMMERCIALS_CONFIRMED',
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        const isCommercialsReviewed = Boolean(commercialAudit);
+        const commercialsReviewedAt = commercialAudit?.createdAt || null;
+
         return {
           ...deal,
           items: enrichedItems,
@@ -94,6 +123,11 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
           missingDocs,
           isStockAvailable,
           originatingLead,
+          hasDeliveryChallans,
+          allChallansStamped,
+          pendingAckChallans,
+          isCommercialsReviewed,
+          commercialsReviewedAt,
         };
       })
     );
@@ -126,6 +160,25 @@ dealsRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!deal) throw new AppError('Rental deal not found', 404);
 
+    // Rule D Check: verify mandatory documents for this deal's customer
+    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
+      where: {
+        companyId: req.user!.companyId,
+        customerType: deal.customer.customerType,
+        isMandatory: true,
+      },
+    });
+
+    const missingDocs = mandatoryPolicies
+      .filter((p) => {
+        const doc = deal.customer.documents.find((d) => d.documentType === p.documentType);
+        return !doc || doc.verificationStatus !== DocumentVerificationStatus.VERIFIED;
+      })
+      .map((p) => p.documentType);
+
+    const isDocsVerified = deal.customer.isVerified || (mandatoryPolicies.length > 0 && missingDocs.length === 0);
+
+    let isStockAvailable = true;
     const enrichedItems = await Promise.all(
       deal.items.map(async (item) => {
         const balance = await prisma.stockBalance.findFirst({
@@ -137,16 +190,51 @@ dealsRouter.get('/:id', authenticate, async (req, res, next) => {
         });
         const availableQty = balance ? balance.availableQty : 0;
         const remainingQty = Math.max(0, item.requestedQty - item.dispatchedQty);
+        const isAvailable = availableQty >= remainingQty;
+        if (!isAvailable) {
+          isStockAvailable = false;
+        }
         return {
           ...item,
           availableQty,
           remainingQty,
-          isAvailable: availableQty >= remainingQty,
+          isAvailable,
         };
       })
     );
 
-    return res.json({ success: true, deal: { ...deal, items: enrichedItems } });
+    const hasDeliveryChallans = deal.deliveryChallans.length > 0;
+    const allChallansStamped =
+      hasDeliveryChallans && deal.deliveryChallans.every((c) => c.ackStatus === 'STAMPED_COPY_RECEIVED');
+    const pendingAckChallans = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
+
+    const commercialAudit = await prisma.auditLog.findFirst({
+      where: {
+        companyId: req.user!.companyId,
+        entityType: 'DEAL',
+        entityId: deal.id,
+        action: 'COMMERCIALS_CONFIRMED',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const isCommercialsReviewed = Boolean(commercialAudit);
+    const commercialsReviewedAt = commercialAudit?.createdAt || null;
+
+    return res.json({
+      success: true,
+      deal: {
+        ...deal,
+        items: enrichedItems,
+        isDocsVerified,
+        missingDocs,
+        isStockAvailable,
+        hasDeliveryChallans,
+        allChallansStamped,
+        pendingAckChallans,
+        isCommercialsReviewed,
+        commercialsReviewedAt,
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -276,7 +364,7 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
       return !match || match.verificationStatus !== DocumentVerificationStatus.VERIFIED;
     });
 
-    if (missingOrUnverified.length > 0) {
+    if (!deal.customer.isVerified && missingOrUnverified.length > 0) {
       throw new AppError(
         `Approval BLOCKED by Rule D (Mandatory Documents Policy). Missing/unverified documents: ${missingOrUnverified.map((p) => p.documentType).join(', ')}`,
         400,
@@ -351,28 +439,142 @@ dealsRouter.post('/:id/send-to-accounts', authenticate, authorizeRoles(Role.ADMI
     const id = String(req.params.id);
     const deal = await prisma.rentalDeal.findFirst({
       where: { id, companyId: req.user!.companyId },
+      include: {
+        deliveryChallans: {
+          include: { items: true },
+        },
+      },
     });
 
     if (!deal) throw new AppError('Rental deal not found', 404);
 
-    const now = new Date();
-    const updatedDeal = await prisma.rentalDeal.update({
-      where: { id },
-      data: {
-        isSentToAccounts: true,
-        sentToAccountsAt: now,
-        sentToAccountsByUserId: req.user!.id,
-      },
-    });
+    if (deal.deliveryChallans.length === 0) {
+      throw new AppError('Cannot send to Accounts: No delivery challan has been created yet. Material must be dispatched first.', 400);
+    }
 
-    // Also update any delivery challans under this deal
-    await prisma.deliveryChallan.updateMany({
-      where: { dealId: deal.id, companyId: req.user!.companyId },
-      data: {
-        isSentToAccounts: true,
-        sentToAccountsAt: now,
-        sentToAccountsByUserId: req.user!.id,
-      },
+    const unacknowledged = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
+    if (unacknowledged.length > 0) {
+      const numbers = unacknowledged.map((c) => c.challanNumber).join(', ');
+      throw new AppError(
+        `Handover to Accounts BLOCKED: Customer signed & stamped Delivery Challan is COMPULSORY before sending to Accounts. Please upload the stamped DC copy for ${numbers} first.`,
+        400
+      );
+    }
+
+    const now = new Date();
+
+    const updatedDeal = await prisma.$transaction(async (tx) => {
+      let location = await tx.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
+      if (!location) {
+        location = await tx.inventoryLocation.create({
+          data: {
+            companyId: req.user!.companyId,
+            name: 'Main Yard',
+            code: 'MAIN_YARD',
+          },
+        });
+      }
+
+      // Deduct inventory for all challans under this deal that haven't been deducted yet
+      for (const challan of deal.deliveryChallans) {
+        if (!challan.inventoryDeducted) {
+          for (const item of challan.items) {
+            const balance = await tx.stockBalance.findFirst({
+              where: {
+                companyId: req.user!.companyId,
+                materialId: item.materialId,
+                ownership: item.ownership,
+                supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+              },
+            });
+
+            const reservedDeduction = balance && balance.reservedQty >= item.quantity ? item.quantity : (balance?.reservedQty || 0);
+            const availableDeduction = item.quantity - reservedDeduction;
+
+            if (balance) {
+              await tx.stockBalance.update({
+                where: { id: balance.id },
+                data: {
+                  reservedQty: { decrement: reservedDeduction },
+                  availableQty: { decrement: availableDeduction },
+                  rentedOutQty: { increment: item.quantity },
+                },
+              });
+            } else {
+              await tx.stockBalance.create({
+                data: {
+                  companyId: req.user!.companyId,
+                  locationId: location.id,
+                  materialId: item.materialId,
+                  ownership: item.ownership,
+                  supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+                  availableQty: 0,
+                  reservedQty: 0,
+                  rentedOutQty: item.quantity,
+                },
+              });
+            }
+
+            await tx.stockMovement.create({
+              data: {
+                companyId: req.user!.companyId,
+                locationId: location.id,
+                materialId: item.materialId,
+                ownership: item.ownership,
+                supplierId: item.supplierId,
+                movementType: MovementType.DISPATCH,
+                quantity: item.quantity,
+                fromStatus: InventoryStatus.RESERVED,
+                toStatus: InventoryStatus.RENTED_OUT,
+                referenceType: 'DELIVERY_CHALLAN',
+                referenceId: challan.id,
+                notes: `Stock dispatched to client upon handover of Deal ${deal.dealNumber} to Accounts`,
+                performedByUserId: req.user!.id,
+              },
+            });
+
+            const dealItem = await tx.rentalDealItem.findFirst({
+              where: { dealId: deal.id, materialId: item.materialId },
+            });
+            if (dealItem) {
+              await tx.rentalDealItem.update({
+                where: { id: dealItem.id },
+                data: { dispatchedQty: { increment: item.quantity } },
+              });
+            }
+          }
+
+          await tx.deliveryChallan.update({
+            where: { id: challan.id },
+            data: {
+              isSentToAccounts: true,
+              sentToAccountsAt: now,
+              sentToAccountsByUserId: req.user!.id,
+              inventoryDeducted: true,
+              inventoryDeductedAt: now,
+            },
+          });
+        } else {
+          await tx.deliveryChallan.update({
+            where: { id: challan.id },
+            data: {
+              isSentToAccounts: true,
+              sentToAccountsAt: now,
+              sentToAccountsByUserId: req.user!.id,
+            },
+          });
+        }
+      }
+
+      return await tx.rentalDeal.update({
+        where: { id },
+        data: {
+          status: DealStatus.ACTIVE_RENTAL,
+          isSentToAccounts: true,
+          sentToAccountsAt: now,
+          sentToAccountsByUserId: req.user!.id,
+        },
+      });
     });
 
     await recordAuditLog({
@@ -390,6 +592,93 @@ dealsRouter.post('/:id/send-to-accounts', authenticate, authorizeRoles(Role.ADMI
       success: true,
       message: `Deal ${deal.dealNumber} sent to Accounts Department for billing.`,
       deal: updatedDeal,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/v1/deals/:id/commercials
+// Accounts Review: Verify and adjust commercial terms (rates, dates, billing cycle) before monthly invoice generation
+const updateCommercialsSchema = z.object({
+  rentalStartDate: z.string().optional(),
+  billingFrequency: z.string().optional(),
+  partialMonthPolicy: z.string().optional(),
+  securityDeposit: z.number().nonnegative().optional(),
+  transportResponsibility: z.nativeEnum(TransportResponsibility).optional(),
+  agreedTransportCharge: z.number().nonnegative().optional(),
+  transportBillingTreatment: z.nativeEnum(TransportBillingTreatment).optional(),
+  paymentTerms: z.string().optional().nullable(),
+  remarks: z.string().optional().nullable(),
+  items: z.array(
+    z.object({
+      id: z.string().uuid(),
+      agreedMonthlyRate: z.number().nonnegative(),
+      agreedDailyRate: z.number().nonnegative(),
+    })
+  ).optional(),
+});
+
+dealsRouter.patch('/:id/commercials', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = updateCommercialsSchema.parse(req.body);
+
+    const deal = await prisma.rentalDeal.findFirst({
+      where: { id, companyId: req.user!.companyId },
+      include: { items: true },
+    });
+
+    if (!deal) throw new AppError('Rental deal not found', 404);
+
+    const updateDealData: any = {};
+    if (data.rentalStartDate) updateDealData.rentalStartDate = new Date(data.rentalStartDate);
+    if (data.billingFrequency) updateDealData.billingFrequency = data.billingFrequency;
+    if (data.partialMonthPolicy) updateDealData.partialMonthPolicy = data.partialMonthPolicy;
+    if (data.securityDeposit !== undefined) updateDealData.securityDeposit = data.securityDeposit;
+    if (data.transportResponsibility) updateDealData.transportResponsibility = data.transportResponsibility;
+    if (data.agreedTransportCharge !== undefined) updateDealData.agreedTransportCharge = data.agreedTransportCharge;
+    if (data.transportBillingTreatment) updateDealData.transportBillingTreatment = data.transportBillingTreatment;
+    if (data.paymentTerms !== undefined) updateDealData.paymentTerms = data.paymentTerms;
+    if (data.remarks !== undefined) updateDealData.remarks = data.remarks;
+
+    updateDealData.isSentToAccounts = true;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const d = await tx.rentalDeal.update({
+        where: { id },
+        data: updateDealData,
+      });
+
+      if (data.items && data.items.length > 0) {
+        for (const item of data.items) {
+          await tx.rentalDealItem.update({
+            where: { id: item.id },
+            data: {
+              agreedMonthlyRate: item.agreedMonthlyRate,
+              agreedDailyRate: item.agreedDailyRate,
+            },
+          });
+        }
+      }
+      return d;
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'DEAL',
+      entityId: deal.id,
+      action: 'COMMERCIALS_CONFIRMED',
+      beforeState: deal,
+      afterState: updated,
+      reason: `Accounts user ${req.user!.name} confirmed commercial terms & rental rates for deal ${deal.dealNumber}`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Commercial terms for Deal ${deal.dealNumber} confirmed and forwarded to Billing & Invoices!`,
+      deal: updated,
     });
   } catch (error) {
     next(error);

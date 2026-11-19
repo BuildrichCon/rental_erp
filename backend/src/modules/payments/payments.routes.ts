@@ -129,6 +129,20 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
               status: newStatus,
             },
           });
+
+          // If invoice is fully cleared or partially paid, update recovery commitment tracking
+          if (newStatus === InvoiceStatus.PAID) {
+            await tx.recoveryActivity.updateMany({
+              where: {
+                companyId: req.user!.companyId,
+                invoiceId: inv.id,
+                isCommitmentMet: false,
+              },
+              data: {
+                isCommitmentMet: true,
+              },
+            });
+          }
         }
       }
 
@@ -262,6 +276,178 @@ paymentsRouter.post('/settlement/:dealId/confirm', authenticate, authorizeRoles(
     });
 
     return res.json({ success: true, settlement });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/payments/ca-ledger
+// General Ledger & Client Statement of Accounts for Chartered Accountants (CA Audit & Tax Filings)
+paymentsRouter.get('/ca-ledger', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
+  try {
+    const { customerId, startDate, endDate } = req.query;
+    const companyId = req.user!.companyId;
+
+    const company = await prisma.company.findUnique({
+      where: { id: companyId },
+    });
+
+    const whereInvoice: any = { companyId };
+    const wherePayment: any = { companyId };
+
+    if (customerId && customerId !== 'ALL') {
+      whereInvoice.customerId = String(customerId);
+      wherePayment.customerId = String(customerId);
+    }
+
+    if (startDate) {
+      whereInvoice.invoiceDate = { ...whereInvoice.invoiceDate, gte: new Date(String(startDate)) };
+      wherePayment.paymentDate = { ...wherePayment.paymentDate, gte: new Date(String(startDate)) };
+    }
+    if (endDate) {
+      const eDate = new Date(String(endDate));
+      eDate.setHours(23, 59, 59, 999);
+      whereInvoice.invoiceDate = { ...whereInvoice.invoiceDate, lte: eDate };
+      wherePayment.paymentDate = { ...wherePayment.paymentDate, lte: eDate };
+    }
+
+    // 1. Fetch Invoices (Debits to Customer Account)
+    const invoices = await prisma.invoice.findMany({
+      where: whereInvoice,
+      include: {
+        customer: true,
+      },
+      orderBy: { invoiceDate: 'asc' },
+    });
+
+    // 2. Fetch Payments / Receipts (Credits to Customer Account)
+    const payments = await prisma.payment.findMany({
+      where: wherePayment,
+      include: {
+        customer: true,
+        allocations: {
+          include: { invoice: true },
+        },
+      },
+      orderBy: { paymentDate: 'asc' },
+    });
+
+    // 3. Compile Ledger Entries in standard accounting format
+    interface LedgerEntry {
+      id: string;
+      date: string;
+      customerId: string;
+      customerName: string;
+      customerGstin?: string | null;
+      type: 'INVOICE' | 'PAYMENT';
+      voucherNo: string;
+      particulars: string;
+      refNo?: string | null;
+      paymentMode?: string | null;
+      debit: number;   // Invoiced to Client (Receivable Increase)
+      credit: number;  // Paid by Client (Receivable Decrease)
+      taxableAmount?: number;
+      gstAmount?: number;
+      cgst?: number;
+      sgst?: number;
+      igst?: number;
+    }
+
+    const entries: LedgerEntry[] = [];
+
+    // Map Invoices as Debits
+    for (const inv of invoices) {
+      entries.push({
+        id: inv.id,
+        date: inv.invoiceDate.toISOString(),
+        customerId: inv.customerId,
+        customerName: inv.customer?.legalName || 'Customer',
+        customerGstin: inv.customer?.gstin,
+        type: 'INVOICE',
+        voucherNo: inv.invoiceNumber,
+        particulars: `Rental Scaffolding Billing (${inv.rentalDays} days rental period)`,
+        debit: Number(inv.totalAmount),
+        credit: 0,
+        taxableAmount: Number(inv.taxableAmount),
+        gstAmount: Number(inv.totalTaxAmount),
+        cgst: Number(inv.cgstAmount),
+        sgst: Number(inv.sgstAmount),
+        igst: Number(inv.igstAmount),
+      });
+    }
+
+    // Map Payments as Credits
+    for (const p of payments) {
+      const mode = p.paymentMethod || 'BANK_TRANSFER';
+      const ref = p.referenceNumber ? `Ref/UTR: ${p.referenceNumber}` : '';
+      const bank = p.bankName ? `(${p.bankName})` : '';
+      entries.push({
+        id: p.id,
+        date: p.paymentDate.toISOString(),
+        customerId: p.customerId,
+        customerName: p.customer?.legalName || 'Customer',
+        customerGstin: p.customer?.gstin,
+        type: 'PAYMENT',
+        voucherNo: p.paymentNumber,
+        particulars: `Bank/Cash Receipt ${ref} ${bank}`.trim(),
+        refNo: p.referenceNumber,
+        paymentMode: mode,
+        debit: 0,
+        credit: Number(p.amount),
+      });
+    }
+
+    // Sort chronologically by date
+    entries.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    // Calculate running balance: (Running Balance = Previous Balance + Debit - Credit)
+    let runningBalance = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+    let totalTaxable = 0;
+    let totalGst = 0;
+
+    const ledgerWithBalance = entries.map((entry) => {
+      totalDebit += entry.debit;
+      totalCredit += entry.credit;
+      if (entry.taxableAmount) totalTaxable += entry.taxableAmount;
+      if (entry.gstAmount) totalGst += entry.gstAmount;
+
+      runningBalance = runningBalance + entry.debit - entry.credit;
+      return {
+        ...entry,
+        runningBalance,
+        balanceType: runningBalance >= 0 ? 'Dr' : 'Cr',
+      };
+    });
+
+    return res.json({
+      success: true,
+      company: {
+        legalName: company?.legalName,
+        tradeName: company?.tradeName,
+        gstin: company?.gstin,
+        address: [company?.addressLine1, company?.addressLine2, company?.city, company?.state, company?.pincode].filter(Boolean).join(', '),
+        city: company?.city,
+        state: company?.state,
+        email: company?.email,
+        phone: company?.phone,
+        bankName: company?.bankName,
+        bankAccountNumber: company?.bankAccountNumber,
+        bankIfscCode: company?.bankIfscCode,
+        bankBranch: company?.bankBranch,
+      },
+      summary: {
+        totalDebits: totalDebit,       // Total Invoiced Value
+        totalCredits: totalCredit,     // Total Collections
+        closingBalance: runningBalance,
+        closingType: runningBalance >= 0 ? 'Dr' : 'Cr',
+        totalTaxableValue: totalTaxable,
+        totalGstCollected: totalGst,
+        totalVouchers: entries.length,
+      },
+      ledger: ledgerWithBalance,
+    });
   } catch (error) {
     next(error);
   }

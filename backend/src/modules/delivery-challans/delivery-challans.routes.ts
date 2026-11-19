@@ -143,6 +143,17 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
       }
     }
 
+    // Check if a Delivery Challan already exists for this deal (Enforce single challan rule)
+    const existingDealChallan = await prisma.deliveryChallan.findFirst({
+      where: { dealId: data.dealId, companyId: req.user!.companyId },
+    });
+    if (existingDealChallan) {
+      throw new AppError(
+        `Delivery Challan (${existingDealChallan.challanNumber}) has already been created for this deal. You cannot create a new delivery challan for this deal. Please download or upload the stamped copy for ${existingDealChallan.challanNumber}.`,
+        400
+      );
+    }
+
     const company = await prisma.company.findUnique({ where: { id: req.user!.companyId } });
     let location = await prisma.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
     if (!location) {
@@ -200,9 +211,8 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
         include: { items: { include: { material: true } } },
       });
 
-      // 2. Perform Stock Ledger Movements
+      // 2. Enforce deal remaining quantity and stock availability check without immediately deducting
       for (const item of data.items) {
-        // Enforce deal remaining quantity validation
         const dealItem = await tx.rentalDealItem.findFirst({
           where: { dealId: data.dealId, materialId: item.materialId },
         });
@@ -235,67 +245,12 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
             400
           );
         }
-
-        const reservedDeduction = balance && balance.reservedQty >= item.quantity ? item.quantity : (balance?.reservedQty || 0);
-        const availableDeduction = item.quantity - reservedDeduction;
-
-        if (balance) {
-          await tx.stockBalance.update({
-            where: { id: balance.id },
-            data: {
-              reservedQty: { decrement: reservedDeduction },
-              availableQty: { decrement: availableDeduction },
-              rentedOutQty: { increment: item.quantity },
-            },
-          });
-        } else {
-          await tx.stockBalance.create({
-            data: {
-              companyId: req.user!.companyId,
-              locationId: location.id,
-              materialId: item.materialId,
-              ownership: item.ownership,
-              supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
-              availableQty: 0,
-              reservedQty: 0,
-              rentedOutQty: item.quantity,
-            },
-          });
-        }
-
-        await tx.stockMovement.create({
-          data: {
-            companyId: req.user!.companyId,
-            locationId: location.id,
-            materialId: item.materialId,
-            ownership: item.ownership,
-            supplierId: item.supplierId,
-            movementType: MovementType.DISPATCH,
-            quantity: item.quantity,
-            fromStatus: InventoryStatus.RESERVED,
-            toStatus: InventoryStatus.RENTED_OUT,
-            referenceType: 'DELIVERY_CHALLAN',
-            referenceId: dc.id,
-            notes: `Dispatched via ${challanNumber} to ${deal.customer.legalName}`,
-            performedByUserId: req.user!.id,
-          },
-        });
-
-        if (dealItem) {
-          await tx.rentalDealItem.update({
-            where: { id: dealItem.id },
-            data: { dispatchedQty: { increment: item.quantity } },
-          });
-        }
       }
-
-      const allDealItems = await tx.rentalDealItem.findMany({ where: { dealId: data.dealId } });
-      const isFullyDispatched = allDealItems.every((di) => di.dispatchedQty >= di.approvedQty);
 
       await tx.rentalDeal.update({
         where: { id: data.dealId },
         data: {
-          status: isFullyDispatched ? DealStatus.ACTIVE_RENTAL : DealStatus.PARTIALLY_DISPATCHED,
+          status: DealStatus.DISPATCHED,
         },
       });
 
@@ -391,29 +346,130 @@ deliveryChallansRouter.post('/:id/send-to-accounts', authenticate, authorizeRole
     const id = String(req.params.id);
     const existing = await prisma.deliveryChallan.findFirst({
       where: { id, companyId: req.user!.companyId },
-      include: { deal: true },
+      include: {
+        deal: {
+          include: { customer: true },
+        },
+        items: true,
+      },
     });
 
     if (!existing) throw new AppError('Delivery challan not found', 404);
 
-    const now = new Date();
-    const updatedChallan = await prisma.deliveryChallan.update({
-      where: { id },
-      data: {
-        isSentToAccounts: true,
-        sentToAccountsAt: now,
-        sentToAccountsByUserId: req.user!.id,
-      },
-    });
+    if (existing.ackStatus !== 'STAMPED_COPY_RECEIVED') {
+      throw new AppError(
+        'Handover to Accounts BLOCKED: Customer signed & stamped Delivery Challan is COMPULSORY before sending to Accounts. Please upload the stamped copy first.',
+        400
+      );
+    }
 
-    // Also mark the deal as handed over to Accounts
-    const updatedDeal = await prisma.rentalDeal.update({
-      where: { id: existing.dealId },
-      data: {
-        isSentToAccounts: true,
-        sentToAccountsAt: now,
-        sentToAccountsByUserId: req.user!.id,
-      },
+    const now = new Date();
+
+    // Execute handoff and inventory deduction in transaction
+    const { updatedChallan, updatedDeal } = await prisma.$transaction(async (tx) => {
+      // 1. If inventory has not yet been deducted for this challan, deduct it now
+      if (!existing.inventoryDeducted) {
+        let location = await tx.inventoryLocation.findFirst({ where: { companyId: req.user!.companyId } });
+        if (!location) {
+          location = await tx.inventoryLocation.create({
+            data: {
+              companyId: req.user!.companyId,
+              name: 'Main Yard',
+              code: 'MAIN_YARD',
+            },
+          });
+        }
+
+        for (const item of existing.items) {
+          const balance = await tx.stockBalance.findFirst({
+            where: {
+              companyId: req.user!.companyId,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+            },
+          });
+
+          const reservedDeduction = balance && balance.reservedQty >= item.quantity ? item.quantity : (balance?.reservedQty || 0);
+          const availableDeduction = item.quantity - reservedDeduction;
+
+          if (balance) {
+            await tx.stockBalance.update({
+              where: { id: balance.id },
+              data: {
+                reservedQty: { decrement: reservedDeduction },
+                availableQty: { decrement: availableDeduction },
+                rentedOutQty: { increment: item.quantity },
+              },
+            });
+          } else {
+            await tx.stockBalance.create({
+              data: {
+                companyId: req.user!.companyId,
+                locationId: location.id,
+                materialId: item.materialId,
+                ownership: item.ownership,
+                supplierId: item.ownership === MaterialOwnership.SUPPLIER_OWNED ? item.supplierId : null,
+                availableQty: 0,
+                reservedQty: 0,
+                rentedOutQty: item.quantity,
+              },
+            });
+          }
+
+          await tx.stockMovement.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.supplierId,
+              movementType: MovementType.DISPATCH,
+              quantity: item.quantity,
+              fromStatus: InventoryStatus.RESERVED,
+              toStatus: InventoryStatus.RENTED_OUT,
+              referenceType: 'DELIVERY_CHALLAN',
+              referenceId: existing.id,
+              notes: `Stock dispatched to client upon handover to Accounts for DC ${existing.challanNumber}`,
+              performedByUserId: req.user!.id,
+            },
+          });
+
+          // Update dispatchedQty on RentalDealItem
+          const dealItem = await tx.rentalDealItem.findFirst({
+            where: { dealId: existing.dealId, materialId: item.materialId },
+          });
+          if (dealItem) {
+            await tx.rentalDealItem.update({
+              where: { id: dealItem.id },
+              data: { dispatchedQty: { increment: item.quantity } },
+            });
+          }
+        }
+      }
+
+      const uc = await tx.deliveryChallan.update({
+        where: { id },
+        data: {
+          isSentToAccounts: true,
+          sentToAccountsAt: now,
+          sentToAccountsByUserId: req.user!.id,
+          inventoryDeducted: true,
+          inventoryDeductedAt: existing.inventoryDeducted ? existing.inventoryDeductedAt : now,
+        },
+      });
+
+      const ud = await tx.rentalDeal.update({
+        where: { id: existing.dealId },
+        data: {
+          status: DealStatus.ACTIVE_RENTAL,
+          isSentToAccounts: true,
+          sentToAccountsAt: now,
+          sentToAccountsByUserId: req.user!.id,
+        },
+      });
+
+      return { updatedChallan: uc, updatedDeal: ud };
     });
 
     await recordAuditLog({

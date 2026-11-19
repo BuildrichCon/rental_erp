@@ -62,6 +62,8 @@ router.get(
               id: true,
               role: true,
               isDefault: true,
+              monthlyTarget: true,
+              targetDeals: true,
               createdAt: true,
             },
           },
@@ -76,6 +78,8 @@ router.get(
           ...u,
           role: membership?.role || null,
           membershipId: membership?.id || null,
+          monthlyTarget: membership?.monthlyTarget ? Number(membership.monthlyTarget) : 0,
+          targetDeals: membership?.targetDeals ? Number(membership.targetDeals) : 0,
           memberSince: membership?.createdAt || u.createdAt,
         };
       });
@@ -152,6 +156,8 @@ router.get(
               id: true,
               role: true,
               isDefault: true,
+              monthlyTarget: true,
+              targetDeals: true,
               createdAt: true,
             },
           },
@@ -315,6 +321,8 @@ const updateUserSchema = z.object({
   role: z.nativeEnum(Role).optional(),
   isActive: z.boolean().optional(),
   password: z.string().min(6).optional(),
+  monthlyTarget: z.number().nonnegative().optional(),
+  targetDeals: z.number().int().nonnegative().optional(),
 });
 
 router.patch(
@@ -369,7 +377,8 @@ router.patch(
         });
       }
 
-      // Update role in company membership
+      // Update role and targets in company membership
+      const membershipUpdateData: any = {};
       if (data.role !== undefined && data.role !== membership.role) {
         // Prevent removing last ADMIN
         if (membership.role === 'ADMIN' && data.role !== 'ADMIN') {
@@ -384,10 +393,20 @@ router.patch(
             return;
           }
         }
+        membershipUpdateData.role = data.role;
+      }
 
+      if (data.monthlyTarget !== undefined) {
+        membershipUpdateData.monthlyTarget = data.monthlyTarget;
+      }
+      if (data.targetDeals !== undefined) {
+        membershipUpdateData.targetDeals = data.targetDeals;
+      }
+
+      if (Object.keys(membershipUpdateData).length > 0) {
         await prisma.companyMembership.update({
           where: { id: membership.id },
-          data: { role: data.role },
+          data: membershipUpdateData,
         });
       }
 
@@ -404,7 +423,14 @@ router.patch(
           updatedAt: true,
           memberships: {
             where: { companyId },
-            select: { id: true, role: true, isDefault: true, createdAt: true },
+            select: {
+              id: true,
+              role: true,
+              isDefault: true,
+              monthlyTarget: true,
+              targetDeals: true,
+              createdAt: true,
+            },
           },
         },
       });
@@ -432,6 +458,8 @@ router.patch(
           ...updatedUser,
           role: updatedUser?.memberships[0]?.role,
           membershipId: updatedUser?.memberships[0]?.id,
+          monthlyTarget: updatedUser?.memberships[0]?.monthlyTarget ? Number(updatedUser.memberships[0].monthlyTarget) : 0,
+          targetDeals: updatedUser?.memberships[0]?.targetDeals ? Number(updatedUser.memberships[0].targetDeals) : 0,
         },
       });
     } catch (error) {
@@ -506,6 +534,75 @@ router.delete(
       res.json({
         success: true,
         message: `User ${membership.user.name} removed from this company.`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/users/:id/reset-password - Admin reset password for any company user
+// ---------------------------------------------------------------------------
+const resetPasswordSchema = z.object({
+  newPassword: z.string().min(6, 'Password must be at least 6 characters long'),
+});
+
+router.post(
+  '/:id/reset-password',
+  authorizeRoles('ADMIN'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
+      const companyId = req.user!.companyId;
+
+      const parsed = resetPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          message: parsed.error.issues[0]?.message || 'Invalid password provided',
+        });
+        return;
+      }
+
+      // Check if user belongs to this company
+      const membership = await prisma.companyMembership.findFirst({
+        where: { userId: id, companyId },
+        include: { user: true },
+      });
+
+      if (!membership) {
+        res.status(404).json({ success: false, message: 'User not found in this company.' });
+        return;
+      }
+
+      const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+
+      await prisma.user.update({
+        where: { id },
+        data: { passwordHash },
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'USER',
+        entityId: id,
+        action: 'RESET_PASSWORD',
+        beforeState: {
+          userEmail: membership.user.email,
+          userName: membership.user.name,
+        },
+        afterState: {
+          resetByAdminId: req.user!.id,
+          resetAt: new Date().toISOString(),
+        },
+        ipAddress: req.ip,
+      });
+
+      res.json({
+        success: true,
+        message: `Password for ${membership.user.name} (${membership.user.email}) has been reset successfully.`,
       });
     } catch (error) {
       next(error);
