@@ -459,9 +459,17 @@ export const DeliveryChallansPage: React.FC = () => {
               {/* Header */}
               <div className="flex justify-between border-b-2 border-slate-900 pb-3">
                 <div className="flex items-center space-x-3">
-                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
-                    BS
-                  </div>
+                  {selectedChallan.company?.logoUrl || selectedChallan.company?.iconUrl ? (
+                    <img
+                      src={selectedChallan.company.logoUrl || selectedChallan.company.iconUrl}
+                      alt="Company Logo"
+                      className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                      {selectedChallan.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                    </div>
+                  )}
                   <div>
                     <h1 className="text-xl font-black tracking-wider uppercase">
                       {selectedChallan.company?.legalName || 'BUILDRICH SCAFFOLDING'}

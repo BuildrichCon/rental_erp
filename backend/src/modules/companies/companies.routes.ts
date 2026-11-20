@@ -58,6 +58,8 @@ const updateCompanySchema = z.object({
   invoicePrefix: z.string().optional(),
   dcPrefix: z.string().optional(),
   inPrefix: z.string().optional(),
+  logoUrl: z.string().nullable().optional(),
+  iconUrl: z.string().nullable().optional(),
   termsAndConditions: z.string().optional(),
   bankName: z.string().optional(),
   bankBranch: z.string().optional(),

@@ -6,6 +6,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, DocumentVerificationStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { evaluateCustomerCompliance } from '../../common/compliance.js';
 
 export const documentsRouter = Router();
 
@@ -114,23 +115,12 @@ documentsRouter.post('/:id/verify', authenticate, authorizeRoles(Role.ADMIN, Rol
       },
     });
 
-    // Check if customer now satisfies all mandatory document requirements
-    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
-      where: {
-        companyId: req.user!.companyId,
-        customerType: doc.customer.customerType,
-        isMandatory: true,
-      },
-    });
-
     const customerDocs = await prisma.customerDocument.findMany({
       where: { customerId: doc.customerId },
     });
 
-    const allMandatoryVerified = mandatoryPolicies.every((policy) => {
-      const match = customerDocs.find((d) => d.documentType === policy.documentType);
-      return match && match.verificationStatus === DocumentVerificationStatus.VERIFIED;
-    });
+    const compliance = evaluateCustomerCompliance(doc.customer.customerType, customerDocs);
+    const allMandatoryVerified = compliance.isComplianceComplete;
 
     if (allMandatoryVerified) {
       await prisma.customer.update({
@@ -184,9 +174,15 @@ documentsRouter.post('/:id/reject', authenticate, authorizeRoles(Role.ADMIN, Rol
       },
     });
 
+    const customerDocs = await prisma.customerDocument.findMany({
+      where: { customerId: doc.customerId },
+    });
+
+    const compliance = evaluateCustomerCompliance(doc.customer.customerType, customerDocs);
+
     await prisma.customer.update({
       where: { id: doc.customerId },
-      data: { isVerified: false },
+      data: { isVerified: compliance.isComplianceComplete },
     });
 
     await recordAuditLog({

@@ -6,6 +6,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, CustomerType, DocumentVerificationStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { evaluateCustomerCompliance, STATUTORY_POLICIES, DOC_TITLES } from '../../common/compliance.js';
 
 export const customersRouter = Router();
 
@@ -171,12 +172,14 @@ customersRouter.get('/', authenticate, async (req, res, next) => {
     }
 
     const results = customers.map((c) => {
+      const compliance = evaluateCustomerCompliance(c.customerType, c.documents);
       const verifiedDocs = c.documents.filter((d) => d.verificationStatus === DocumentVerificationStatus.VERIFIED).length;
-      const totalDocs = policyCountByType[c.customerType] || (STATUTORY_POLICIES[c.customerType]?.length ?? 3);
+      const totalDocs = compliance.checklist.length;
       return {
         ...c,
         totalDocs,
         verifiedDocs,
+        isVerified: c.isVerified || compliance.isComplianceComplete,
       };
     });
 
@@ -205,72 +208,9 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!customer) throw new AppError('Customer not found', 404);
 
-    let mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
-      where: {
-        companyId: req.user!.companyId,
-        customerType: customer.customerType,
-        isMandatory: true,
-      },
-    });
-
-    // If policies don't exist yet for this company, populate from standard statutory templates
-    if (mandatoryPolicies.length === 0) {
-      const defaults = STATUTORY_POLICIES[customer.customerType] || [];
-      if (defaults.length > 0) {
-        await prisma.customerDocumentPolicy.createMany({
-          data: defaults.map((d) => ({
-            companyId: req.user!.companyId,
-            customerType: customer.customerType,
-            documentType: d.type,
-            isMandatory: true,
-            description: d.description,
-          })),
-          skipDuplicates: true,
-        });
-
-        mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
-          where: {
-            companyId: req.user!.companyId,
-            customerType: customer.customerType,
-            isMandatory: true,
-          },
-        });
-      }
-    }
-
-    const checklist = mandatoryPolicies.map((p) => {
-      const uploadedDoc = customer.documents.find((d) => d.documentType === p.documentType);
-      const titleInfo = DOC_TITLES[p.documentType] || {
-        name: p.documentType.replace(/_/g, ' '),
-        desc: p.description || 'Mandatory compliance document under Rule D',
-      };
-
-      return {
-        documentType: p.documentType,
-        name: titleInfo.name,
-        description: p.description || titleInfo.desc,
-        isMandatory: true,
-        isUploaded: !!uploadedDoc,
-        status: uploadedDoc ? uploadedDoc.verificationStatus : 'MISSING',
-        docId: uploadedDoc ? uploadedDoc.id : null,
-        uploadedDoc: uploadedDoc
-          ? {
-              id: uploadedDoc.id,
-              originalName: uploadedDoc.originalName,
-              mimeType: uploadedDoc.mimeType,
-              fileSize: uploadedDoc.fileSize,
-              fileKey: uploadedDoc.fileKey,
-              verificationStatus: uploadedDoc.verificationStatus,
-              rejectionReason: uploadedDoc.rejectionReason,
-              verifiedAt: uploadedDoc.verifiedAt,
-              createdAt: uploadedDoc.createdAt,
-            }
-          : null,
-      };
-    });
-
-    const isComplianceComplete =
-      checklist.length > 0 && checklist.every((item) => item.status === DocumentVerificationStatus.VERIFIED);
+    const compliance = evaluateCustomerCompliance(customer.customerType, customer.documents);
+    const checklist = compliance.checklist;
+    const isComplianceComplete = compliance.isComplianceComplete;
 
     return res.json({
       success: true,
@@ -286,6 +226,7 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
       })),
       documents: customer.documents,
       isComplianceComplete,
+      missingDocs: compliance.missingDocs,
     });
   } catch (error) {
     next(error);

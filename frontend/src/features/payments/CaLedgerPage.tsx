@@ -324,20 +324,29 @@ export const CaLedgerPage: React.FC = () => {
       {/* Official Print Header & Summary for CA (Visible on Print) */}
       <div className="hidden print:block mb-4 border-b-2 border-slate-900 pb-3">
         <div className="flex justify-between items-start">
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-xl font-black uppercase text-slate-900 tracking-tight">
-                {companyInfo?.legalName || 'BUILDRICH SCAFFOLDING'}
-              </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 border border-slate-900 rounded">
-                ENTERPRISE ERP
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-700 max-w-lg mt-0.5">{companyInfo?.address}</p>
-            <div className="text-[10px] font-mono mt-1 font-bold text-slate-800 space-x-3">
-              <span>GSTIN: {companyInfo?.gstin}</span>
-              {companyInfo?.phone && <span>Mob: {companyInfo.phone}</span>}
-              {companyInfo?.email && <span>Email: {companyInfo.email}</span>}
+          <div className="flex items-center space-x-3">
+            {companyInfo?.logoUrl || companyInfo?.iconUrl ? (
+              <img
+                src={companyInfo.logoUrl || companyInfo.iconUrl}
+                alt="Company Logo"
+                className="h-12 max-w-[140px] object-contain rounded border border-slate-300 p-1 bg-white"
+              />
+            ) : null}
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="text-xl font-black uppercase text-slate-900 tracking-tight">
+                  {companyInfo?.legalName || 'BUILDRICH SCAFFOLDING'}
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 border border-slate-900 rounded">
+                  ENTERPRISE ERP
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-700 max-w-lg mt-0.5">{companyInfo?.address}</p>
+              <div className="text-[10px] font-mono mt-1 font-bold text-slate-800 space-x-3">
+                <span>GSTIN: {companyInfo?.gstin}</span>
+                {companyInfo?.phone && <span>Mob: {companyInfo.phone}</span>}
+                {companyInfo?.email && <span>Email: {companyInfo.email}</span>}
+              </div>
             </div>
           </div>
 

@@ -18,6 +18,9 @@ import {
   QrCode,
   MapPin,
   Check,
+  Image as ImageIcon,
+  Upload,
+  Trash2,
 } from 'lucide-react';
 
 const DEFAULT_DC_TERMS = `1. If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.
@@ -34,7 +37,7 @@ export const TermsAndConditionsPage: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<'CHALLAN' | 'INVOICE' | 'BANK'>('CHALLAN');
+  const [activeTab, setActiveTab] = useState<'BRANDING' | 'CHALLAN' | 'INVOICE' | 'BANK'>('BRANDING');
 
   // Load current company data
   const { data: companyData, isLoading } = useQuery({
@@ -44,6 +47,12 @@ export const TermsAndConditionsPage: React.FC = () => {
 
   const [dcTerms, setDcTerms] = useState(DEFAULT_DC_TERMS);
   const [invoiceTerms, setInvoiceTerms] = useState(DEFAULT_INVOICE_TERMS);
+
+  // Branding State
+  const [branding, setBranding] = useState({
+    logoUrl: '',
+    iconUrl: '',
+  });
 
   // Bank Details State
   const [bankDetails, setBankDetails] = useState({
@@ -62,6 +71,10 @@ export const TermsAndConditionsPage: React.FC = () => {
       if (c.termsAndConditions) {
         setDcTerms(c.termsAndConditions);
       }
+      setBranding({
+        logoUrl: c.logoUrl || '',
+        iconUrl: c.iconUrl || '',
+      });
       const storedInvTerms = localStorage.getItem(`invoice_terms_${c.id}`);
       if (storedInvTerms) {
         setInvoiceTerms(storedInvTerms);
@@ -81,15 +94,16 @@ export const TermsAndConditionsPage: React.FC = () => {
   // Save Mutation
   const updateSettingsMutation = useMutation({
     mutationFn: (payload: any) => api.put('/companies/current', payload),
-    onSuccess: async () => {
+    onSuccess: async (res: any) => {
       if (user?.currentCompany?.id) {
         localStorage.setItem(`invoice_terms_${user.currentCompany.id}`, invoiceTerms);
       }
       queryClient.invalidateQueries({ queryKey: ['company-terms'] });
       queryClient.invalidateQueries({ queryKey: ['delivery-challans'] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
       await refreshUser();
-      toast.success('Settings saved successfully! Updated in Delivery Challans, Invoices & Bank details.');
+      toast.success('Company branding & settings saved successfully! Updated across the entire app.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to save settings.');
@@ -99,6 +113,8 @@ export const TermsAndConditionsPage: React.FC = () => {
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettingsMutation.mutate({
+      logoUrl: branding.logoUrl || null,
+      iconUrl: branding.iconUrl || null,
       termsAndConditions: dcTerms,
       bankName: bankDetails.bankName,
       bankBranch: bankDetails.bankBranch,
@@ -188,11 +204,24 @@ export const TermsAndConditionsPage: React.FC = () => {
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex items-center space-x-2 border-b border-slate-200">
+      <div className="flex items-center space-x-2 border-b border-slate-200 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab('BRANDING')}
+          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
+            activeTab === 'BRANDING'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <ImageIcon className="w-4 h-4" />
+          <span>Company Logo & App Icon</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveTab('CHALLAN')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all ${
+          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
             activeTab === 'CHALLAN'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -205,7 +234,7 @@ export const TermsAndConditionsPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('INVOICE')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all ${
+          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
             activeTab === 'INVOICE'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -218,7 +247,7 @@ export const TermsAndConditionsPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('BANK')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all ${
+          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
             activeTab === 'BANK'
               ? 'border-blue-600 text-blue-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -233,7 +262,188 @@ export const TermsAndConditionsPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left Column: Form / Editor */}
         <div className="crm-card p-5 space-y-4">
-          {activeTab === 'BANK' ? (
+          {activeTab === 'BRANDING' ? (
+            /* Branding: Logo & App Icon */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">Company Logo & App Icon</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Upload your company logo and icon. They will be displayed on the top-left corner of the ERP and printed on all official Quotations, Delivery Challans, Inward Challans, Invoices & CA Ledgers.
+                  </p>
+                </div>
+                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <ImageIcon className="w-4 h-4" />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {/* Logo Section */}
+                <div className="p-3.5 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="crm-label font-bold text-slate-800">Primary Company Logo (Horizontal / Full)</label>
+                      <p className="text-[10px] text-slate-500">
+                        Appears on official headers of Quotations, Invoices, Delivery Challans & CA Ledgers.
+                      </p>
+                    </div>
+                    {branding.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setBranding({ ...branding, logoUrl: '' })}
+                        className="text-xs text-rose-600 hover:text-rose-700 flex items-center space-x-1 font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {branding.logoUrl ? (
+                    <div className="flex items-center space-x-3 p-3 bg-white rounded-lg border border-slate-200">
+                      <img
+                        src={branding.logoUrl}
+                        alt="Company Logo Preview"
+                        className="h-12 max-w-[200px] object-contain border border-slate-100 p-1 rounded bg-white shadow-xs"
+                      />
+                      <div className="text-xs text-slate-600 truncate flex-1">
+                        <span className="font-semibold text-emerald-600 block">✓ Logo Loaded</span>
+                        <span className="font-mono text-[10px] text-slate-400 truncate block">{branding.logoUrl.substring(0, 50)}...</span>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-semibold text-slate-700 block">
+                      Option A: Upload Image File (PNG, JPG, SVG, WebP)
+                    </label>
+                    <label className="flex items-center justify-center px-4 py-3 border-2 border-dashed border-blue-300 hover:border-blue-500 bg-white hover:bg-blue-50/40 rounded-xl cursor-pointer transition-colors group">
+                      <div className="flex items-center space-x-2 text-blue-600 group-hover:text-blue-700 text-xs font-semibold">
+                        <Upload className="w-4 h-4" />
+                        <span>Click to Select & Upload Logo</span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            if (file.size > 2 * 1024 * 1024) {
+                              toast.error('Image size must be less than 2MB');
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              const base64 = event.target?.result as string;
+                              setBranding((prev) => ({ ...prev, logoUrl: base64 }));
+                              toast.success('Logo loaded! Click "Save All Changes" to apply.');
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <div className="pt-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                        Or Option B: Direct Image URL
+                      </label>
+                      <input
+                        type="url"
+                        value={branding.logoUrl.startsWith('data:') ? '' : branding.logoUrl}
+                        onChange={(e) => setBranding({ ...branding, logoUrl: e.target.value })}
+                        placeholder="https://example.com/logo.png"
+                        className="crm-control text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* App Icon / Favicon / Sidebar Brand Icon */}
+                <div className="p-3.5 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="crm-label font-bold text-slate-800">App Corner Icon (Square 1:1)</label>
+                      <p className="text-[10px] text-slate-500">
+                        Appears on the top-left sidebar corner of every page in the CRM.
+                      </p>
+                    </div>
+                    {branding.iconUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setBranding({ ...branding, iconUrl: '' })}
+                        className="text-xs text-rose-600 hover:text-rose-700 flex items-center space-x-1 font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {branding.iconUrl ? (
+                    <div className="flex items-center space-x-3 p-3 bg-white rounded-lg border border-slate-200">
+                      <img
+                        src={branding.iconUrl}
+                        alt="App Icon Preview"
+                        className="w-10 h-10 object-contain border border-slate-100 p-0.5 rounded-lg bg-white shadow-xs"
+                      />
+                      <div className="text-xs text-slate-600">
+                        <span className="font-semibold text-emerald-600 block">✓ Corner Icon Loaded</span>
+                        <span className="text-[10px] text-slate-400">Displays on the top-left of sidebar</span>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-semibold text-slate-700 block">
+                      Upload Square App Icon (PNG, SVG, JPG, ICO)
+                    </label>
+                    <label className="flex items-center justify-center px-4 py-2.5 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/40 rounded-xl cursor-pointer transition-colors group">
+                      <div className="flex items-center space-x-2 text-indigo-600 group-hover:text-indigo-700 text-xs font-semibold">
+                        <Upload className="w-4 h-4" />
+                        <span>Upload Square App Icon</span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            if (file.size > 1 * 1024 * 1024) {
+                              toast.error('Icon size must be less than 1MB');
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                              const base64 = event.target?.result as string;
+                              setBranding((prev) => ({ ...prev, iconUrl: base64 }));
+                              toast.success('App icon loaded! Click "Save All Changes" to apply.');
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <div className="pt-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                        Or Enter Direct Icon URL
+                      </label>
+                      <input
+                        type="url"
+                        value={branding.iconUrl.startsWith('data:') ? '' : branding.iconUrl}
+                        onChange={(e) => setBranding({ ...branding, iconUrl: e.target.value })}
+                        placeholder="https://example.com/icon.png"
+                        className="crm-control text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : activeTab === 'BANK' ? (
             /* Bank Account Details Form */
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -366,7 +576,11 @@ export const TermsAndConditionsPage: React.FC = () => {
           <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl flex items-start space-x-2 text-xs text-blue-800">
             <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
             <div className="leading-relaxed text-[11px]">
-              {activeTab === 'BANK' ? (
+              {activeTab === 'BRANDING' ? (
+                <>
+                  <strong>Global Identity Synchronization:</strong> The uploaded logo and app corner icon automatically apply across the entire ERP sidebar, Quotations, Delivery Challans, Inward Challans, Invoices, and CA Ledgers.
+                </>
+              ) : activeTab === 'BANK' ? (
                 <>
                   <strong>Clear Payment Routing:</strong> Clients require accurate IFSC, Beneficiary name, and account numbers for RTGS/NEFT clearance. This information updates on all printed invoices and WhatsApp reminders instantly.
                 </>
@@ -393,7 +607,73 @@ export const TermsAndConditionsPage: React.FC = () => {
             <span className="text-[10px] uppercase font-bold text-slate-400">Exact Print Representation</span>
           </div>
 
-          {activeTab === 'CHALLAN' ? (
+          {activeTab === 'BRANDING' ? (
+            /* Branding Header & Document Preview */
+            <div className="bg-white border-2 border-slate-900 p-4 rounded text-xs space-y-4 shadow-xs">
+              <div className="border-b border-slate-200 pb-2 flex justify-between items-center text-[10px] text-slate-400">
+                <span>[Company Header Preview - Quotation & Invoice Layout]</span>
+                <span className="font-mono text-emerald-600 font-bold">Active Branding</span>
+              </div>
+
+              {/* Official Document Header Simulation */}
+              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+                <div className="flex items-center space-x-3">
+                  {branding.logoUrl || branding.iconUrl ? (
+                    <img
+                      src={branding.logoUrl || branding.iconUrl}
+                      alt="Logo Preview"
+                      className="h-14 max-w-[160px] object-contain border border-slate-200 p-1 rounded bg-white shadow-xs"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                      {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                    </div>
+                  )}
+                  <div>
+                    <h1 className="text-base font-black tracking-wider uppercase text-slate-900">
+                      {user?.currentCompany?.legalName || 'BUILDRICH SCAFFOLDING'}
+                    </h1>
+                    <p className="text-[10px] text-slate-600 font-medium">
+                      Sr. No. 31/5/1, Besides Akemi Business School, Marunji Road, Pune - 411057
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-700 font-semibold">
+                      GSTIN: {user?.currentCompany?.gstin || '27BXXPS0749R1Z0'} | State: Maharashtra (27)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <div className="inline-block bg-slate-900 text-white font-black text-xs px-3 py-1 uppercase rounded-sm tracking-wider">
+                    TAX INVOICE / QUOTATION
+                  </div>
+                </div>
+              </div>
+
+              {/* Sidebar Rail Preview Simulation */}
+              <div className="p-3 bg-slate-900 text-white rounded-xl space-y-2">
+                <div className="text-[10px] uppercase font-bold text-slate-400">Sidebar Top-Left Corner Preview</div>
+                <div className="flex items-center space-x-2.5 p-2 bg-slate-800/80 rounded-lg border border-slate-700/60 max-w-[220px]">
+                  {branding.iconUrl || branding.logoUrl ? (
+                    <img
+                      src={branding.iconUrl || branding.logoUrl}
+                      alt="App Icon"
+                      className="w-7 h-7 rounded-lg object-contain bg-white p-0.5"
+                    />
+                  ) : (
+                    <div className="w-7 h-7 rounded-lg bg-blue-600 text-white font-black flex items-center justify-center text-xs">
+                      {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                    </div>
+                  )}
+                  <span className="font-extrabold text-xs tracking-tight truncate">
+                    {user?.currentCompany?.code || 'BUILDRICH'}
+                  </span>
+                  <span className="text-[9px] font-bold px-1 py-0.2 bg-blue-500/20 text-blue-400 border border-blue-400/30 rounded">
+                    ERP
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : activeTab === 'CHALLAN' ? (
             /* Delivery Challan Preview */
             <div className="bg-white border-2 border-slate-900 p-4 rounded text-xs space-y-3 shadow-xs">
               <div className="border-b border-slate-200 pb-2 flex justify-between items-center text-[10px] text-slate-400">

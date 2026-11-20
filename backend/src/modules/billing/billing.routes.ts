@@ -10,6 +10,35 @@ import { AppError } from '../../common/errors.js';
 
 export const billingRouter = Router();
 
+// GET /api/v1/invoices/public/:id (Unauthenticated public view for clients via WhatsApp & Email links)
+billingRouter.get('/public/:id', async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const invoice = await prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        company: true,
+        customer: true,
+        deal: {
+          include: { deliveryChallans: true },
+        },
+        items: {
+          include: { material: true },
+        },
+        paymentAllocations: {
+          include: { payment: true },
+        },
+      },
+    });
+
+    if (!invoice) throw new AppError('Invoice not found', 404);
+
+    return res.json({ success: true, invoice });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/v1/invoices
 billingRouter.get('/', authenticate, async (req, res, next) => {
   try {

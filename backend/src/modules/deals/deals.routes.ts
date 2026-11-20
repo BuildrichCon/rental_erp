@@ -6,6 +6,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, DealStatus, TransportResponsibility, TransportBillingTreatment, MaterialOwnership, DocumentVerificationStatus, MovementType, InventoryStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { evaluateCustomerCompliance } from '../../common/compliance.js';
 
 export const dealsRouter = Router();
 
@@ -51,15 +52,13 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
 
     const enrichedDeals = await Promise.all(
       deals.map(async (deal) => {
-        // Document compliance
-        const custPolicies = policies.filter((p) => p.customerType === deal.customer.customerType);
-        const missingDocs = custPolicies
-          .filter((p) => {
-            const doc = deal.customer.documents.find((d) => d.documentType === p.documentType);
-            return !doc || doc.verificationStatus !== 'VERIFIED';
-          })
-          .map((p) => p.documentType);
-        const isDocsVerified = missingDocs.length === 0;
+        // Document compliance using Rule D (GST verified or PAN+Aadhaar verified)
+        const compliance = evaluateCustomerCompliance(
+          deal.customer.customerType,
+          deal.customer.documents || []
+        );
+        const isDocsVerified = deal.customer.isVerified || compliance.isComplianceComplete;
+        const missingDocs = compliance.missingDocs;
 
         // Stock compliance check and item enrichment
         let isStockAvailable = true;
@@ -160,23 +159,13 @@ dealsRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!deal) throw new AppError('Rental deal not found', 404);
 
-    // Rule D Check: verify mandatory documents for this deal's customer
-    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
-      where: {
-        companyId: req.user!.companyId,
-        customerType: deal.customer.customerType,
-        isMandatory: true,
-      },
-    });
-
-    const missingDocs = mandatoryPolicies
-      .filter((p) => {
-        const doc = deal.customer.documents.find((d) => d.documentType === p.documentType);
-        return !doc || doc.verificationStatus !== DocumentVerificationStatus.VERIFIED;
-      })
-      .map((p) => p.documentType);
-
-    const isDocsVerified = deal.customer.isVerified || (mandatoryPolicies.length > 0 && missingDocs.length === 0);
+    // Rule D Check: verify statutory documents for this deal's customer
+    const compliance = evaluateCustomerCompliance(
+      deal.customer.customerType,
+      deal.customer.documents || []
+    );
+    const missingDocs = compliance.missingDocs;
+    const isDocsVerified = deal.customer.isVerified || compliance.isComplianceComplete;
 
     let isStockAvailable = true;
     const enrichedItems = await Promise.all(
@@ -336,9 +325,18 @@ dealsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
 });
 
 // POST /api/v1/deals/:id/approve (Rule D: Blocked if mandatory documents missing/unverified)
+const approveDealSchema = z.object({
+  rentAgreementKey: z.string().optional(),
+  workOrderKey: z.string().optional(),
+});
+
 dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE), async (req, res, next) => {
   try {
     const id = String(req.params.id);
+    const body = approveDealSchema.safeParse(req.body);
+    const rentAgreementKey = body.success ? body.data.rentAgreementKey : undefined;
+    const workOrderKey = body.success ? body.data.workOrderKey : undefined;
+
     const deal = await prisma.rentalDeal.findFirst({
       where: { id, companyId: req.user!.companyId },
       include: {
@@ -350,32 +348,48 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
 
     if (!deal) throw new AppError('Rental deal not found', 404);
 
-    // Rule D Check: verify mandatory documents
-    const mandatoryPolicies = await prisma.customerDocumentPolicy.findMany({
-      where: {
-        companyId: req.user!.companyId,
-        customerType: deal.customer.customerType,
-        isMandatory: true,
-      },
-    });
+    // Rule D Check: verify mandatory documents (GST verified, or PAN+Aadhaar verified)
+    const compliance = evaluateCustomerCompliance(
+      deal.customer.customerType,
+      deal.customer.documents || []
+    );
 
-    const missingOrUnverified = mandatoryPolicies.filter((policy) => {
-      const match = deal.customer.documents.find((d) => d.documentType === policy.documentType);
-      return !match || match.verificationStatus !== DocumentVerificationStatus.VERIFIED;
-    });
-
-    if (!deal.customer.isVerified && missingOrUnverified.length > 0) {
+    if (!deal.customer.isVerified && !compliance.isComplianceComplete) {
       throw new AppError(
-        `Approval BLOCKED by Rule D (Mandatory Documents Policy). Missing/unverified documents: ${missingOrUnverified.map((p) => p.documentType).join(', ')}`,
+        `Approval BLOCKED by Rule D (Mandatory Documents Policy). Missing/unverified documents: ${compliance.missingDocs.join(', ')}`,
         400,
-        { missingDocuments: missingOrUnverified.map((p) => p.documentType) }
+        { missingDocuments: compliance.missingDocs }
       );
     }
+
+    // Compulsory Deal Documents at Confirmation: Rent Agreement & Work Order
+    const finalRentAgreement = rentAgreementKey || deal.rentAgreementKey;
+    const finalWorkOrder = workOrderKey || deal.workOrderKey;
+
+    if (!finalRentAgreement || !finalWorkOrder) {
+      const missingDealDocs: string[] = [];
+      if (!finalRentAgreement) missingDealDocs.push('Rent Agreement');
+      if (!finalWorkOrder) missingDealDocs.push('Work Order');
+
+      throw new AppError(
+        `Confirmation BLOCKED: Compulsory deal documents missing: ${missingDealDocs.join(', ')}. Both signed Rent Agreement and Work Order must be uploaded to confirm the deal.`,
+        400,
+        { missingDealDocs }
+      );
+    }
+
+    // Security deposit condition:
+    // If security deposit is 0 or already verified, deal is immediately ready and forwarded to Store.
+    // If security deposit > 0, isAdvanceVerified stays false until verified by Accounts.
+    const hasZeroDeposit = Number(deal.securityDeposit) === 0;
 
     const updated = await prisma.rentalDeal.update({
       where: { id: deal.id },
       data: {
         status: DealStatus.APPROVED,
+        rentAgreementKey: finalRentAgreement,
+        workOrderKey: finalWorkOrder,
+        isAdvanceVerified: hasZeroDeposit ? true : deal.isAdvanceVerified,
         approvedByUserId: req.user!.id,
         approvedAt: new Date(),
       },
@@ -388,10 +402,17 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
       entityId: deal.id,
       action: 'APPROVE',
       afterState: updated,
-      reason: `Deal ${deal.dealNumber} approved after mandatory document verification`,
+      reason: `Deal ${deal.dealNumber} confirmed with Rent Agreement & Work Order. Security deposit: ₹${deal.securityDeposit}. Forwarded to Store: ${hasZeroDeposit}`,
     });
 
-    return res.json({ success: true, deal: updated });
+    return res.json({
+      success: true,
+      deal: updated,
+      forwardedToStore: hasZeroDeposit || deal.isAdvanceVerified,
+      message: hasZeroDeposit
+        ? 'Deal confirmed! No security deposit required — deal forwarded directly to Store for material dispatch.'
+        : 'Deal confirmed with Rent Agreement & Work Order. Awaiting security deposit verification before material dispatch.',
+    });
   } catch (error) {
     next(error);
   }

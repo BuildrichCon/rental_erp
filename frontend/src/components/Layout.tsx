@@ -42,6 +42,7 @@ export const Layout: React.FC = () => {
   const navItems = [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
     { label: 'Leads', to: '/leads', icon: Users, roles: ['ADMIN', 'RENTAL_LEAD'] },
+    { label: 'Quotations', to: '/quotations', icon: FileText, roles: ['ADMIN', 'RENTAL_LEAD'] },
     { label: 'Customers & Docs', to: '/customers', icon: FileCheck, roles: ['ADMIN', 'RENTAL_LEAD'] },
     { label: 'Deals', to: '/deals', icon: Building2, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
     { label: 'Inventory & Stock', to: '/inventory', icon: Package, roles: ['ADMIN', 'STORE', 'RENTAL_LEAD'] },
@@ -81,10 +82,29 @@ export const Layout: React.FC = () => {
       <aside className="crm-sidebar no-print">
         {/* Brand Header */}
         <div className="sidebar__brand">
-          <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold flex items-center justify-center text-sm shadow-sm">
-            BS
+          {user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? (
+            <img
+              src={user.currentCompany.iconUrl || user.currentCompany.logoUrl!}
+              alt="Logo"
+              className="w-8 h-8 rounded-xl object-contain bg-white border border-slate-200 shadow-sm p-0.5"
+              onError={(e) => {
+                // If image fails to load or is invalid URL, fallback gracefully
+                (e.currentTarget as HTMLElement).style.display = 'none';
+                const fallback = (e.currentTarget.nextElementSibling as HTMLElement);
+                if (fallback) fallback.style.display = 'flex';
+              }}
+            />
+          ) : null}
+          <div
+            className={`w-8 h-8 rounded-xl bg-blue-600 text-white font-extrabold items-center justify-center text-sm shadow-sm ${
+              user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? 'hidden' : 'flex'
+            }`}
+          >
+            {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
           </div>
-          <span className="sidebar__logo">BUILDRICH</span>
+          <span className="sidebar__logo truncate max-w-[125px]" title={user?.currentCompany?.legalName || 'BUILDRICH'}>
+            {user?.currentCompany?.code ? user.currentCompany.code : (user?.currentCompany?.legalName?.split(' ')[0] || 'BUILDRICH')}
+          </span>
           <span className="sidebar__tag">ERP</span>
         </div>
 

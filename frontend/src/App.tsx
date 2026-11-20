@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { LeadsPage } from './features/leads/LeadsPage';
+import { QuotationsPage } from './features/quotations/QuotationsPage';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { DealsPage } from './features/deals/DealsPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
@@ -18,6 +19,8 @@ import { PaymentsPage } from './features/payments/PaymentsPage';
 import { CaLedgerPage } from './features/payments/CaLedgerPage';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { PublicChallanViewPage } from './features/challans/PublicChallanViewPage';
+import { PublicQuotationViewPage } from './features/quotations/PublicQuotationViewPage';
+import { PublicInvoiceViewPage } from './features/invoices/PublicInvoiceViewPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { TermsAndConditionsPage } from './features/admin/TermsAndConditionsPage';
 
@@ -69,6 +72,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/challan-view/:id" element={<PublicChallanViewPage />} />
+            <Route path="/quotation-view/:id" element={<PublicQuotationViewPage />} />
+            <Route path="/invoice-view/:id" element={<PublicInvoiceViewPage />} />
 
             <Route
               path="/"
@@ -84,6 +89,14 @@ export default function App() {
                 element={
                   <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD']}>
                     <LeadsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="quotations"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD']}>
+                    <QuotationsPage />
                   </RoleRoute>
                 }
               />

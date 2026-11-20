@@ -8,6 +8,13 @@ export interface Company {
   gstin?: string;
   role?: string;
   isDefault?: boolean;
+  logoUrl?: string | null;
+  iconUrl?: string | null;
+  phone?: string;
+  email?: string;
+  addressLine1?: string;
+  city?: string;
+  stateCode?: string;
 }
 
 export interface User {

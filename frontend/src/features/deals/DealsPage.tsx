@@ -26,6 +26,7 @@ import { ShareChallanModal } from '../challans/ShareChallanModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { UploadStampedChallanModal } from '../challans/UploadStampedChallanModal';
 import { AccountsCommercialReviewModal } from './AccountsCommercialReviewModal';
+import { ConfirmDealModal } from './ConfirmDealModal';
 
 export const DealsPage: React.FC = () => {
   const { user } = useAuth();
@@ -56,6 +57,10 @@ export const DealsPage: React.FC = () => {
   // Accounts Commercial Review Modal State
   const [reviewCommercialsDeal, setReviewCommercialsDeal] = useState<any | null>(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
+
+  // Confirm Deal Modal State (Compulsory Rent Agreement & Work Order)
+  const [confirmingDeal, setConfirmingDeal] = useState<any | null>(null);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,12 +153,43 @@ export const DealsPage: React.FC = () => {
     }
   };
 
-  const statusBadge = (st: string) => {
-    switch (st) {
+  const statusBadge = (d: any) => {
+    // If deal has been sent to accounts
+    if (d.isSentToAccounts) {
+      return (
+        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+          <CreditCard className="w-3 h-3 text-indigo-600" />
+          <span>IN ACCOUNTS</span>
+        </span>
+      );
+    }
+
+    // If deal is approved and forwarded to store for material dispatch
+    if (
+      d.status === 'APPROVED' ||
+      d.status === 'STOCK_CONFIRMED' ||
+      d.status === 'READY_FOR_DISPATCH'
+    ) {
+      const isAwaitingDeposit = Number(d.securityDeposit) > 0 && !d.isAdvanceVerified;
+      if (isAwaitingDeposit) {
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200" title="Awaiting Accounts verification of security deposit">
+            <Lock className="w-3 h-3 text-amber-600" />
+            <span>AWAITING DEPOSIT</span>
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse hover:animate-none" title="Deal confirmed & forwarded to Store for material dispatch">
+          <Truck className="w-3 h-3 text-blue-600" />
+          <span>IN STORE (DISPATCH)</span>
+        </span>
+      );
+    }
+
+    switch (d.status) {
       case 'DRAFT':
         return <span className="crm-tag crm-tag--muted">DRAFT</span>;
-      case 'APPROVED':
-        return <span className="crm-tag crm-tag--accent">APPROVED</span>;
       case 'ACTIVE_RENTAL':
         return <span className="crm-tag crm-tag--ok">ACTIVE RENTAL</span>;
       case 'PARTIALLY_DISPATCHED':
@@ -163,7 +199,7 @@ export const DealsPage: React.FC = () => {
       case 'RETURNED_PENDING_SETTLEMENT':
         return <span className="crm-tag crm-tag--warn">RETURNED / SETTLING</span>;
       default:
-        return <span className="crm-tag crm-tag--warn">{st}</span>;
+        return <span className="crm-tag crm-tag--warn">{d.status}</span>;
     }
   };
 
@@ -330,7 +366,7 @@ export const DealsPage: React.FC = () => {
                         </button>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">{statusBadge(d.status)}</td>
+                    <td className="py-3.5 px-4">{statusBadge(d)}</td>
                     <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         onClick={() => openDeal(d.id)}
@@ -349,7 +385,10 @@ export const DealsPage: React.FC = () => {
                       )}
                       {d.status === 'DRAFT' && (
                         <button
-                          onClick={() => handleApprove(d.id)}
+                          onClick={() => {
+                            setConfirmingDeal(d);
+                            setShowConfirmModal(true);
+                          }}
                           className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg text-white shadow-sm transition-all ${
                             d.isDocsVerified
                               ? 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'
@@ -357,18 +396,18 @@ export const DealsPage: React.FC = () => {
                           }`}
                           title={
                             d.isDocsVerified
-                              ? 'Documents verified! Ready for deal approval'
+                              ? 'KYC verified! Click to upload Rent Agreement & Work Order and confirm deal'
                               : `Approval Blocked: Missing ${(d.missingDocs || []).join(', ')}`
                           }
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Approve</span>
+                          <span>Confirm Deal</span>
                         </button>
                       )}
-                      {isStoreUser &&
-                        (d.status === 'APPROVED' ||
-                          d.status === 'STOCK_CONFIRMED' ||
-                          d.status === 'READY_FOR_DISPATCH') &&
+                      {/* Forwarded to Store Action: Process Dispatch */}
+                      {(d.status === 'APPROVED' ||
+                        d.status === 'STOCK_CONFIRMED' ||
+                        d.status === 'READY_FOR_DISPATCH') &&
                         (!d.deliveryChallans || d.deliveryChallans.length === 0) &&
                         (d._count?.deliveryChallans ?? 0) === 0 && (
                           <button
@@ -376,11 +415,11 @@ export const DealsPage: React.FC = () => {
                               setDispatchDealId(d.id);
                               setShowDispatchModal(true);
                             }}
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all"
-                            title="Storekeeper: Open Delivery Challan dispatch form"
+                            className="inline-flex items-center space-x-1 px-3 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer animate-pulse hover:animate-none"
+                            title="Store Department: Open Delivery Challan dispatch form to release scaffolding material"
                           >
                             <Truck className="w-3.5 h-3.5" />
-                            <span>Process Dispatch</span>
+                            <span>Process Dispatch (Store)</span>
                           </button>
                         )}
                       {d.isSentToAccounts ? (
@@ -681,7 +720,12 @@ export const DealsPage: React.FC = () => {
                 <div className="flex space-x-2">
                   {selectedDeal.status === 'DRAFT' && (
                     <button
-                      onClick={() => handleApprove(selectedDeal.id)}
+                      onClick={() => {
+                        const dToConfirm = selectedDeal;
+                        setSelectedDeal(null);
+                        setConfirmingDeal(dToConfirm);
+                        setShowConfirmModal(true);
+                      }}
                       disabled={!selectedDeal.isDocsVerified}
                       className={`crm-btn-primary flex items-center space-x-1.5 transition-all ${
                         selectedDeal.isDocsVerified
@@ -690,12 +734,12 @@ export const DealsPage: React.FC = () => {
                       }`}
                       title={
                         selectedDeal.isDocsVerified
-                          ? 'All mandatory documents verified. Click to approve deal.'
+                          ? 'All KYC documents verified. Click to attach Rent Agreement & Work Order and confirm deal.'
                           : 'Approval blocked: Mandatory customer KYC documents must be verified first under Rule D.'
                       }
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Approve Deal</span>
+                      <span>Confirm Deal & Documents</span>
                     </button>
                   )}
 
@@ -820,6 +864,21 @@ export const DealsPage: React.FC = () => {
             toast.success(
               `Deal ${reviewCommercialsDeal.dealNumber} commercial terms confirmed and forwarded to Billing & Invoices!`
             );
+          }}
+        />
+      )}
+
+      {/* Confirm Deal & Upload Compulsory Documents Modal */}
+      {showConfirmModal && confirmingDeal && (
+        <ConfirmDealModal
+          isOpen={showConfirmModal}
+          deal={confirmingDeal}
+          onClose={() => {
+            setShowConfirmModal(false);
+            setConfirmingDeal(null);
+          }}
+          onConfirmed={() => {
+            fetchDeals();
           }}
         />
       )}

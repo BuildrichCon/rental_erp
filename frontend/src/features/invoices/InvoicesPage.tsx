@@ -33,6 +33,7 @@ import {
 
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { RecordInvoicePaymentModal } from './RecordInvoicePaymentModal';
+import { ShareInvoiceModal } from './ShareInvoiceModal';
 
 export const InvoicesPage: React.FC = () => {
   const { user } = useAuth();
@@ -71,6 +72,7 @@ export const InvoicesPage: React.FC = () => {
   // Payment Recording Modal State
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<any | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [shareInvoice, setShareInvoice] = useState<any | null>(null);
 
   const openPaymentModal = (inv: any) => {
     setPaymentModalInvoice(inv);
@@ -335,12 +337,7 @@ export const InvoicesPage: React.FC = () => {
   };
 
   const handleSendWhatsApp = (inv: any) => {
-    const rawPhone = inv.customer?.phone || '';
-    const cleanPhone = rawPhone.replace(/[^0-9]/g, '');
-    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-    const text = generateWhatsAppMessage(inv);
-    const url = `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    setShareInvoice(inv);
   };
 
   const pendingBills = invoices.filter(
@@ -828,6 +825,14 @@ export const InvoicesPage: React.FC = () => {
                       >
                         <span>View / Print</span>
                       </button>
+                      <button
+                        onClick={() => handleSendWhatsApp(inv)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer"
+                        title="Share Invoice via WhatsApp or Email"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Share / WhatsApp</span>
+                      </button>
                       {inv.status === 'DRAFT' && (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
                         <button
                           onClick={() => handleApprove(inv.id)}
@@ -865,14 +870,6 @@ export const InvoicesPage: React.FC = () => {
                       )}
                       {(inv.status === 'ISSUED' || inv.status === 'PARTIALLY_PAID' || Number(inv.outstandingAmount) > 0) && (
                         <>
-                          <button
-                            onClick={() => handleSendWhatsApp(inv)}
-                            className="inline-flex items-center space-x-1 px-2 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer"
-                            title="Open WhatsApp with payment reminder"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            <span>WhatsApp</span>
-                          </button>
                           <button
                             onClick={() => openFollowUpModal(inv)}
                             className="inline-flex items-center space-x-1 px-2 py-1 text-xs font-bold rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-300 transition-colors cursor-pointer"
@@ -942,6 +939,15 @@ export const InvoicesPage: React.FC = () => {
                     <span>Mark Payment Done</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShareInvoice(selectedInvoice)}
+                  className="crm-btn-primary flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-xs"
+                  title="Share invoice with client via WhatsApp or Email"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share / WhatsApp</span>
+                </button>
                 <div className="border-l border-slate-300 pl-2 flex items-center space-x-1">
                   <span className="text-[11px] text-slate-500 font-semibold">Sharing:</span>
                   <select
@@ -973,17 +979,35 @@ export const InvoicesPage: React.FC = () => {
             {/* Printable Tax Invoice Sheet */}
             <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs relative">
               {/* Header Box */}
-              <div className="text-center border-b-2 border-slate-900 pb-2">
-                <div className="inline-block border border-slate-900 px-3 py-0.5 font-bold uppercase text-[11px] tracking-widest mb-1">
-                  TAX INVOICE
+              <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3">
+                <div className="flex items-center space-x-3 text-left">
+                  {selectedInvoice.company?.logoUrl || selectedInvoice.company?.iconUrl ? (
+                    <img
+                      src={selectedInvoice.company.logoUrl || selectedInvoice.company.iconUrl}
+                      alt="Company Logo"
+                      className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                      {selectedInvoice.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                    </div>
+                  )}
+                  <div>
+                    <h1 className="text-xl font-black uppercase tracking-wider">{selectedInvoice.company?.legalName || 'BUILDRICH SCAFFOLDING'}</h1>
+                    <p className="text-[10px] text-slate-600">
+                      {selectedInvoice.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal - Mulshi, Pune - 411057'}
+                    </p>
+                    <p className="text-[10px] text-slate-600">
+                      GSTIN: <strong>{selectedInvoice.company?.gstin || '27XXXXX0000X1Z5'}</strong> | State: Maharashtra (Code 27)
+                    </p>
+                  </div>
                 </div>
-                <h1 className="text-xl font-black uppercase tracking-wider">{selectedInvoice.company?.legalName || 'BUILDRICH SCAFFOLDING'}</h1>
-                <p className="text-[10px] text-slate-600">
-                  {selectedInvoice.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal - Mulshi, Pune - 411057'}
-                </p>
-                <p className="text-[10px] text-slate-600">
-                  GSTIN: <strong>{selectedInvoice.company?.gstin || '27XXXXX0000X1Z5'}</strong> | State: Maharashtra (Code 27)
-                </p>
+
+                <div className="text-right">
+                  <div className="inline-block border-2 border-slate-900 bg-slate-900 text-white px-3 py-1 font-bold uppercase text-[11px] tracking-widest mb-1 rounded-xs">
+                    TAX INVOICE
+                  </div>
+                </div>
               </div>
 
               {/* Invoice & Customer Info Grid */}
@@ -1516,6 +1540,20 @@ export const InvoicesPage: React.FC = () => {
             if (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') {
               fetchHandoverQueue();
             }
+          }}
+        />
+      )}
+
+      {/* Share / WhatsApp Invoice Modal */}
+      {shareInvoice && (
+        <ShareInvoiceModal
+          isOpen={Boolean(shareInvoice)}
+          onClose={() => setShareInvoice(null)}
+          invoice={shareInvoice}
+          onPrint={() => {
+            setSelectedInvoice(shareInvoice);
+            setShareInvoice(null);
+            setTimeout(() => window.print(), 350);
           }}
         />
       )}

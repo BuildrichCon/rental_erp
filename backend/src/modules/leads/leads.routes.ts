@@ -6,6 +6,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, LeadSource, LeadStatus, TransportResponsibility, CustomerType, MaterialOwnership, DealStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { evaluateCustomerCompliance } from '../../common/compliance.js';
 
 export const leadsRouter = Router();
 
@@ -41,18 +42,12 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
       let missingDocs: string[] = [];
 
       if (lead.customer) {
-        const custPolicies = policies.filter((p) => p.customerType === lead.customer!.customerType);
-        if (custPolicies.length > 0) {
-          missingDocs = custPolicies
-            .filter((p) => {
-              const doc = lead.customer!.documents.find((d) => d.documentType === p.documentType);
-              return !doc || doc.verificationStatus !== 'VERIFIED';
-            })
-            .map((p) => p.documentType);
-          isDocsVerified = missingDocs.length === 0;
-        } else {
-          isDocsVerified = true;
-        }
+        const compliance = evaluateCustomerCompliance(
+          lead.customer.customerType,
+          lead.customer.documents || []
+        );
+        isDocsVerified = compliance.isComplianceComplete;
+        missingDocs = compliance.missingDocs;
       }
 
       return {

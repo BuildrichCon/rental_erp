@@ -1,0 +1,1035 @@
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+import { useToast } from '../../context/ToastContext';
+import { ShareQuotationModal } from './ShareQuotationModal';
+import {
+  FileText,
+  Plus,
+  CheckCircle2,
+  Trash2,
+  Printer,
+  Search,
+  RefreshCw,
+  Building2,
+  Calendar,
+  Share2,
+  Send,
+  Eye,
+  ArrowRight,
+  ShieldCheck,
+  Check,
+  X,
+  Phone,
+  Mail,
+  MapPin,
+  Clock,
+  Sparkles,
+  MessageCircle,
+} from 'lucide-react';
+
+interface QuotationItem {
+  id?: string;
+  materialId: string;
+  quantity: number;
+  proposedMonthlyRate: number;
+  proposedDailyRate: number;
+  remarks?: string;
+  material?: {
+    code: string;
+    name: string;
+    category: string;
+    uom: string;
+    size?: string;
+    hsnCode?: string;
+  };
+}
+
+interface Quotation {
+  id: string;
+  quotationNumber: string;
+  revisionNumber: number;
+  quotationDate: string;
+  validUntilDate: string;
+  status: string;
+  subtotal: number;
+  estimatedTransport: number;
+  advanceDepositRequired: number;
+  gstPercentage: number;
+  totalEstimatedAmount: number;
+  siteAddress?: string;
+  tenureDurationDays?: number;
+  notes?: string;
+  termsAndConditions?: string;
+  dealId?: string;
+  lead?: {
+    leadNumber: string;
+    customerName: string;
+    contactPhone: string;
+    siteAddress: string;
+  };
+  customer?: {
+    customerCode: string;
+    legalName: string;
+    billingAddress: string;
+    contactPerson?: string;
+    contactPhone?: string;
+  };
+  items: QuotationItem[];
+}
+
+export const QuotationsPage: React.FC = () => {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<'LIST' | 'CREATE' | 'PREVIEW'>('LIST');
+  const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
+  const [shareModalQuotation, setShareModalQuotation] = useState<Quotation | null>(null);
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // New Quotation Form State
+  const [customerId, setCustomerId] = useState('');
+  const [leadId, setLeadId] = useState('');
+  const [siteAddress, setSiteAddress] = useState('');
+  const [tenureDays, setTenureDays] = useState('30');
+  const [validDays, setValidDays] = useState('15');
+  const [estimatedTransport, setEstimatedTransport] = useState('0');
+  const [advanceDeposit, setAdvanceDeposit] = useState('0');
+  const [notes, setNotes] = useState('Prices exclusive of GST. Returnable scaffolding material rental.');
+  const [quoteItems, setQuoteItems] = useState<
+    { materialId: string; quantity: number; proposedMonthlyRate: number; proposedDailyRate: number }[]
+  >([]);
+
+  // Item inputs
+  const [selectedMatId, setSelectedMatId] = useState('');
+  const [inputQty, setInputQty] = useState('');
+  const [inputRate, setInputRate] = useState('');
+
+  // Fetch Quotations
+  const { data: quotationsData, isLoading, refetch } = useQuery({
+    queryKey: ['quotations', statusFilter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (statusFilter !== 'ALL') params.append('status', statusFilter);
+      return api.get(`/quotations?${params.toString()}`);
+    },
+  });
+
+  const { data: customersData } = useQuery({
+    queryKey: ['customers-list'],
+    queryFn: () => api.get('/customers'),
+  });
+
+  const { data: leadsData } = useQuery({
+    queryKey: ['leads-list'],
+    queryFn: () => api.get('/leads'),
+  });
+
+  const { data: materialsData } = useQuery({
+    queryKey: ['materials-list'],
+    queryFn: () => api.get('/materials'),
+  });
+
+  const quotations: Quotation[] = quotationsData?.data || [];
+  const customers = customersData?.customers || [];
+  const leads = leadsData?.leads || [];
+  const materials = materialsData?.materials || [];
+
+  // Create Quotation Mutation
+  const createMutation = useMutation({
+    mutationFn: (payload: any) => api.post('/quotations', payload),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || 'Quotation generated successfully!');
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      resetForm();
+      setActiveTab('LIST');
+      if (res?.data) {
+        setSelectedQuotation(res.data);
+        setActiveTab('PREVIEW');
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'Failed to create quotation');
+    },
+  });
+
+  // Accept Quotation Mutation (Creates Rental Deal)
+  const acceptMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/quotations/${id}/accept`, {}),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || 'Quotation accepted & converted to Rental Deal!');
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      queryClient.invalidateQueries({ queryKey: ['deals'] });
+      refetch();
+      if (selectedQuotation) {
+        setSelectedQuotation({ ...selectedQuotation, status: 'ACCEPTED' });
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'Failed to accept quotation');
+    },
+  });
+
+  // Status Change Mutation
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      api.patch(`/quotations/${id}/status`, { status }),
+    onSuccess: (res: any) => {
+      toast.success(res?.message || 'Quotation status updated');
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      refetch();
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'Failed to update status');
+    },
+  });
+
+  const resetForm = () => {
+    setCustomerId('');
+    setLeadId('');
+    setSiteAddress('');
+    setTenureDays('30');
+    setValidDays('15');
+    setEstimatedTransport('0');
+    setAdvanceDeposit('0');
+    setQuoteItems([]);
+    setSelectedMatId('');
+    setInputQty('');
+    setInputRate('');
+  };
+
+  const handleAddItem = () => {
+    if (!selectedMatId) {
+      toast.warning('Please select a material');
+      return;
+    }
+    const qty = parseInt(inputQty, 10);
+    const rate = parseFloat(inputRate);
+    if (isNaN(qty) || qty <= 0) {
+      toast.warning('Please enter a valid positive quantity');
+      return;
+    }
+    if (isNaN(rate) || rate < 0) {
+      toast.warning('Please enter a valid rate');
+      return;
+    }
+
+    setQuoteItems((prev) => [
+      ...prev,
+      {
+        materialId: selectedMatId,
+        quantity: qty,
+        proposedMonthlyRate: rate,
+        proposedDailyRate: +(rate / 30).toFixed(2),
+      },
+    ]);
+    setSelectedMatId('');
+    setInputQty('');
+    setInputRate('');
+  };
+
+  const handleRemoveItem = (index: number) => {
+    setQuoteItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Calculations
+  const calculatedSubtotal = quoteItems.reduce((acc, curr) => acc + curr.quantity * curr.proposedMonthlyRate, 0);
+  const gstAmount = ((calculatedSubtotal + (parseFloat(estimatedTransport) || 0)) * 18) / 100;
+  const grandTotal = calculatedSubtotal + (parseFloat(estimatedTransport) || 0) + gstAmount;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customerId && !leadId) {
+      toast.warning('Please select either a Registered Customer or an Inbound Lead for the quotation.');
+      return;
+    }
+    if (quoteItems.length === 0) {
+      toast.warning('At least one scaffolding item must be added to quotation');
+      return;
+    }
+
+    createMutation.mutate({
+      customerId: customerId ? customerId.trim() : null,
+      leadId: leadId ? leadId.trim() : null,
+      siteAddress: siteAddress ? siteAddress.trim() : null,
+      tenureDurationDays: parseInt(tenureDays, 10) || 30,
+      validUntilDays: parseInt(validDays, 10) || 15,
+      estimatedTransport: parseFloat(estimatedTransport) || 0,
+      advanceDepositRequired: parseFloat(advanceDeposit) || calculatedSubtotal,
+      notes,
+      items: quoteItems,
+    });
+  };
+
+  const filteredQuotations = quotations.filter((q) => {
+    const s = searchQuery.toLowerCase().trim();
+    const matchesSearch =
+      !s ||
+      q.quotationNumber?.toLowerCase().includes(s) ||
+      q.customer?.legalName?.toLowerCase().includes(s) ||
+      q.lead?.customerName?.toLowerCase().includes(s) ||
+      q.siteAddress?.toLowerCase().includes(s);
+
+    const matchesStatus = statusFilter === 'ALL' || q.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  return (
+    <div className="space-y-5 max-w-7xl mx-auto pb-10">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+        <div>
+          <div className="flex items-center space-x-2">
+            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Rental Quotations & Rate Proposals</h1>
+            <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-200">
+              Rental & Sales Dept
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Prepare, share, and track commercial rental quotations with auto-conversion to Rental Deals upon client acceptance.
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-2.5">
+          {activeTab !== 'LIST' && (
+            <button
+              onClick={() => setActiveTab('LIST')}
+              className="crm-btn-ghost text-xs bg-white border border-slate-200"
+            >
+              Back to Quotations List
+            </button>
+          )}
+
+          {activeTab === 'LIST' && (
+            <button
+              onClick={() => {
+                resetForm();
+                setActiveTab('CREATE');
+              }}
+              className="crm-btn-primary flex items-center space-x-1.5 text-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Create Quotation</span>
+            </button>
+          )}
+
+          {activeTab === 'PREVIEW' && (
+            <button
+              onClick={() => window.print()}
+              className="crm-btn-primary flex items-center space-x-1.5 text-xs bg-slate-800 hover:bg-slate-900"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print / Download PDF</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* TAB 1: LIST VIEW */}
+      {activeTab === 'LIST' && (
+        <div className="space-y-4">
+          {/* Filter Bar */}
+          <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search quotation no, customer, site..."
+                className="crm-control text-xs pl-8"
+              />
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <span className="text-xs text-slate-500 font-semibold">Status:</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="crm-control text-xs w-36"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="DRAFT">Draft</option>
+                <option value="SHARED">Shared with Client</option>
+                <option value="ACCEPTED">Accepted (Deal Created)</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+
+              <button
+                onClick={() => refetch()}
+                className="crm-btn-ghost text-xs p-2 border border-slate-200"
+                title="Refresh quotations"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
+              </button>
+            </div>
+          </div>
+
+          {/* Quotations Table */}
+          <div className="crm-card overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                    <th className="p-3.5">Quotation No</th>
+                    <th className="p-3.5">Date & Validity</th>
+                    <th className="p-3.5">Client / Lead</th>
+                    <th className="p-3.5">Site Location</th>
+                    <th className="p-3.5 text-right">Est. Monthly Total</th>
+                    <th className="p-3.5 text-center">Status</th>
+                    <th className="p-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="p-8 text-center text-slate-400">
+                        Loading commercial quotations...
+                      </td>
+                    </tr>
+                  ) : filteredQuotations.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-12 text-center text-slate-400">
+                        <FileText className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                        <div className="font-semibold text-slate-700">No rental quotations found</div>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Click "+ Create Quotation" above to prepare your first itemized rental rate proposal.
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredQuotations.map((q) => {
+                      const isAccepted = q.status === 'ACCEPTED';
+                      return (
+                        <tr key={q.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="p-3.5 font-mono font-bold text-blue-700">
+                            {q.quotationNumber}
+                          </td>
+
+                          <td className="p-3.5">
+                            <div className="font-semibold text-slate-900">
+                              {new Date(q.quotationDate).toLocaleDateString('en-GB')}
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Valid till: {new Date(q.validUntilDate).toLocaleDateString('en-GB')}
+                            </div>
+                          </td>
+
+                          <td className="p-3.5">
+                            <div className="font-bold text-slate-900">
+                              {q.customer?.legalName || q.lead?.customerName || 'Direct Client'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {q.customer?.customerCode || (q.lead ? `Lead: ${q.lead.leadNumber}` : '')}
+                            </div>
+                          </td>
+
+                          <td className="p-3.5 text-slate-600 max-w-xs truncate">
+                            {q.siteAddress || 'Yard / Customer Scope'}
+                          </td>
+
+                          <td className="p-3.5 text-right font-mono font-bold text-slate-900">
+                            ₹ {Number(q.totalEstimatedAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+
+                          <td className="p-3.5 text-center">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                q.status === 'ACCEPTED'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : q.status === 'SHARED'
+                                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : q.status === 'REJECTED'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {q.status}
+                            </span>
+                          </td>
+
+                          <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                            <button
+                              onClick={() => {
+                                setSelectedQuotation(q);
+                                setActiveTab('PREVIEW');
+                              }}
+                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
+                              title="View and print official quotation"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View / Print</span>
+                            </button>
+
+                            <button
+                              onClick={() => setShareModalQuotation(q)}
+                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-xs cursor-pointer"
+                              title="Share via WhatsApp or Email"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>WhatsApp</span>
+                            </button>
+
+                            {!isAccepted && (
+                              <button
+                                onClick={() => acceptMutation.mutate(q.id)}
+                                disabled={acceptMutation.isPending}
+                                className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs cursor-pointer"
+                                title="Client Accepted: Automatically convert this quotation into an active Rental Deal"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Accept & Create Deal</span>
+                              </button>
+                            )}
+
+                            {q.status === 'DRAFT' && (
+                              <button
+                                onClick={() => statusMutation.mutate({ id: q.id, status: 'SHARED' })}
+                                className="inline-flex items-center space-x-1 py-1 px-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                                title="Mark as shared with customer"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>Mark Shared</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
+              <div>
+                Showing <strong>{filteredQuotations.length}</strong> quotation(s)
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Rule: Accepted quotations automatically instantiate draft Rental Deals with preserved itemized rates.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: CREATE QUOTATION FORM */}
+      {activeTab === 'CREATE' && (
+        <div className="crm-card p-6 max-w-4xl mx-auto shadow-sm">
+          <div className="flex items-center space-x-2.5 pb-4 border-b border-slate-200 mb-5">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">Prepare New Rental Quotation</h2>
+              <p className="text-xs text-slate-500">Configure itemized rates, duration, and advance deposit requirements</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Customer & Lead Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="crm-label font-semibold text-slate-700 flex items-center justify-between">
+                  <span>Customer / Registered Party</span>
+                  {!customerId && !leadId && (
+                    <span className="text-[10px] text-rose-500 font-normal">Select Customer or Lead *</span>
+                  )}
+                </label>
+                <select
+                  value={customerId}
+                  onChange={(e) => {
+                    setCustomerId(e.target.value);
+                    const cust = customers.find((c) => c.id === e.target.value);
+                    if (cust && !siteAddress) {
+                      setSiteAddress(cust.shippingAddress || cust.billingAddress || '');
+                    }
+                  }}
+                  className={`crm-control text-xs ${!customerId && !leadId ? 'border-amber-400 bg-amber-50/30' : ''}`}
+                >
+                  <option value="">-- Select Registered Customer --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.legalName} ({c.customerCode})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Select customer to enable 1-click conversion into an active Rental Deal.
+                </p>
+              </div>
+
+              <div>
+                <label className="crm-label font-semibold text-slate-700">Originating Inbound Lead</label>
+                <select
+                  value={leadId}
+                  onChange={(e) => {
+                    setLeadId(e.target.value);
+                    const ld = leads.find((l) => l.id === e.target.value);
+                    if (ld && !siteAddress) {
+                      setSiteAddress(ld.siteAddress || '');
+                    }
+                  }}
+                  className="crm-control text-xs"
+                >
+                  <option value="">-- Direct Proposal (No Lead Link) --</option>
+                  {leads.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.customerName} ({l.leadNumber})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Select lead if this quotation is for an ongoing lead inquiry.
+                </p>
+              </div>
+            </div>
+
+            {/* Site Address */}
+            <div>
+              <label className="crm-label font-semibold text-slate-700">Site / Delivery Address</label>
+              <input
+                type="text"
+                value={siteAddress}
+                onChange={(e) => setSiteAddress(e.target.value)}
+                placeholder="e.g. Phase 2, Near Metro Station, Wakad, Pune"
+                className="crm-control text-xs"
+              />
+            </div>
+
+            {/* Tenure & Terms */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">Tenure (Days)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={tenureDays}
+                  onChange={(e) => setTenureDays(e.target.value)}
+                  className="crm-control text-xs font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">Validity (Days)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={validDays}
+                  onChange={(e) => setValidDays(e.target.value)}
+                  className="crm-control text-xs font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">Est. Transport (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={estimatedTransport}
+                  onChange={(e) => setEstimatedTransport(e.target.value)}
+                  className="crm-control text-xs font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">Advance Deposit (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={advanceDeposit}
+                  onChange={(e) => setAdvanceDeposit(e.target.value)}
+                  placeholder="Defaults to 1-Mo"
+                  className="crm-control text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            {/* Add Items Section */}
+            <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
+                <Plus className="w-3.5 h-3.5 text-blue-600" />
+                <span>Add Scaffolding Materials & Rates</span>
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div className="sm:col-span-2">
+                  <select
+                    value={selectedMatId}
+                    onChange={(e) => {
+                      setSelectedMatId(e.target.value);
+                      const m = materials.find((mat) => mat.id === e.target.value);
+                      if (m && m.defaultMonthlyRate) {
+                        setInputRate(String(m.defaultMonthlyRate));
+                      }
+                    }}
+                    className="crm-control text-xs"
+                  >
+                    <option value="">-- Choose Scaffolding Item --</option>
+                    {materials.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {m.size ? `(${m.size})` : ''} [{m.code}]
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Qty (Nos)"
+                    value={inputQty}
+                    onChange={(e) => setInputQty(e.target.value)}
+                    className="crm-control text-xs font-mono"
+                  />
+                </div>
+
+                <div className="flex space-x-2">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Rate/Mo (₹)"
+                    value={inputRate}
+                    onChange={(e) => setInputRate(e.target.value)}
+                    className="crm-control text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    className="px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              {quoteItems.length > 0 && (
+                <div className="border border-slate-200 rounded-lg overflow-hidden mt-3">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="p-2.5">Material</th>
+                        <th className="p-2.5 text-center">Qty</th>
+                        <th className="p-2.5 text-right">Rate / Mo (₹)</th>
+                        <th className="p-2.5 text-right">Subtotal (₹)</th>
+                        <th className="p-2.5 text-center w-12">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {quoteItems.map((item, index) => {
+                        const mat = materials.find((m) => m.id === item.materialId);
+                        return (
+                          <tr key={index}>
+                            <td className="p-2.5 font-bold text-slate-900">
+                              {mat?.name} {mat?.size ? `(${mat.size})` : ''}
+                            </td>
+                            <td className="p-2.5 text-center font-bold font-mono">{item.quantity} Nos</td>
+                            <td className="p-2.5 text-right font-mono font-semibold">₹ {item.proposedMonthlyRate.toFixed(2)}</td>
+                            <td className="p-2.5 text-right font-mono font-bold text-blue-700">
+                              ₹ {(item.quantity * item.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="p-2.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveItem(index)}
+                                className="text-slate-400 hover:text-rose-600 p-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
+                      <tr>
+                        <td colSpan={3} className="p-2.5 text-right text-slate-600">Rental Subtotal:</td>
+                        <td className="p-2.5 text-right font-mono text-slate-900">
+                          ₹ {calculatedSubtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td></td>
+                      </tr>
+                      <tr>
+                        <td colSpan={3} className="p-2.5 text-right text-slate-600">GST (18%):</td>
+                        <td className="p-2.5 text-right font-mono text-slate-900">
+                          ₹ {gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td></td>
+                      </tr>
+                      <tr className="text-sm bg-blue-50/70 text-blue-900">
+                        <td colSpan={3} className="p-2.5 text-right font-black">Estimated Monthly Total:</td>
+                        <td className="p-2.5 text-right font-mono font-black">
+                          ₹ {grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Notes */}
+            <div>
+              <label className="crm-label font-semibold text-slate-700">Quotation Terms & Remarks</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="crm-control text-xs"
+              />
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setActiveTab('LIST')}
+                className="crm-btn-ghost text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={createMutation.isPending}
+                className="crm-btn-primary text-xs flex items-center space-x-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{createMutation.isPending ? 'Generating Proposal...' : 'Generate Quotation'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 3: OFFICIAL PRINT & PREVIEW VIEW */}
+      {activeTab === 'PREVIEW' && selectedQuotation && (
+        <div className="crm-card p-8 max-w-4xl mx-auto shadow-sm print:border-none print:shadow-none print:p-0">
+          {/* Action Bar on Preview */}
+          <div className="flex justify-between items-center pb-4 mb-6 border-b border-slate-200 no-print">
+            <span className="text-xs font-bold text-slate-500 uppercase">
+              Preview Mode: {selectedQuotation.quotationNumber}
+            </span>
+            <div className="flex space-x-2">
+              {selectedQuotation.status !== 'ACCEPTED' && (
+                <button
+                  onClick={() => acceptMutation.mutate(selectedQuotation.id)}
+                  disabled={acceptMutation.isPending}
+                  className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 text-xs"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Convert to Rental Deal</span>
+                </button>
+              )}
+              <button
+                onClick={() => setShareModalQuotation(selectedQuotation)}
+                className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 text-xs text-white"
+                title="Send quotation via WhatsApp or copy link"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Share WhatsApp</span>
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="crm-btn-primary flex items-center space-x-1.5 text-xs bg-slate-900"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Quotation</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('LIST')}
+                className="crm-btn-ghost text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {/* Printable Proposal Document */}
+          <div className="printable-sheet border-2 border-slate-900 p-8 text-slate-800 bg-white">
+            {/* Header */}
+            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+              <div className="flex items-center space-x-3">
+                {selectedQuotation.company?.logoUrl || selectedQuotation.company?.iconUrl ? (
+                  <img
+                    src={selectedQuotation.company.logoUrl || selectedQuotation.company.iconUrl}
+                    alt="Company Logo"
+                    className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
+                  />
+                ) : (
+                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                    {selectedQuotation.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-2xl font-black uppercase tracking-tight text-slate-900">
+                      {selectedQuotation.company?.legalName || 'BUILDRICH SCAFFOLDING'}
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 border border-slate-900 rounded">
+                      ERP
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 max-w-md mt-1">
+                    {[selectedQuotation.company?.addressLine1, selectedQuotation.company?.addressLine2, selectedQuotation.company?.city, selectedQuotation.company?.state, selectedQuotation.company?.pincode].filter(Boolean).join(', ') || 'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal. Mulshi, Pune - 411057'}
+                  </p>
+                  <div className="text-xs font-mono font-bold mt-1 text-slate-700">
+                    GSTIN: {selectedQuotation.company?.gstin || '27BXXPS0749R1Z0'} • Mob: {selectedQuotation.company?.phone || '9284924724'} • Email: {selectedQuotation.company?.email || 'rental@buildrich.in'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-right border border-slate-300 rounded p-2.5 bg-slate-50 text-xs">
+                <div className="font-black text-sm text-blue-900 font-mono">{selectedQuotation.quotationNumber}</div>
+                <div className="text-slate-500 text-[11px] mt-0.5">
+                  Date: {new Date(selectedQuotation.quotationDate).toLocaleDateString('en-GB')}
+                </div>
+                <div className="text-rose-600 font-semibold text-[10px]">
+                  Valid Until: {new Date(selectedQuotation.validUntilDate).toLocaleDateString('en-GB')}
+                </div>
+              </div>
+            </div>
+
+            {/* Document Title */}
+            <div className="text-center py-2.5 my-3 bg-slate-100 border border-slate-300 font-black tracking-widest text-sm uppercase">
+              COMMERCIAL RENTAL RATE QUOTATION
+            </div>
+
+            {/* Party & Site Info */}
+            <div className="grid grid-cols-2 gap-6 text-xs mb-6">
+              <div className="border border-slate-300 rounded-lg p-3 space-y-1">
+                <span className="font-bold text-slate-500 uppercase text-[10px] block">M/S. CLIENT / PROPONENT</span>
+                <div className="font-black text-slate-900 text-sm">
+                  {selectedQuotation.customer?.legalName || selectedQuotation.lead?.customerName}
+                </div>
+                {selectedQuotation.customer?.billingAddress && (
+                  <div className="text-slate-600 text-[11px]">{selectedQuotation.customer.billingAddress}</div>
+                )}
+                {selectedQuotation.customer?.contactPhone && (
+                  <div className="text-slate-600 text-[11px]">Contact: {selectedQuotation.customer.contactPhone}</div>
+                )}
+              </div>
+
+              <div className="border border-slate-300 rounded-lg p-3 space-y-1">
+                <span className="font-bold text-slate-500 uppercase text-[10px] block">PROJECT SITE & LOGISTICS</span>
+                <div className="font-bold text-slate-800">{selectedQuotation.siteAddress || 'Site Delivery Scope'}</div>
+                <div className="text-slate-600 text-[11px]">Proposed Rental Tenure: {selectedQuotation.tenureDurationDays || 30} Days</div>
+                <div className="text-slate-600 text-[11px]">Advance Security Deposit: ₹ {Number(selectedQuotation.advanceDepositRequired).toLocaleString('en-IN')}</div>
+              </div>
+            </div>
+
+            {/* Itemized Rate Table */}
+            <div className="mb-6">
+              <table className="w-full text-left text-xs border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-100 font-bold border-b border-slate-300 text-slate-800">
+                    <th className="p-2 border-r border-slate-300 w-12 text-center">Sr</th>
+                    <th className="p-2 border-r border-slate-300">Material Description</th>
+                    <th className="p-2 border-r border-slate-300 text-center w-20">HSN</th>
+                    <th className="p-2 border-r border-slate-300 text-center w-24">Qty</th>
+                    <th className="p-2 border-r border-slate-300 text-right w-28">Rate / Mo (₹)</th>
+                    <th className="p-2 border-r border-slate-300 text-right w-28">Rate / Day (₹)</th>
+                    <th className="p-2 text-right w-32">Total (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {selectedQuotation.items.map((it, idx) => (
+                    <tr key={idx}>
+                      <td className="p-2 border-r border-slate-300 text-center text-slate-500">{idx + 1}</td>
+                      <td className="p-2 border-r border-slate-300 font-bold text-slate-900">
+                        {it.material?.name} {it.material?.size ? `(${it.material?.size})` : ''}
+                      </td>
+                      <td className="p-2 border-r border-slate-300 text-center font-mono text-slate-600">
+                        {it.material?.hsnCode || '995457'}
+                      </td>
+                      <td className="p-2 border-r border-slate-300 text-center font-bold font-mono">
+                        {it.quantity} Nos
+                      </td>
+                      <td className="p-2 border-r border-slate-300 text-right font-mono font-semibold">
+                        ₹ {Number(it.proposedMonthlyRate).toFixed(2)}
+                      </td>
+                      <td className="p-2 border-r border-slate-300 text-right font-mono text-slate-600">
+                        ₹ {Number(it.proposedDailyRate).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-right font-mono font-bold text-slate-900">
+                        ₹ {(it.quantity * it.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-slate-900 font-bold bg-slate-50">
+                  <tr>
+                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">Rental Subtotal:</td>
+                    <td className="p-2 text-right font-mono">
+                      ₹ {Number(selectedQuotation.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">Estimated Transport Charges:</td>
+                    <td className="p-2 text-right font-mono">
+                      ₹ {Number(selectedQuotation.estimatedTransport).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">GST (18%):</td>
+                    <td className="p-2 text-right font-mono">
+                      ₹ {(((Number(selectedQuotation.subtotal) + Number(selectedQuotation.estimatedTransport)) * 18) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-100 text-sm border-t border-slate-900">
+                    <td colSpan={6} className="p-2 text-right font-black uppercase">Estimated Total Payable:</td>
+                    <td className="p-2 text-right font-mono font-black text-blue-900">
+                      ₹ {Number(selectedQuotation.totalEstimatedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Standard Terms & Signatures */}
+            <div className="border-t border-slate-300 pt-3 text-[11px] text-slate-600 space-y-2">
+              <div className="font-bold text-slate-900">Commercial Terms & Conditions:</div>
+              <ol className="list-decimal pl-4 space-y-0.5 text-[10px]">
+                <li>Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.</li>
+                <li>Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.</li>
+                <li>Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.</li>
+                <li>Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.</li>
+              </ol>
+
+              <div className="grid grid-cols-2 gap-8 pt-8 text-center text-xs">
+                <div className="pt-6 border-t border-dashed border-slate-400">
+                  <span className="font-bold text-slate-900 block">FOR BUILDRICH SCAFFOLDING</span>
+                  <span className="text-[10px] text-slate-500">Authorized Sales / Rental Officer</span>
+                </div>
+                <div className="pt-6 border-t border-dashed border-slate-400">
+                  <span className="font-bold text-slate-900 block">CLIENT ACCEPTANCE & STAMP</span>
+                  <span className="text-[10px] text-slate-500">Authorized Signatory</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share / WhatsApp Modal */}
+      <ShareQuotationModal
+        isOpen={Boolean(shareModalQuotation)}
+        onClose={() => setShareModalQuotation(null)}
+        quotation={shareModalQuotation}
+        onPrint={() => {
+          if (shareModalQuotation) {
+            setSelectedQuotation(shareModalQuotation);
+            setActiveTab('PREVIEW');
+            setShareModalQuotation(null);
+            setTimeout(() => window.print(), 350);
+          }
+        }}
+      />
+    </div>
+  );
+};

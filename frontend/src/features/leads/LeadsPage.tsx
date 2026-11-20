@@ -26,9 +26,11 @@ import {
   Phone,
   Mail,
   MapPin,
+  Eye,
 } from 'lucide-react';
 import { QuotationsTrackerModal } from '../quotations/QuotationsTrackerModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { CustomerComplianceModal } from '../customers/CustomerComplianceModal';
 
 interface MaterialReq {
   materialId: string;
@@ -53,6 +55,7 @@ export const LeadsPage: React.FC = () => {
   const [showQuotationsModal, setShowQuotationsModal] = useState(false);
   const [convertLeadId, setConvertLeadId] = useState<string | null>(null);
   const [showConvertModal, setShowConvertModal] = useState(false);
+  const [complianceCustomerId, setComplianceCustomerId] = useState<string | null>(null);
 
   // Search and Filter toolbar state (matching CRM toolbar)
   const [searchQuery, setSearchQuery] = useState('');
@@ -659,22 +662,29 @@ export const LeadsPage: React.FC = () => {
                           <span className="text-slate-400 italic text-[11px]">Click to add items</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4">
-                        {l.status === 'WON' ? (
+                      <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
+                        {l.status === 'WON' && (l.customer?.id || l.customerId) ? (
                           l.isDocsVerified ? (
-                            <span className="crm-tag crm-tag--ok">
-                              <CheckCircle2 className="w-3 h-3 mr-0.5" /> Verified
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
+                              className="crm-tag crm-tag--ok hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer flex items-center space-x-1"
+                              title="Click to view verified KYC documents"
+                            >
+                              <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-600" />
+                              <span>Verified</span>
+                              <Eye className="w-3 h-3 ml-0.5 text-emerald-700" />
+                            </button>
                           ) : (
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate('/customers');
-                              }}
-                              className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors"
-                              title="Click to go to Customers & Docs to upload/verify"
+                              type="button"
+                              onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
+                              className="crm-tag crm-tag--warn hover:bg-amber-100 border border-amber-300 transition-colors cursor-pointer flex items-center space-x-1"
+                              title="Click to view and upload missing KYC documents"
                             >
-                              <AlertTriangle className="w-3 h-3 mr-0.5" /> Pending ({l.missingDocs?.length || 0})
+                              <AlertTriangle className="w-3 h-3 mr-0.5" />
+                              <span>Pending ({l.missingDocs?.length || 0})</span>
+                              <Eye className="w-3 h-3 ml-0.5 text-amber-700" />
                             </button>
                           )
                         ) : (
@@ -1262,6 +1272,16 @@ export const LeadsPage: React.FC = () => {
             setShowConvertModal(false);
             setConvertLeadId(null);
           }}
+        />
+      )}
+
+      {/* Customer KYC Documents Compliance Modal */}
+      {complianceCustomerId && (
+        <CustomerComplianceModal
+          isOpen={Boolean(complianceCustomerId)}
+          onClose={() => setComplianceCustomerId(null)}
+          customerId={complianceCustomerId}
+          onUpdated={fetchLeads}
         />
       )}
     </div>

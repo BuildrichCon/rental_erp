@@ -7,6 +7,35 @@ import { recordAuditLog } from '../../common/audit.js';
 
 const router = Router();
 
+// ---------------------------------------------------------------------------
+// GET /api/v1/quotations/public/:id - Public unauthenticated view for client
+// ---------------------------------------------------------------------------
+router.get('/public/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const quotation = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        company: true,
+        lead: true,
+        customer: true,
+        items: {
+          include: { material: true },
+        },
+      },
+    });
+
+    if (!quotation) {
+      res.status(404).json({ success: false, message: 'Quotation not found' });
+      return;
+    }
+
+    res.json({ success: true, quotation });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.use(authenticate);
 
 // ---------------------------------------------------------------------------
@@ -24,6 +53,7 @@ router.get('/', authorizeRoles('ADMIN', 'RENTAL_LEAD', 'ACCOUNTS'), async (req: 
         ...(customerId ? { customerId: String(customerId) } : {}),
       },
       include: {
+        company: true,
         lead: true,
         customer: true,
         items: {
@@ -95,9 +125,9 @@ router.post('/', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: Request, re
         quotationNumber,
         revisionNumber: 1,
         validUntilDate,
-        leadId: data.leadId || null,
-        customerId: data.customerId || null,
-        siteAddress: data.siteAddress || null,
+        leadId: data.leadId && data.leadId.trim() !== '' ? data.leadId.trim() : null,
+        customerId: data.customerId && data.customerId.trim() !== '' ? data.customerId.trim() : null,
+        siteAddress: data.siteAddress && data.siteAddress.trim() !== '' ? data.siteAddress.trim() : null,
         tenureDurationDays: data.tenureDurationDays || 30,
         subtotal,
         estimatedTransport: data.estimatedTransport,
@@ -117,6 +147,8 @@ router.post('/', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: Request, re
         },
       },
       include: {
+        lead: true,
+        customer: true,
         items: {
           include: { material: true },
         },
@@ -151,7 +183,13 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const quotation = await prisma.quotation.findFirst({
       where: { id, companyId: req.user!.companyId },
-      include: { items: true, lead: true, customer: true },
+      include: {
+        items: {
+          include: { material: true },
+        },
+        lead: true,
+        customer: true,
+      },
     });
 
     if (!quotation) {
@@ -167,15 +205,113 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
       return;
     }
 
-    // Update status to ACCEPTED
-    await prisma.quotation.update({
-      where: { id: quotation.id },
-      data: { status: 'ACCEPTED' },
+    // Execute acceptance and Deal creation in transaction
+    const deal = await prisma.$transaction(async (tx) => {
+      // 1. Mark Quotation as ACCEPTED
+      await tx.quotation.update({
+        where: { id: quotation.id },
+        data: { status: 'ACCEPTED' },
+      });
+
+      // 2. Generate unique Deal Number (e.g., DEAL/003/26-27)
+      const dealsCount = await tx.rentalDeal.count({ where: { companyId: req.user!.companyId } });
+      const dealNumber = `DEAL/${String(dealsCount + 1).padStart(3, '0')}/26-27`;
+
+      const customer = quotation.customer!;
+      const siteAddress = quotation.siteAddress || customer.shippingAddress || customer.billingAddress || 'Site Address';
+      const siteCity = customer.shippingCity || customer.billingCity || 'Pune';
+      const siteState = customer.shippingState || customer.billingState || 'Maharashtra';
+      const siteStateCode = customer.shippingStateCode || customer.billingStateCode || '27';
+
+      // 3. Create Rental Deal
+      const newDeal = await tx.rentalDeal.create({
+        data: {
+          companyId: req.user!.companyId,
+          customerId: quotation.customerId!,
+          dealNumber,
+          status: 'DRAFT',
+          siteAddress,
+          siteCity,
+          siteState,
+          siteStateCode,
+          rentalStartDate: new Date(),
+          securityDeposit: quotation.advanceDepositRequired || quotation.subtotal,
+          transportResponsibility: 'CUSTOMER_ARRANGED',
+          agreedTransportCharge: quotation.estimatedTransport,
+          paymentTerms: quotation.notes || '1-Month Advance Deposit required prior to dispatch',
+          items: {
+            create: quotation.items.map((item) => ({
+              materialId: item.materialId,
+              requestedQty: item.quantity,
+              approvedQty: item.quantity,
+              agreedMonthlyRate: item.proposedMonthlyRate,
+              agreedDailyRate: item.proposedDailyRate || Number(item.proposedMonthlyRate) / 30,
+              hsnCode: item.material?.hsnCode || '995457',
+            })),
+          },
+        },
+      });
+
+      // Link deal to quotation
+      await tx.quotation.update({
+        where: { id: quotation.id },
+        data: { dealId: newDeal.id },
+      });
+
+      // If originated from a Lead, mark lead as WON
+      if (quotation.leadId) {
+        await tx.lead.update({
+          where: { id: quotation.leadId },
+          data: { status: 'WON' },
+        });
+      }
+
+      return newDeal;
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'QUOTATION',
+      entityId: quotation.id,
+      action: 'ACCEPT',
+      afterState: { quotationId: quotation.id, dealId: deal.id, dealNumber: deal.dealNumber },
+      ipAddress: req.ip,
     });
 
     res.json({
       success: true,
-      message: `Quotation ${quotation.quotationNumber} marked as ACCEPTED.`,
+      message: `Quotation ${quotation.quotationNumber} accepted and converted to Rental Deal ${deal.dealNumber}!`,
+      deal,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/v1/quotations/:id/status - Update quotation status (e.g. SHARED, REJECTED)
+// ---------------------------------------------------------------------------
+router.patch('/:id/status', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const { status } = req.body;
+
+    if (!['DRAFT', 'SHARED', 'ACCEPTED', 'REJECTED', 'EXPIRED'].includes(status)) {
+      res.status(400).json({ success: false, message: 'Invalid status' });
+      return;
+    }
+
+    const quotation = await prisma.quotation.update({
+      where: { id, companyId: req.user!.companyId },
+      data: { status },
+      include: { customer: true, lead: true, items: { include: { material: true } } },
+    });
+
+    res.json({
+      success: true,
+      message: `Quotation ${quotation.quotationNumber} status updated to ${status}.`,
+      data: quotation,
     });
   } catch (error) {
     next(error);

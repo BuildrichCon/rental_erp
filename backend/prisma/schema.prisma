@@ -170,6 +170,8 @@ model Company {
   invoicePrefix      String              @default("BS")
   dcPrefix           String              @default("DC")
   inPrefix           String              @default("IN")
+  logoUrl            String?
+  iconUrl            String?
   termsAndConditions String?
   bankName           String?             @default("HDFC Bank Ltd")
   bankBranch         String?             @default("Wakad, Pune")
@@ -537,6 +539,8 @@ model RentalDeal {
   agreedTransportCharge     Decimal                   @default(0) @db.Decimal(12, 2)
   transportBillingTreatment TransportBillingTreatment @default(SEPARATELY_BILLED)
   paymentTerms              String?
+  rentAgreementKey          String?                   @db.Text
+  workOrderKey              String?                   @db.Text
   isAdvanceVerified         Boolean                   @default(false)
   advanceVerifiedByUserId   String?
   advanceVerifiedAt         DateTime?
