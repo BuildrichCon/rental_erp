@@ -163,48 +163,54 @@ export const DeliveryChallansPage: React.FC = () => {
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5 no-print">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Delivery Challans (Outward)</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Official returnable material delivery challans and dispatch records for warehouse and transport.
+          <div className="flex items-center space-x-3">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Delivery Challans</h1>
+            <span className="text-xs font-mono font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
+              Outward
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Official returnable material delivery challans and dispatch records for warehouse and transport
           </p>
         </div>
-        <div className="flex items-center space-x-2.5">
+        <div className="flex items-center space-x-2">
           <button
             onClick={fetchChallans}
-            className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-all shadow-sm"
+            className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
             title="Refresh Challans"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
           {isStoreUser && (
             <button
               onClick={() => setShowCreateModal(true)}
-              className="crm-btn-primary"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ New Delivery Challan</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>New delivery challan</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* CRM Toolbar matching reference CRM */}
-      <div className="crm-card p-3 flex flex-wrap items-center gap-3 no-print">
+      {/* Filter Toolbar */}
+      <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center gap-3 no-print">
         <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search challan no, customer name, vehicle, driver, site..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+            style={{ paddingLeft: '2.25rem' }}
+            className="w-full bg-slate-50 border border-slate-200 rounded-md !pl-9 pr-8 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-medium"
             >
               ×
             </button>
@@ -215,87 +221,91 @@ export const DeliveryChallansPage: React.FC = () => {
           <select
             value={ackFilter}
             onChange={(e) => setAckFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+            className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-slate-400"
           >
-            <option value="ALL">All Acknowledgment Statuses</option>
-            <option value="STAMPED_COPY_RECEIVED">Stamped Copy Received</option>
-            <option value="SIGNED_BY_DRIVER">Signed by Driver</option>
-            <option value="PENDING">Pending Acknowledgment</option>
+            <option value="ALL">All acknowledgment statuses</option>
+            <option value="STAMPED_COPY_RECEIVED">Stamped copy received</option>
+            <option value="SIGNED_BY_DRIVER">Signed by driver</option>
+            <option value="PENDING">Pending acknowledgment</option>
           </select>
         </div>
 
-        <div className="text-xs font-semibold text-slate-500 pl-1">
+        <div className="text-xs text-slate-500 font-mono pl-1">
           Showing <strong>{filteredChallans.length}</strong> {filteredChallans.length === 1 ? 'challan' : 'challans'}
         </div>
       </div>
 
       {/* Challans Table */}
-      <div className="crm-card overflow-hidden no-print">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden no-print">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[850px] border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                <th className="py-3 px-4">Challan No</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Customer & Site</th>
-                <th className="py-3 px-4">Vehicle / Driver</th>
-                <th className="py-3 px-4">Transporter</th>
-                <th className="py-3 px-4">Total Items</th>
-                <th className="py-3 px-4">Client Acknowledgment</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <th className="py-2.5 px-4">Challan No</th>
+                <th className="py-2.5 px-4">Date</th>
+                <th className="py-2.5 px-4">Customer & Site</th>
+                <th className="py-2.5 px-4">Vehicle / Driver</th>
+                <th className="py-2.5 px-4">Transporter</th>
+                <th className="py-2.5 px-4">Total Items</th>
+                <th className="py-2.5 px-4">Acknowledgment</th>
+                <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="text-center py-10 text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                     Loading delivery challans...
                   </td>
                 </tr>
               ) : filteredChallans.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="text-center py-12 text-slate-400">
-                    <Truck className="w-9 h-9 mx-auto mb-2 text-slate-300" />
+                    <Truck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                     No delivery challans found. {searchQuery ? 'Try clearing your search filters.' : 'Generate dispatch challans from approved rental deals.'}
                   </td>
                 </tr>
               ) : (
                 filteredChallans.map((c) => (
-                  <tr key={c.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{c.challanNumber}</td>
-                    <td className="py-3.5 px-4 text-slate-500">{new Date(c.challanDate).toLocaleDateString('en-GB')}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{c.deal?.customer?.legalName}</div>
+                  <tr key={c.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-4 font-mono font-medium text-slate-900">{c.challanNumber}</td>
+                    <td className="py-3 px-4 text-slate-500 font-mono">{new Date(c.challanDate).toLocaleDateString('en-GB')}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-slate-900">{c.deal?.customer?.legalName}</div>
                       <div className="text-[11px] text-slate-500 truncate max-w-xs">{c.siteAddress}</div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px] font-bold text-slate-800">
+                    <td className="py-3 px-4 font-mono">
+                      <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium text-slate-800">
                         {c.vehicleNumber}
                       </span>
                       <div className="text-[11px] text-slate-500 font-sans mt-0.5">
                         {c.driverName} ({c.driverPhone})
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700">{c.transporter}</td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-bold text-slate-800">
-                        {c.items.reduce((s: number, i: any) => s + i.quantity, 0)} Nos
+                    <td className="py-3 px-4 font-medium text-slate-700">{c.transporter}</td>
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-slate-900 tabular-nums">
+                        {c.items.reduce((s: number, i: any) => s + i.quantity, 0)} units
                       </span>{' '}
-                      <span className="text-slate-400 text-[11px]">({c.items.length} materials)</span>
+                      <span className="text-slate-400 text-[11px]">({c.items.length} types)</span>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div className="space-y-1">
                         <span
-                          className={`crm-tag ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
                             c.ackStatus === 'STAMPED_COPY_RECEIVED'
-                              ? 'crm-tag--ok'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : c.ackStatus === 'SIGNED_BY_DRIVER'
-                              ? 'crm-tag--accent'
-                              : 'crm-tag--warn'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
                           }`}
                         >
-                          {c.ackStatus ? c.ackStatus.replace(/_/g, ' ') : 'AWAITING ACK'}
+                          {c.ackStatus === 'STAMPED_COPY_RECEIVED'
+                            ? 'Stamped copy'
+                            : c.ackStatus === 'SIGNED_BY_DRIVER'
+                            ? 'Driver signed'
+                            : 'Pending'}
                         </span>
                         {c.stampedCopyUrl && (
                           <button
@@ -807,7 +817,8 @@ export const DeliveryChallansPage: React.FC = () => {
                 <a
                   href={viewingDocUrl}
                   download="Signed_Delivery_Challan"
-                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 transition-colors"
+                  style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+                  className="px-3 py-1 text-white rounded-lg text-xs font-medium flex items-center space-x-1 transition-opacity hover:opacity-90"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download</span>

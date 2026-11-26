@@ -10,6 +10,7 @@ export interface Company {
   isDefault?: boolean;
   logoUrl?: string | null;
   iconUrl?: string | null;
+  themeColor?: string;
   phone?: string;
   email?: string;
   addressLine1?: string;
@@ -36,6 +37,7 @@ interface AuthContextType {
   switchCompany: (companyId: string) => void;
   refreshUser: () => Promise<void>;
   updateUser: (updatedUser: User) => void;
+  updateCompanyTheme: (themeColor: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -93,12 +95,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   };
 
+  // Dynamically synchronize the centralized company theme across the entire DOM
+  useEffect(() => {
+    const theme = user?.currentCompany?.themeColor || 'slate';
+    if (theme.startsWith('#')) {
+      document.documentElement.setAttribute('data-theme', 'custom');
+      document.documentElement.style.setProperty('--theme-accent', theme);
+      document.documentElement.style.setProperty('--tertiary-color', theme);
+      document.documentElement.style.setProperty('--theme-accent-hover', `color-mix(in srgb, ${theme} 85%, black)`);
+      document.documentElement.style.setProperty('--theme-accent-light', `color-mix(in srgb, ${theme} 10%, #ffffff)`);
+      document.documentElement.style.setProperty('--theme-accent-border', `color-mix(in srgb, ${theme} 30%, #cbd5e1)`);
+    } else {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.style.removeProperty('--theme-accent');
+      document.documentElement.style.removeProperty('--tertiary-color');
+      document.documentElement.style.removeProperty('--theme-accent-hover');
+      document.documentElement.style.removeProperty('--theme-accent-light');
+      document.documentElement.style.removeProperty('--theme-accent-border');
+    }
+  }, [user?.currentCompany?.themeColor]);
+
+  const updateCompanyTheme = async (themeColor: string) => {
+    await apiRequest('/companies/current', {
+      method: 'PUT',
+      body: JSON.stringify({ themeColor }),
+    });
+    if (user && user.currentCompany) {
+      const updatedUser: User = {
+        ...user,
+        currentCompany: {
+          ...user.currentCompany,
+          themeColor,
+        },
+      };
+      setUser(updatedUser);
+      if (themeColor.startsWith('#')) {
+        document.documentElement.setAttribute('data-theme', 'custom');
+        document.documentElement.style.setProperty('--theme-accent', themeColor);
+        document.documentElement.style.setProperty('--tertiary-color', themeColor);
+        document.documentElement.style.setProperty('--theme-accent-hover', `color-mix(in srgb, ${themeColor} 85%, black)`);
+        document.documentElement.style.setProperty('--theme-accent-light', `color-mix(in srgb, ${themeColor} 10%, #ffffff)`);
+        document.documentElement.style.setProperty('--theme-accent-border', `color-mix(in srgb, ${themeColor} 30%, #cbd5e1)`);
+      } else {
+        document.documentElement.setAttribute('data-theme', themeColor);
+        document.documentElement.style.removeProperty('--theme-accent');
+        document.documentElement.style.removeProperty('--tertiary-color');
+        document.documentElement.style.removeProperty('--theme-accent-hover');
+        document.documentElement.style.removeProperty('--theme-accent-light');
+        document.documentElement.style.removeProperty('--theme-accent-border');
+      }
+    }
+  };
+
   const updateUser = (updatedUser: User) => {
     setUser(updatedUser);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, switchCompany, refreshUser, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, switchCompany, refreshUser, updateUser, updateCompanyTheme }}>
       {children}
     </AuthContext.Provider>
   );

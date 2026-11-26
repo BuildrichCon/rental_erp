@@ -555,9 +555,10 @@ export const CustomersPage: React.FC = () => {
 
                                 {/* Upload button (for missing, rejected, or re-upload) */}
                                 <label
-                                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg flex items-center space-x-1.5 cursor-pointer transition-colors shadow-xs ${
+                                  style={!doc ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                                  className={`px-3 py-1.5 text-xs font-medium rounded-lg flex items-center space-x-1.5 cursor-pointer transition-opacity shadow-xs ${
                                     !doc
-                                      ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                      ? 'text-white hover:opacity-90'
                                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
                                   }`}
                                 >

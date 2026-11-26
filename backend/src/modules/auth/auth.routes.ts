@@ -80,6 +80,7 @@ authRouter.post('/login', async (req, res, next) => {
           stateCode: selectedMembership.company.stateCode,
           logoUrl: (selectedMembership.company as any).logoUrl || null,
           iconUrl: (selectedMembership.company as any).iconUrl || null,
+          themeColor: (selectedMembership.company as any).themeColor || 'slate',
         },
         companies: user.memberships.map((m) => ({
           id: m.company.id,
@@ -134,6 +135,7 @@ authRouter.get('/me', authenticate, async (req, res, next) => {
           city: currentMem.company.city,
           logoUrl: (currentMem.company as any).logoUrl || null,
           iconUrl: (currentMem.company as any).iconUrl || null,
+          themeColor: (currentMem.company as any).themeColor || 'slate',
         },
         companies: user.memberships.map((m) => ({
           id: m.company.id,
@@ -251,6 +253,9 @@ authRouter.patch('/profile', authenticate, async (req, res, next) => {
           email: currentMem.company.email,
           addressLine1: currentMem.company.addressLine1,
           city: currentMem.company.city,
+          logoUrl: (currentMem.company as any).logoUrl || null,
+          iconUrl: (currentMem.company as any).iconUrl || null,
+          themeColor: (currentMem.company as any).themeColor || 'slate',
         },
         companies: updatedUser.memberships.map((m) => ({
           id: m.company.id,

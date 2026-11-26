@@ -98,82 +98,82 @@ export const InwardChallansPage: React.FC = () => {
   }, [inwardChallans]);
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
+    <div className="space-y-5 max-w-7xl mx-auto pb-8">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
         <div>
-          <div className="flex items-center space-x-2">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Inward Challans & Material Returns</h2>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              Yard Return Master
+          <div className="flex items-center space-x-2.5">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Inward Challans & Material Returns</h1>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Yard returns
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Record physical material returns, quality inspection, and damage assessments
+          <p className="text-xs text-slate-500 mt-1">
+            Record physical material returns, gate-in quality inspection, and damage assessments
           </p>
         </div>
-        <div>
+        <div className="shrink-0">
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
             className="crm-btn-primary flex items-center space-x-1.5"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Record Inward Return</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Record inward return</span>
           </button>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 no-print">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 no-print">
         <div className="crm-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-              Total Inward Returns
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              Total inward returns
             </div>
-            <div className="text-2xl font-black text-slate-900 font-mono mt-1">
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
               {inwardChallans.length}
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-slate-500 mt-0.5">
               Completed gate-in inspections
             </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <RotateCcw className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/60">
+            <RotateCcw className="w-4 h-4" />
           </div>
         </div>
 
         <div className="crm-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-              Total Items Received
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              Total items received
             </div>
-            <div className="text-2xl font-black text-emerald-700 font-mono mt-1">
-              {stats.totalItems.toLocaleString()} Nos
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {stats.totalItems.toLocaleString()} <span className="text-sm font-medium text-slate-500">Nos</span>
             </div>
-            <div className="text-[11px] text-emerald-600 mt-0.5 font-medium">
+            <div className="text-[11px] text-emerald-700 mt-0.5 font-medium">
               Restored to yard stock
             </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200/60">
+            <CheckCircle2 className="w-4 h-4" />
           </div>
         </div>
 
         <div className="crm-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-              Damaged / Missing Alerts
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              Damaged & missing
             </div>
-            <div className="text-2xl font-black text-amber-700 font-mono mt-1">
-              {stats.totalDamages + stats.totalMissing} Nos
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {stats.totalDamages + stats.totalMissing} <span className="text-sm font-medium text-slate-500">Nos</span>
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
               {stats.totalDamages} damaged, {stats.totalMissing} missing
             </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertOctagon className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200/60">
+            <AlertOctagon className="w-4 h-4" />
           </div>
         </div>
       </div>
@@ -202,33 +202,33 @@ export const InwardChallansPage: React.FC = () => {
         <div className="flex items-center space-x-1 text-xs">
           <button
             onClick={() => setFilterStatus('ALL')}
-            className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               filterStatus === 'ALL'
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            All Returns ({inwardChallans.length})
+            All returns ({inwardChallans.length})
           </button>
           <button
             onClick={() => setFilterStatus('ACCEPTED')}
-            className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               filterStatus === 'ACCEPTED'
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            All Accepted
+            All accepted
           </button>
           <button
             onClick={() => setFilterStatus('ISSUES')}
-            className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               filterStatus === 'ISSUES'
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'bg-slate-900 text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Damaged / Missing
+            Damaged / missing
           </button>
         </div>
       </div>
@@ -236,15 +236,15 @@ export const InwardChallansPage: React.FC = () => {
       {/* Inward Table */}
       <div className="crm-card overflow-hidden no-print">
         <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
             <tr>
-              <th className="p-3">Inward No</th>
-              <th className="p-3">Return Date</th>
-              <th className="p-3">Customer & Site</th>
-              <th className="p-3">Vehicle / Driver</th>
-              <th className="p-3">Returned Qty</th>
-              <th className="p-3">Inspection Status</th>
-              <th className="p-3 text-right">Actions</th>
+              <th className="py-3 px-4">Inward no</th>
+              <th className="py-3 px-4">Return date</th>
+              <th className="py-3 px-4">Customer & site</th>
+              <th className="py-3 px-4">Vehicle / driver</th>
+              <th className="py-3 px-4">Returned qty</th>
+              <th className="py-3 px-4">Inspection status</th>
+              <th className="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -254,40 +254,40 @@ export const InwardChallansPage: React.FC = () => {
               const totalMissing = ic.items?.reduce((s: number, i: any) => s + (i.missingQty || 0), 0) || 0;
 
               return (
-                <tr key={ic.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3 font-mono font-bold text-blue-600">{ic.challanNumber}</td>
-                  <td className="p-3 text-slate-500">{new Date(ic.returnDate).toLocaleDateString('en-GB')}</td>
-                  <td className="p-3">
-                    <div className="font-semibold text-slate-900">{ic.deal?.customer?.legalName}</div>
+                <tr key={ic.id} className="hover:bg-slate-50/70 transition-colors">
+                  <td className="py-3 px-4 font-mono font-semibold text-slate-900">{ic.challanNumber}</td>
+                  <td className="py-3 px-4 text-slate-500">{new Date(ic.returnDate).toLocaleDateString('en-GB')}</td>
+                  <td className="py-3 px-4">
+                    <div className="font-medium text-slate-900">{ic.deal?.customer?.legalName}</div>
                     <div className="text-[11px] text-slate-500 truncate max-w-xs">{ic.deal?.siteAddress}</div>
                   </td>
-                  <td className="p-3 font-mono">
-                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[11px] font-bold border border-slate-200">
+                  <td className="py-3 px-4">
+                    <span className="font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[11px] font-medium border border-slate-200">
                       {ic.vehicleNumber}
                     </span>
-                    <div className="text-[11px] text-slate-500 font-sans mt-0.5">{ic.driverName}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{ic.driverName}</div>
                   </td>
-                  <td className="p-3 font-bold text-slate-900 font-mono">{totalReceived} Nos</td>
-                  <td className="p-3">
+                  <td className="py-3 px-4 font-medium text-slate-900 tabular-nums">{totalReceived} Nos</td>
+                  <td className="py-3 px-4">
                     {totalDamaged > 0 || totalMissing > 0 ? (
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
                         <AlertOctagon className="w-3 h-3 text-amber-600" />
-                        <span>{totalDamaged} Damaged / {totalMissing} Missing</span>
+                        <span>{totalDamaged} damaged / {totalMissing} missing</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>All Accepted</span>
+                        <span>All accepted</span>
                       </span>
                     )}
                   </td>
-                  <td className="p-3 text-right">
+                  <td className="py-3 px-4 text-right">
                     <button
                       onClick={() => openPreview(ic.id)}
-                      className="crm-btn-ghost inline-flex items-center space-x-1 py-1 px-2.5 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                      className="crm-btn-ghost text-xs"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>View / Print</span>
+                      <span>View / print</span>
                     </button>
                   </td>
                 </tr>

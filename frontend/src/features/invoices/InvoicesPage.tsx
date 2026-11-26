@@ -250,17 +250,17 @@ export const InvoicesPage: React.FC = () => {
   const statusBadge = (st: string) => {
     switch (st) {
       case 'DRAFT':
-        return <span className="crm-tag crm-tag--muted">DRAFT</span>;
+        return <span className="crm-tag crm-tag--muted">Draft</span>;
       case 'APPROVED':
-        return <span className="crm-tag crm-tag--accent">APPROVED</span>;
+        return <span className="crm-tag crm-tag--accent">Approved</span>;
       case 'ISSUED':
-        return <span className="crm-tag crm-tag--accent">ISSUED</span>;
+        return <span className="crm-tag crm-tag--accent">Issued</span>;
       case 'PAID':
-        return <span className="crm-tag crm-tag--ok">PAID</span>;
+        return <span className="crm-tag crm-tag--ok">Paid</span>;
       case 'PARTIALLY_PAID':
-        return <span className="crm-tag crm-tag--warn">PARTIALLY PAID</span>;
+        return <span className="crm-tag crm-tag--warn">Partially paid</span>;
       case 'CANCELLED':
-        return <span className="crm-tag crm-tag--bad">CANCELLED</span>;
+        return <span className="crm-tag crm-tag--bad">Cancelled</span>;
       default:
         return <span className="crm-tag crm-tag--muted">{st}</span>;
     }
@@ -379,9 +379,14 @@ export const InvoicesPage: React.FC = () => {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Rental Billing & GST Tax Invoices</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Rule A: Previous calendar month scheduled draft billing &bull; Rule E: Accounts review, approval & GST issuance.
+          <div className="flex items-center space-x-2.5">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Rental Billing & GST Tax Invoices</h1>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Tax invoices & GST
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Scheduled monthly billing drafts, commercial review, and accounts issuance
           </p>
         </div>
 
@@ -389,57 +394,57 @@ export const InvoicesPage: React.FC = () => {
           <button
             onClick={handleRunMonthlyBilling}
             disabled={runningJob}
-            className="crm-btn-primary shrink-0"
+            className="crm-btn-primary shrink-0 flex items-center space-x-1.5"
           >
-            <Play className="w-3.5 h-3.5 fill-white" />
-            <span>{runningJob ? 'Processing Billing...' : 'Trigger Scheduled Billing (Oct 2026)'}</span>
+            <Play className="w-3.5 h-3.5" />
+            <span>{runningJob ? 'Processing billing...' : 'Trigger monthly billing'}</span>
           </button>
         )}
       </div>
 
-      {/* 🔔 Daily Payment Follow-up & Pending Bills Reminder */}
+      {/* Payment Follow-up & Pending Receivables Overview */}
       {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
-        <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-blue-500/5 border-2 border-amber-300 rounded-2xl p-5 shadow-sm space-y-4 no-print">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-amber-200/80 pb-3.5">
+        <div className="crm-card p-4 space-y-4 no-print border-l-4 border-l-amber-500">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="flex items-start space-x-3">
-              <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-md shrink-0">
-                <Bell className="w-5 h-5 animate-bounce" />
+              <div className="p-2 bg-amber-50 text-amber-700 rounded-lg border border-amber-200 shrink-0">
+                <Bell className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center space-x-2.5 flex-wrap gap-y-1">
-                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
-                    Daily Payment Follow-up & Pending Bills Reminder
-                  </h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300">
-                    Daily Accounts SOP
+                <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                  <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
+                    Daily Payment Follow-up & Outstanding Collections
+                  </h2>
+                  <span className="text-[11px] font-medium px-2 py-0.2 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                    Accounts SOP
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">
-                    📅 {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                  <span className="text-xs text-slate-400 font-normal">
+                    {new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 mt-1">
-                  Rule: Take proactive payment follow-up every morning with all customers having pending/unpaid rental invoices.
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Proactive payment reminders for customers with issued or pending rental invoices
                 </p>
               </div>
             </div>
 
             {/* Metrics */}
-            <div className="flex items-center space-x-3 shrink-0">
-              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-right shadow-xs">
-                <div className="text-[10px] font-bold text-slate-500 uppercase">Total Pending Dues</div>
-                <div className="text-base font-black text-rose-700 font-mono">
+            <div className="flex items-center space-x-2 shrink-0">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-right">
+                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending dues</div>
+                <div className="text-sm font-bold text-slate-900 tabular-nums">
                   ₹ {totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </div>
               </div>
-              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-center shadow-xs">
-                <div className="text-[10px] font-bold text-slate-500 uppercase">Pending Bills</div>
-                <div className="text-base font-black text-amber-800 font-mono">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-center">
+                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending bills</div>
+                <div className="text-sm font-bold text-slate-900 tabular-nums">
                   {pendingBills.length}
                 </div>
               </div>
-              <div className="bg-white/90 border border-amber-200 rounded-xl px-3.5 py-2 text-center shadow-xs">
-                <div className="text-[10px] font-bold text-slate-500 uppercase">Overdue</div>
-                <div className="text-base font-black text-rose-600 font-mono">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-center">
+                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Overdue</div>
+                <div className="text-sm font-bold text-rose-700 tabular-nums">
                   {overdueBills.length}
                 </div>
               </div>
@@ -448,31 +453,31 @@ export const InvoicesPage: React.FC = () => {
 
           {/* Pending Bills Follow-up Cards */}
           {pendingBills.length === 0 ? (
-            <div className="p-4 bg-white/80 rounded-xl border border-amber-200/60 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200/60 flex items-center justify-between">
+              <div className="flex items-center space-x-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    All accounts receivables are up to date!
+                  <div className="text-xs font-medium text-slate-900">
+                    All customer receivables are fully cleared
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    No pending customer bills requiring follow-up today. Dispatches ready for monthly invoicing are listed in the Store Handover Queue below.
+                    No pending bills requiring collection follow-up today.
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => setFilterStatus('ALL')}
-                className="text-xs text-blue-600 hover:text-blue-800 font-semibold underline cursor-pointer"
+                className="text-xs text-slate-600 hover:text-slate-900 font-medium underline cursor-pointer"
               >
-                View All Invoices
+                View all invoices
               </button>
             </div>
           ) : (
             <div className="space-y-2.5">
-              <div className="text-xs font-bold text-slate-800 flex items-center justify-between">
-                <span>Pending Collection Queue (Call or WhatsApp clients today):</span>
-                <span className="text-[11px] text-slate-500 font-normal">
-                  Showing top {Math.min(pendingBills.length, 6)} priority collection items
+              <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+                <span>Priority collection queue:</span>
+                <span className="text-[11px] text-slate-400 font-normal">
+                  Showing top {Math.min(pendingBills.length, 6)} priority accounts
                 </span>
               </div>
 
@@ -488,17 +493,17 @@ export const InvoicesPage: React.FC = () => {
                   return (
                     <div
                       key={inv.id}
-                      className="bg-white rounded-xl p-3.5 border border-amber-200 shadow-xs flex flex-col justify-between space-y-3 hover:border-amber-400 transition-all"
+                      className="bg-white rounded-lg p-3 border border-slate-200 hover:border-slate-300 transition-colors flex flex-col justify-between space-y-2.5"
                     >
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs font-bold text-blue-700">
+                          <span className="font-mono text-xs font-semibold text-slate-900">
                             {inv.invoiceNumber}
                           </span>
                           {isOverdue ? (
-                            <span className="crm-tag crm-tag--bad flex items-center space-x-0.5 text-[10px]">
-                              <AlertCircle className="w-3 h-3 text-rose-600" />
-                              <span>{overdueDays} Days Overdue</span>
+                            <span className="crm-tag crm-tag--bad flex items-center space-x-1 text-[10px]">
+                              <AlertCircle className="w-3 h-3" />
+                              <span>{overdueDays} days overdue</span>
                             </span>
                           ) : (
                             <span className="crm-tag crm-tag--warn text-[10px]">
@@ -508,7 +513,7 @@ export const InvoicesPage: React.FC = () => {
                         </div>
 
                         <div>
-                          <div className="font-bold text-xs text-slate-900 truncate">
+                          <div className="font-medium text-xs text-slate-900 truncate">
                             {inv.customer?.legalName}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
@@ -516,16 +521,16 @@ export const InvoicesPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="bg-slate-50 rounded-lg p-2 border border-slate-200 text-xs flex justify-between items-center">
-                          <span className="text-[11px] text-slate-500 font-medium">Pending Dues:</span>
-                          <span className="font-mono font-black text-rose-700 text-sm">
+                        <div className="bg-slate-50 rounded-md p-2 border border-slate-200/70 text-xs flex justify-between items-center">
+                          <span className="text-[11px] text-slate-500">Pending:</span>
+                          <span className="font-mono font-semibold text-slate-900 text-xs">
                             ₹ {Number(inv.outstandingAmount || inv.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </span>
                         </div>
 
                         {latestRecovery && (
-                          <div className="text-[10px] bg-amber-50/70 border border-amber-200 rounded p-1.5 text-amber-900 truncate">
-                            <span className="font-bold">Last note:</span> {latestRecovery.discussedSummary}
+                          <div className="text-[10px] bg-slate-50 border border-slate-200 rounded p-1.5 text-slate-600 truncate">
+                            <span className="font-medium text-slate-800">Last note:</span> {latestRecovery.discussedSummary}
                           </div>
                         )}
                       </div>
@@ -535,8 +540,8 @@ export const InvoicesPage: React.FC = () => {
                         {inv.customer?.phone && (
                           <a
                             href={`tel:${inv.customer.phone}`}
-                            className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                            title={`Call ${inv.customer.contactPerson || inv.customer.legalName} at ${inv.customer.phone}`}
+                            className="crm-btn-ghost text-xs"
+                            title={`Call ${inv.customer.contactPerson || inv.customer.legalName}`}
                           >
                             <Phone className="w-3.5 h-3.5" />
                             <span>Call</span>
@@ -545,8 +550,8 @@ export const InvoicesPage: React.FC = () => {
 
                         <button
                           onClick={() => handleSendWhatsApp(inv)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                          title="Open WhatsApp with pre-filled payment reminder message"
+                          className="crm-btn-ghost text-xs text-emerald-700"
+                          title="Open WhatsApp with pre-filled reminder"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>WhatsApp</span>
@@ -554,20 +559,20 @@ export const InvoicesPage: React.FC = () => {
 
                         <button
                           onClick={() => openFollowUpModal(inv)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                          title="Log phone call outcome, customer payment commitment date, or next follow-up"
+                          className="crm-btn-ghost text-xs"
+                          title="Log phone call outcome"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Log Note</span>
+                          <span>Log note</span>
                         </button>
 
                         <button
                           onClick={() => openPaymentModal(inv)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                          title="Client cleared payment: Record UTR (bank transfer), Cash, UPI or Cheque receipt"
+                          className="crm-btn-primary text-xs"
+                          title="Record payment"
                         >
                           <CreditCard className="w-3.5 h-3.5" />
-                          <span>Mark Paid</span>
+                          <span>Pay</span>
                         </button>
                       </div>
                     </div>
@@ -581,20 +586,20 @@ export const InvoicesPage: React.FC = () => {
 
       {/* Handover from Store Department Queue */}
       {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
-        <div className="bg-slate-900 rounded-2xl p-5 text-white shadow-lg border border-slate-800 space-y-4 no-print">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="crm-card p-4 space-y-4 no-print border-l-4 border-l-slate-700">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
             <div className="flex items-center space-x-3">
-              <div className="p-2 bg-blue-600/20 rounded-xl border border-blue-500/30 text-blue-400">
-                <Truck className="w-5 h-5" />
+              <div className="p-2 bg-slate-100 rounded-lg border border-slate-200 text-slate-700">
+                <Truck className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center space-x-2">
-                  <h3 className="font-extrabold text-sm tracking-wide text-white">Store Dispatches Handed Over for Invoicing</h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-600 text-white shadow-sm">
-                    {handoverQueue.length} Active / Pending
+                  <h3 className="font-semibold text-sm text-slate-900">Store Dispatches Handed Over for Invoicing</h3>
+                  <span className="px-2 py-0.2 rounded-md text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    {handoverQueue.length} pending
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Store department dispatches, client stamped delivery challans, and monthly billing triggers
                 </p>
               </div>
@@ -602,19 +607,19 @@ export const InvoicesPage: React.FC = () => {
 
             <button
               onClick={fetchHandoverQueue}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+              className="crm-btn-ghost text-xs"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${queueLoading ? 'animate-spin text-blue-400' : ''}`} />
-              <span>Refresh Queue</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${queueLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh queue</span>
             </button>
           </div>
 
           {handoverQueue.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400 bg-slate-950/40 rounded-xl border border-slate-800">
-              No store dispatches pending invoicing at this moment. Once store dispatches or acknowledges materials, they will appear here.
+            <div className="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-lg border border-slate-200/60">
+              No store dispatches pending invoicing at this moment. Dispatches acknowledged by yard will appear here.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {handoverQueue.map((deal) => {
                 const latestDc = deal.deliveryChallans?.[0];
                 const totalDispatchedQty = (deal.deliveryChallans || []).reduce(
@@ -627,72 +632,72 @@ export const InvoicesPage: React.FC = () => {
                 return (
                   <div
                     key={deal.id}
-                    className="bg-slate-800/90 rounded-xl p-4 border border-slate-700/80 hover:border-blue-500/50 transition-all space-y-3 flex flex-col justify-between"
+                    className="bg-white rounded-lg p-3.5 border border-slate-200 hover:border-slate-300 transition-colors space-y-2.5 flex flex-col justify-between"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-black text-blue-400">{deal.dealNumber}</span>
-                        <div className="flex items-center space-x-1.5">
+                        <span className="font-mono text-xs font-semibold text-slate-900">{deal.dealNumber}</span>
+                        <div className="flex items-center space-x-1">
                           {deal.isCommercialsReviewed ? (
-                            <span className="crm-tag crm-tag--ok text-[10px]" title="Commercial terms reviewed and confirmed by Accounts">
-                              <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-400" /> Terms Reviewed
+                            <span className="crm-tag crm-tag--ok text-[10px]" title="Commercial terms confirmed">
+                              <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-600" /> Terms reviewed
                             </span>
                           ) : (
-                            <span className="crm-tag crm-tag--warn text-[10px]" title="Commercial terms pending Accounts review">
-                              Commercials Pending
+                            <span className="crm-tag crm-tag--warn text-[10px]">
+                              Terms pending
                             </span>
                           )}
                           {deal.isSentToAccounts ? (
-                            <span className="crm-tag crm-tag--accent">
-                              ✓ Handed Over
+                            <span className="crm-tag crm-tag--accent text-[10px]">
+                              Handed over
                             </span>
                           ) : (
-                            <span className="crm-tag crm-tag--ok">
-                              Active Rental
+                            <span className="crm-tag crm-tag--muted text-[10px]">
+                              Active rental
                             </span>
                           )}
                         </div>
                       </div>
 
                       <div>
-                        <div className="font-bold text-sm text-white truncate">{deal.customer?.legalName}</div>
-                        <div className="text-[11px] text-slate-400 truncate">Site: {deal.siteAddress}</div>
+                        <div className="font-medium text-xs text-slate-900 truncate">{deal.customer?.legalName}</div>
+                        <div className="text-[11px] text-slate-500 truncate">Site: {deal.siteAddress}</div>
                       </div>
 
-                      <div className="bg-slate-900/80 rounded-lg p-2.5 border border-slate-700/80 text-xs space-y-1">
+                      <div className="bg-slate-50 rounded-md p-2 border border-slate-200/70 text-xs space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-slate-400">Latest DC:</span>
-                          <span className="font-mono font-bold text-blue-300">{latestDc?.challanNumber || 'No DC generated'}</span>
+                          <span className="text-[10px] text-slate-500">Latest DC:</span>
+                          <span className="font-mono font-medium text-slate-800">{latestDc?.challanNumber || 'No DC generated'}</span>
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-slate-400">Total Material Qty:</span>
-                          <span className="font-bold text-emerald-400">{totalDispatchedQty} Nos</span>
+                          <span className="text-slate-500">Total Material Qty:</span>
+                          <span className="font-medium text-slate-900 tabular-nums">{totalDispatchedQty} Nos</span>
                         </div>
                         {latestDc?.stampedCopyUrl && (
-                          <div className="pt-1 flex items-center justify-between border-t border-slate-800">
-                            <span className="text-[10px] text-emerald-300 flex items-center">
-                              <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-400" />
-                              Signed & Stamped
+                          <div className="pt-1 flex items-center justify-between border-t border-slate-200/60">
+                            <span className="text-[10px] text-emerald-700 flex items-center font-medium">
+                              <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600" />
+                              Signed & stamped
                             </span>
                             <button
                               onClick={() => setViewingDocUrl(latestDc.stampedCopyUrl)}
-                              className="text-[10px] text-blue-400 hover:text-blue-300 underline font-semibold cursor-pointer"
+                              className="text-[10px] text-slate-600 hover:text-slate-900 underline font-medium cursor-pointer"
                             >
-                              View Stamped DC
+                              View DC
                             </button>
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-700/80">
+                    <div className="pt-2 border-t border-slate-100">
                       {latestInvoice ? (
                         <button
                           onClick={() => openInvoicePreview(latestInvoice.id)}
-                          className="w-full inline-flex items-center justify-center space-x-1.5 px-3 py-2 bg-slate-700 hover:bg-slate-600 text-blue-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          className="w-full crm-btn-ghost text-xs flex items-center justify-center space-x-1"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>View Invoice ({latestInvoice.invoiceNumber})</span>
+                          <span>View invoice ({latestInvoice.invoiceNumber})</span>
                         </button>
                       ) : (
                         <button
@@ -701,10 +706,10 @@ export const InvoicesPage: React.FC = () => {
                             setBillingPeriodData({ year: 2026, month: 10 });
                           }}
                           disabled={generatingDealId === deal.id}
-                          className="w-full crm-btn-primary"
+                          className="w-full crm-btn-primary text-xs flex items-center justify-center space-x-1"
                         >
-                          <Play className="w-3.5 h-3.5 fill-white" />
-                          <span>Generate Monthly Invoice</span>
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Generate monthly invoice</span>
                         </button>
                       )}
                     </div>
@@ -719,18 +724,19 @@ export const InvoicesPage: React.FC = () => {
       {/* CRM Toolbar matching reference CRM */}
       <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search invoice no, customer name, GSTIN..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+            style={{ paddingLeft: '2.25rem' }}
+            className="crm-control !pl-9 text-xs"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
             >
               ×
             </button>
@@ -742,11 +748,12 @@ export const InvoicesPage: React.FC = () => {
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                filterStatus === st ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              style={filterStatus === st ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                filterStatus === st ? 'text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {st === 'PENDING' ? `Pending (${pendingBills.length})` : st}
+              {st === 'PENDING' ? `Pending (${pendingBills.length})` : st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}
             </button>
           ))}
         </div>
@@ -757,13 +764,13 @@ export const InvoicesPage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[850px] border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                <th className="py-3 px-4">Invoice No</th>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-4">Invoice no</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Billing Period</th>
-                <th className="py-3 px-4">Taxable Value</th>
-                <th className="py-3 px-4">Total (Incl GST)</th>
+                <th className="py-3 px-4">Billing period</th>
+                <th className="py-3 px-4">Taxable value</th>
+                <th className="py-3 px-4">Total (incl GST)</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Distribution</th>
                 <th className="py-3 px-4 text-right">Actions</th>
@@ -773,7 +780,7 @@ export const InvoicesPage: React.FC = () => {
               {loading ? (
                 <tr>
                   <td colSpan={9} className="text-center py-10 text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-600" />
                     Loading invoices...
                   </td>
                 </tr>
@@ -785,20 +792,20 @@ export const InvoicesPage: React.FC = () => {
                 </tr>
               ) : (
                 filteredInvoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{inv.invoiceNumber}</td>
+                  <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">{inv.invoiceNumber}</td>
                     <td className="py-3.5 px-4 text-slate-500">{new Date(inv.invoiceDate).toLocaleDateString('en-GB')}</td>
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{inv.customer?.legalName}</div>
+                      <div className="font-medium text-slate-900">{inv.customer?.legalName}</div>
                       <div className="text-[11px] text-slate-500 font-mono">GST: {inv.customer?.gstin || 'Unregistered'}</div>
                     </td>
                     <td className="py-3.5 px-4 text-slate-600">
                       {new Date(inv.billingPeriodStart).toLocaleDateString('en-GB')} to {new Date(inv.billingPeriodEnd).toLocaleDateString('en-GB')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-medium">
+                    <td className="py-3.5 px-4 font-mono font-medium text-slate-900 tabular-nums">
                       ₹ {Number(inv.taxableAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900 tabular-nums">
                       ₹ {Number(inv.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3.5 px-4">{statusBadge(inv.status)}</td>
@@ -821,22 +828,22 @@ export const InvoicesPage: React.FC = () => {
                     <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         onClick={() => openInvoicePreview(inv.id)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors"
+                        className="crm-btn-ghost text-xs"
                       >
-                        <span>View / Print</span>
+                        <span>View / print</span>
                       </button>
                       <button
                         onClick={() => handleSendWhatsApp(inv)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer"
+                        className="crm-btn-ghost text-xs text-emerald-700"
                         title="Share Invoice via WhatsApp or Email"
                       >
                         <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Share / WhatsApp</span>
+                        <span>Share</span>
                       </button>
                       {inv.status === 'DRAFT' && (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
                         <button
                           onClick={() => handleApprove(inv.id)}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-colors"
+                          className="crm-btn-primary text-xs"
                         >
                           Approve
                         </button>
@@ -844,7 +851,7 @@ export const InvoicesPage: React.FC = () => {
                       {inv.status === 'APPROVED' && (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
                         <button
                           onClick={() => handleIssue(inv.id)}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-purple-600 text-white hover:bg-purple-700 shadow-sm transition-colors"
+                          className="crm-btn-primary text-xs"
                         >
                           Issue
                         </button>

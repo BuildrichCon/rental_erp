@@ -172,6 +172,7 @@ model Company {
   inPrefix           String              @default("IN")
   logoUrl            String?
   iconUrl            String?
+  themeColor         String?             @default("slate")
   termsAndConditions String?
   bankName           String?             @default("HDFC Bank Ltd")
   bankBranch         String?             @default("Wakad, Pune")

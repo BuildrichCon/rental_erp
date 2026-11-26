@@ -222,7 +222,7 @@ export const RecordInvoicePaymentModal: React.FC<RecordInvoicePaymentModalProps>
                 )}
               </div>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-400 text-xs font-bold">₹</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold pointer-events-none">₹</span>
                 <input
                   type="number"
                   step="0.01"
@@ -232,7 +232,8 @@ export const RecordInvoicePaymentModal: React.FC<RecordInvoicePaymentModalProps>
                   onChange={(e) => setPaymentAmount(e.target.value)}
                   placeholder="0.00"
                   required
-                  className="crm-input pl-7 font-mono font-bold text-slate-900"
+                  style={{ paddingLeft: '2rem' }}
+                  className="crm-input !pl-8 font-mono font-bold text-slate-900"
                 />
               </div>
               {isFullPayment && (

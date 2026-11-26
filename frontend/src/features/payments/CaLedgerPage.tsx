@@ -142,9 +142,9 @@ export const CaLedgerPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4 no-print">
         <div>
           <div className="flex items-center space-x-2">
-            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">CA Statement & General Ledger</h1>
-            <span className="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-indigo-200">
-              CA & Audit Ready
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">CA Statement & General Ledger</h1>
+            <span className="bg-slate-100 text-slate-700 text-[10px] font-medium px-2 py-0.5 rounded-md border border-slate-200">
+              CA & audit ready
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -164,7 +164,7 @@ export const CaLedgerPage: React.FC = () => {
 
           <button
             onClick={handleExportCSV}
-            className="crm-btn-primary flex items-center space-x-1.5 text-xs bg-emerald-600 hover:bg-emerald-700"
+            className="crm-btn-primary flex items-center space-x-1.5 text-xs"
             title="Download CSV for CA (Tally & Excel Compatible)"
           >
             <Download className="w-3.5 h-3.5" />
@@ -241,30 +241,32 @@ export const CaLedgerPage: React.FC = () => {
         {/* Secondary Search & Type Filter */}
         <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search voucher, customer name, UTR number..."
-              className="crm-control text-xs pl-8 bg-slate-50"
+              style={{ paddingLeft: '2.25rem' }}
+              className="crm-control text-xs !pl-9 bg-slate-50"
             />
           </div>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-[11px] font-semibold text-slate-500">Voucher Type:</span>
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[11px] font-medium text-slate-500">Voucher type:</span>
             {['ALL', 'INVOICE', 'PAYMENT'].map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => setTypeFilter(type)}
-                className={`text-[11px] px-2.5 py-1 rounded-lg border font-semibold transition-all ${
+                style={typeFilter === type ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                className={`text-[11px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
                   typeFilter === type
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    ? 'text-white shadow-xs'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                {type === 'ALL' ? 'All Entries' : type === 'INVOICE' ? 'Debits (Invoices)' : 'Credits (Payments)'}
+                {type === 'ALL' ? 'All entries' : type === 'INVOICE' ? 'Debits (invoices)' : 'Credits (payments)'}
               </button>
             ))}
           </div>

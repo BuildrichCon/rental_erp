@@ -256,13 +256,14 @@ export const PaymentsPage: React.FC = () => {
       {/* Filter & Search Toolbar */}
       <div className="crm-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by receipt no, customer, UTR ref, or bank..."
-            className="crm-control pl-9 text-xs"
+            placeholder="Search receipt no, customer, UTR ref, bank..."
+            style={{ paddingLeft: '2.25rem' }}
+            className="crm-control !pl-9 text-xs"
           />
           {searchQuery && (
             <button
@@ -274,18 +275,19 @@ export const PaymentsPage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center space-x-1 overflow-x-auto text-xs pb-1 md:pb-0">
+        <div className="flex items-center space-x-1.5 overflow-x-auto text-xs pb-1 md:pb-0">
           {['ALL', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH'].map((m) => (
             <button
               key={m}
               onClick={() => setSelectedMethod(m)}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-colors shrink-0 ${
+              style={selectedMethod === m ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
                 selectedMethod === m
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {m}
+              {m === 'ALL' ? 'All methods' : m}
             </button>
           ))}
         </div>

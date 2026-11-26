@@ -157,9 +157,9 @@ export const DealsPage: React.FC = () => {
     // If deal has been sent to accounts
     if (d.isSentToAccounts) {
       return (
-        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-          <CreditCard className="w-3 h-3 text-indigo-600" />
-          <span>IN ACCOUNTS</span>
+        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+          <CreditCard className="w-3 h-3 text-slate-500" />
+          <span>In Accounts</span>
         </span>
       );
     }
@@ -173,31 +173,31 @@ export const DealsPage: React.FC = () => {
       const isAwaitingDeposit = Number(d.securityDeposit) > 0 && !d.isAdvanceVerified;
       if (isAwaitingDeposit) {
         return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200" title="Awaiting Accounts verification of security deposit">
+          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200" title="Awaiting Accounts verification of security deposit">
             <Lock className="w-3 h-3 text-amber-600" />
-            <span>AWAITING DEPOSIT</span>
+            <span>Awaiting Deposit</span>
           </span>
         );
       }
       return (
-        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse hover:animate-none" title="Deal confirmed & forwarded to Store for material dispatch">
-          <Truck className="w-3 h-3 text-blue-600" />
-          <span>IN STORE (DISPATCH)</span>
+        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-900 text-white" title="Deal confirmed & forwarded to Store for material dispatch">
+          <Truck className="w-3 h-3 text-slate-300" />
+          <span>In Store (Dispatch)</span>
         </span>
       );
     }
 
     switch (d.status) {
       case 'DRAFT':
-        return <span className="crm-tag crm-tag--muted">DRAFT</span>;
+        return <span className="crm-tag crm-tag--muted">Draft</span>;
       case 'ACTIVE_RENTAL':
-        return <span className="crm-tag crm-tag--ok">ACTIVE RENTAL</span>;
+        return <span className="crm-tag crm-tag--ok">Active Rental</span>;
       case 'PARTIALLY_DISPATCHED':
-        return <span className="crm-tag crm-tag--accent">PARTIAL DISPATCH</span>;
+        return <span className="crm-tag crm-tag--accent">Partial Dispatch</span>;
       case 'SETTLED':
-        return <span className="crm-tag crm-tag--muted">SETTLED</span>;
+        return <span className="crm-tag crm-tag--muted">Settled</span>;
       case 'RETURNED_PENDING_SETTLEMENT':
-        return <span className="crm-tag crm-tag--warn">RETURNED / SETTLING</span>;
+        return <span className="crm-tag crm-tag--warn">Returned / Settling</span>;
       default:
         return <span className="crm-tag crm-tag--warn">{d.status}</span>;
     }
@@ -286,88 +286,81 @@ export const DealsPage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[800px] border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                <th className="py-3 px-4">Deal Number</th>
-                <th className="py-3 px-4">Originating Lead</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Site Location</th>
-                <th className="py-3 px-4">Materials Requested</th>
-                <th className="py-3 px-4">KYC Documents</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <th className="py-2.5 px-4">Deal Number</th>
+                <th className="py-2.5 px-4">Originating Lead</th>
+                <th className="py-2.5 px-4">Customer</th>
+                <th className="py-2.5 px-4">Site Location</th>
+                <th className="py-2.5 px-4">Materials Requested</th>
+                <th className="py-2.5 px-4">KYC Documents</th>
+                <th className="py-2.5 px-4">Status</th>
+                <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="text-center py-10 text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                     Loading deals...
                   </td>
                 </tr>
               ) : filteredDeals.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="text-center py-12 text-slate-400">
-                    <Building2 className="w-9 h-9 mx-auto mb-2 text-slate-300" />
+                    <Building2 className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                     No rental deals found matching filters.
                   </td>
                 </tr>
               ) : (
                 filteredDeals.map((d) => (
-                  <tr key={d.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="font-mono font-bold text-blue-700">{d.dealNumber}</div>
-                      <div className="text-[10px] text-slate-400">
+                  <tr key={d.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-4">
+                      <div className="font-mono font-medium text-slate-900">{d.dealNumber}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">
                         {new Date(d.rentalStartDate).toLocaleDateString('en-GB')}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       {d.originatingLead ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          <Sparkles className="w-3 h-3 mr-1 text-indigo-500" />
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200">
                           {d.originatingLead.leadNumber}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400 italic">Direct Deal</span>
+                        <span className="text-[11px] text-slate-400">Direct</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900">{d.customer?.legalName}</td>
-                    <td className="py-3.5 px-4 text-slate-500 truncate max-w-xs">{d.siteAddress}</td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4 font-medium text-slate-900">{d.customer?.legalName}</td>
+                    <td className="py-3 px-4 text-slate-500 truncate max-w-xs">{d.siteAddress}</td>
+                    <td className="py-3 px-4">
                       <div className="flex items-center space-x-1.5">
-                        <span className="font-mono font-bold text-slate-800">{d.items?.length || 0} items</span>
+                        <span className="font-mono font-medium text-slate-900">{d.items?.length || 0} items</span>
                         {d.isStockAvailable ? (
-                          <span className="crm-tag crm-tag--ok">
-                            <CheckCircle2 className="w-3 h-3 mr-0.5" /> Ready
-                          </span>
+                          <span className="crm-tag crm-tag--ok">Ready</span>
                         ) : (
-                          <span className="crm-tag crm-tag--warn">
-                            <AlertTriangle className="w-3 h-3 mr-0.5" /> Shortage
-                          </span>
+                          <span className="crm-tag crm-tag--warn">Shortage</span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-500 truncate max-w-xs mt-0.5">
+                      <div className="text-[11px] text-slate-500 truncate max-w-xs mt-0.5">
                         {d.items?.slice(0, 2).map((i: any) => `${i.material?.name || 'Item'} (${i.requestedQty})`).join(', ')}
                         {d.items?.length > 2 ? '...' : ''}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       {d.isDocsVerified ? (
-                        <span className="crm-tag crm-tag--ok">
-                          <CheckCircle2 className="w-3 h-3 mr-0.5" /> Verified
-                        </span>
+                        <span className="crm-tag crm-tag--ok">Verified</span>
                       ) : (
                         <button
                           onClick={() => navigate('/customers')}
-                          className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors"
+                          className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors cursor-pointer"
                           title="Click to verify mandatory customer documents"
                         >
-                          <AlertTriangle className="w-3 h-3 mr-0.5" /> Pending ({d.missingDocs?.length || 0})
+                          Pending ({d.missingDocs?.length || 0})
                         </button>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">{statusBadge(d)}</td>
-                    <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                    <td className="py-3 px-4">{statusBadge(d)}</td>
+                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         onClick={() => openDeal(d.id)}
                         className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"

@@ -367,22 +367,21 @@ export const UsersPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                Team & Department User Management
-              </h1>
-              <p className="text-xs text-slate-500">
-                Admin Control: Create department accounts (Rental / Sales Lead, Store Keeper, Accounts), add custom departments & assign roles
-              </p>
-            </div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              Team & Department User Management
+            </h1>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Admin control
+            </span>
           </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Department accounts, custom organizational units, and role-based permissions
+          </p>
         </div>
 
         <div className="flex items-center space-x-2">
           <button
+            type="button"
             onClick={() => {
               setDeptForm({
                 title: '',
@@ -394,49 +393,48 @@ export const UsersPage: React.FC = () => {
               });
               setShowAddDeptModal(true);
             }}
-            className="crm-btn-secondary inline-flex items-center space-x-1.5 py-2 px-3.5 shadow-sm text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50"
+            className="crm-btn-ghost text-xs"
           >
-            <FolderPlus className="w-4 h-4 text-blue-600" />
-            <span>+ Add Department</span>
+            <FolderPlus className="w-3.5 h-3.5" />
+            <span>Add department</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setShowAddModal(true)}
-            className="crm-btn-primary inline-flex items-center space-x-2 py-2 px-4 shadow-sm"
+            className="crm-btn-primary text-xs flex items-center space-x-1.5"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>+ Add User / Staff</span>
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add user / staff</span>
           </button>
         </div>
       </div>
 
       {/* Department Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {departments.map((dept) => {
           const Icon = ICON_MAP[dept.iconName] || Briefcase;
-          const colorStyles = COLOR_MAP[dept.color] || COLOR_MAP.blue;
           const count = stats?.byRole?.[dept.role] || 0;
+          const isSelected = roleFilter === dept.role;
           return (
             <div
               key={dept.id || dept.role}
               onClick={() => setRoleFilter(roleFilter === dept.role ? 'ALL' : dept.role)}
               className={`crm-card p-4 cursor-pointer transition-all border relative group ${
-                roleFilter === dept.role
-                  ? 'border-blue-600 ring-2 ring-blue-100 shadow-md'
+                isSelected
+                  ? 'border-slate-900 ring-1 ring-slate-900 shadow-xs'
                   : 'hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500 truncate">{dept.title}</span>
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${colorStyles.bg} ${colorStyles.text}`}
-                >
+                <span className="text-xs font-medium text-slate-500 truncate">{dept.title}</span>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-100 text-slate-600 border border-slate-200/60">
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
-              <div className="mt-3 flex items-baseline space-x-2">
-                <span className="text-2xl font-extrabold text-slate-900">{count}</span>
-                <span className="text-xs text-slate-400">staff active</span>
+              <div className="mt-2.5 flex items-baseline space-x-2">
+                <span className="text-2xl font-bold text-slate-900 tabular-nums">{count}</span>
+                <span className="text-xs text-slate-500">staff active</span>
               </div>
               <div className="mt-1 flex items-center justify-between">
                 <span className="text-[11px] text-slate-500 truncate">{dept.roleLabel}</span>
@@ -450,10 +448,10 @@ export const UsersPage: React.FC = () => {
                         toast.info(`Department "${dept.title}" removed.`);
                       }
                     }}
-                    className="opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-700 p-0.5"
+                    className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 p-0.5 transition-colors"
                     title="Remove custom department"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -742,19 +740,20 @@ export const UsersPage: React.FC = () => {
           <div className="crm-modal__panel max-w-xl">
             <div className="crm-modal__head">
               <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-semibold">
                   <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="crm-modal__title">Onboard New Staff / User</h3>
+                  <h3 className="crm-modal__title">Onboard new staff member</h3>
                   <p className="text-xs text-slate-500">
-                    Assign role & credentials to create a department login account
+                    Assign role and credentials to create a department login account
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -769,7 +768,7 @@ export const UsersPage: React.FC = () => {
             >
               {/* Full Name */}
               <div className="space-y-1">
-                <label className="crm-label">Staff Full Name *</label>
+                <label className="crm-label">Staff full name *</label>
                 <input
                   type="text"
                   required
@@ -783,7 +782,7 @@ export const UsersPage: React.FC = () => {
               {/* Email & Phone */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="crm-label">Work Email Address *</label>
+                  <label className="crm-label">Work email address *</label>
                   <input
                     type="email"
                     required
@@ -794,7 +793,7 @@ export const UsersPage: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="crm-label">Mobile Number (Optional)</label>
+                  <label className="crm-label">Mobile number (optional)</label>
                   <input
                     type="tel"
                     value={formData.phone}
@@ -807,7 +806,7 @@ export const UsersPage: React.FC = () => {
 
               {/* Department Role Selector */}
               <div className="space-y-1.5">
-                <label className="crm-label">Department & System Role *</label>
+                <label className="crm-label">Department & system role *</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {departments.map((dept) => {
                     const Icon = ICON_MAP[dept.iconName] || Briefcase;
@@ -821,24 +820,24 @@ export const UsersPage: React.FC = () => {
                             role: dept.role as any,
                           })
                         }
-                        className={`p-3 rounded-xl border-2 cursor-pointer transition-all flex items-start space-x-2.5 ${
+                        className={`p-3 rounded-lg border cursor-pointer transition-all flex items-start space-x-2.5 ${
                           isSelected
-                            ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                            ? 'border-slate-900 bg-slate-50 shadow-xs'
                             : 'border-slate-200 hover:border-slate-300 bg-white'
                         }`}
                       >
                         <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                            isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 border ${
+                            isSelected ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-600 border-slate-200/60'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-900">{dept.roleLabel}</span>
+                            <span className="font-semibold text-xs text-slate-900">{dept.roleLabel}</span>
                             {isSelected && (
-                              <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-900"></span>
                             )}
                           </div>
                           <p className="text-[10px] text-slate-500 mt-0.5 line-clamp-2">
@@ -853,7 +852,7 @@ export const UsersPage: React.FC = () => {
 
               {/* Initial Password */}
               <div className="space-y-1">
-                <label className="crm-label">Initial Password *</label>
+                <label className="crm-label">Initial password *</label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -866,7 +865,9 @@ export const UsersPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -877,7 +878,7 @@ export const UsersPage: React.FC = () => {
               </div>
 
               {/* Footer */}
-              <div className="crm-modal__foot pt-4 border-t border-slate-100 flex items-center justify-end space-x-2">
+              <div className="crm-modal__foot pt-4 border-t border-slate-200/70 flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
@@ -890,7 +891,7 @@ export const UsersPage: React.FC = () => {
                   disabled={addUserMutation.isPending}
                   className="crm-btn-primary text-xs"
                 >
-                  {addUserMutation.isPending ? 'Creating Staff Account...' : 'Create & Onboard Staff'}
+                  {addUserMutation.isPending ? 'Creating...' : 'Create & onboard staff'}
                 </button>
               </div>
             </form>
@@ -1278,21 +1279,22 @@ export const UsersPage: React.FC = () => {
         <div className="crm-modal__root">
           <div className="crm-modal__backdrop" onClick={() => setTargetModalUser(null)} />
           <div className="crm-modal__panel max-w-lg">
-            <div className="crm-modal__head bg-blue-50/60 border-b border-blue-100 pb-3">
+            <div className="crm-modal__head">
               <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
-                  <Target className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-semibold">
+                  <Target className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="crm-modal__title text-blue-950 font-bold">Set Monthly Performance Target</h3>
-                  <p className="text-xs text-blue-700/80">
+                  <h3 className="crm-modal__title">Set monthly performance target</h3>
+                  <p className="text-xs text-slate-500">
                     Assign monthly rental revenue & closed deals quotas for individual staff
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setTargetModalUser(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -1313,26 +1315,26 @@ export const UsersPage: React.FC = () => {
               className="crm-modal__body space-y-4 pt-4"
             >
               {/* User badge */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-bold text-slate-900">{targetModalUser.name}</div>
+                  <div className="text-xs font-semibold text-slate-900">{targetModalUser.name}</div>
                   <div className="text-[11px] text-slate-500">{targetModalUser.email}</div>
                 </div>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">
                   {targetModalUser.role}
                 </span>
               </div>
 
               {/* Monthly Revenue Target */}
               <div className="space-y-1.5">
-                <label className="crm-label flex items-center justify-between text-slate-700 font-semibold">
-                  <span>Monthly Rental Revenue Target (₹)</span>
-                  <span className="text-[11px] text-blue-600 font-mono font-bold">
+                <label className="crm-label flex items-center justify-between text-slate-700">
+                  <span>Monthly rental revenue target (₹)</span>
+                  <span className="text-[11px] text-slate-900 font-mono font-medium">
                     ₹ {Number(targetRevenue || 0).toLocaleString('en-IN')}
                   </span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-xs pointer-events-none">
                     ₹
                   </span>
                   <input
@@ -1342,14 +1344,15 @@ export const UsersPage: React.FC = () => {
                     required
                     value={targetRevenue}
                     onChange={(e) => setTargetRevenue(e.target.value)}
-                    className="crm-control pl-8 text-sm font-mono font-semibold"
+                    style={{ paddingLeft: '2rem' }}
+                    className="crm-control !pl-8 text-xs font-mono font-medium"
                     placeholder="e.g. 500000"
                   />
                 </div>
 
                 {/* Quick Presets */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[10px] text-slate-400 font-medium">Quick Presets:</span>
+                  <span className="text-[10px] text-slate-400 font-medium">Quick presets:</span>
                   {[
                     { label: '₹ 1 Lakh', val: 100000 },
                     { label: '₹ 2.5 Lakh', val: 250000 },
@@ -1360,9 +1363,9 @@ export const UsersPage: React.FC = () => {
                       key={preset.label}
                       type="button"
                       onClick={() => setTargetRevenue(preset.val)}
-                      className={`text-[10px] px-2 py-0.5 rounded-md border font-medium transition-colors ${
+                      className={`text-[10px] px-2 py-0.5 rounded border font-medium transition-colors cursor-pointer ${
                         Number(targetRevenue) === preset.val
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-slate-900 text-white border-slate-900'
                           : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
                       }`}
                     >
@@ -1374,10 +1377,10 @@ export const UsersPage: React.FC = () => {
 
               {/* Target Deals count */}
               <div className="space-y-1.5">
-                <label className="crm-label flex items-center justify-between text-slate-700 font-semibold">
-                  <span>Target Rental Deals Closed (Nos / Month)</span>
-                  <span className="text-[11px] text-slate-600 font-mono font-bold">
-                    {targetDealsCount || 0} Deals
+                <label className="crm-label flex items-center justify-between text-slate-700">
+                  <span>Target rental deals closed (Nos / month)</span>
+                  <span className="text-[11px] text-slate-600 font-mono font-medium">
+                    {targetDealsCount || 0} deals
                   </span>
                 </label>
                 <div className="relative">
@@ -1388,41 +1391,41 @@ export const UsersPage: React.FC = () => {
                     required
                     value={targetDealsCount}
                     onChange={(e) => setTargetDealsCount(e.target.value)}
-                    className="crm-control text-sm font-mono font-semibold"
+                    className="crm-control text-xs font-mono font-medium"
                     placeholder="e.g. 8"
                   />
                 </div>
 
                 {/* Quick Deals Presets */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[10px] text-slate-400 font-medium">Deals Presets:</span>
+                  <span className="text-[10px] text-slate-400 font-medium">Deals presets:</span>
                   {[5, 10, 15, 20, 30].map((deals) => (
                     <button
                       key={deals}
                       type="button"
                       onClick={() => setTargetDealsCount(deals)}
-                      className={`text-[10px] px-2 py-0.5 rounded-md border font-medium transition-colors ${
+                      className={`text-[10px] px-2 py-0.5 rounded border font-medium transition-colors cursor-pointer ${
                         Number(targetDealsCount) === deals
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-slate-900 text-white border-slate-900'
                           : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
                       }`}
                     >
-                      {deals} Deals
+                      {deals} deals
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Notice */}
-              <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 text-[11px] text-blue-900 leading-relaxed flex items-start space-x-2">
-                <Target className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed flex items-start space-x-2">
+                <Target className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                 <span>
                   This quota is company-specific and will be tracked against closed rental contracts and revenue attributed to this staff member in real time.
                 </span>
               </div>
 
               {/* Modal Footer */}
-              <div className="crm-modal__foot pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+              <div className="crm-modal__foot pt-3 border-t border-slate-200/70 flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setTargetModalUser(null)}
@@ -1433,10 +1436,10 @@ export const UsersPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={editUserMutation.isPending}
-                  className="crm-btn-primary bg-blue-600 hover:bg-blue-700 text-xs inline-flex items-center space-x-1.5"
+                  className="crm-btn-primary text-xs flex items-center space-x-1.5"
                 >
                   <Target className="w-3.5 h-3.5" />
-                  <span>{editUserMutation.isPending ? 'Saving Targets...' : 'Save Performance Targets'}</span>
+                  <span>{editUserMutation.isPending ? 'Saving targets...' : 'Save performance targets'}</span>
                 </button>
               </div>
             </form>
@@ -1449,21 +1452,22 @@ export const UsersPage: React.FC = () => {
         <div className="crm-modal__root">
           <div className="crm-modal__backdrop" onClick={() => setShowAddDeptModal(false)} />
           <div className="crm-modal__panel max-w-lg">
-            <div className="crm-modal__head bg-blue-50/60 border-b border-blue-100">
+            <div className="crm-modal__head">
               <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
-                  <FolderPlus className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-semibold">
+                  <FolderPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="crm-modal__title text-slate-900 font-bold">Add New Department</h3>
+                  <h3 className="crm-modal__title">Add new department</h3>
                   <p className="text-xs text-slate-500">
                     Define custom business departments (e.g. Sales, Yard, Accounts, Quality)
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setShowAddDeptModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -1495,7 +1499,7 @@ export const UsersPage: React.FC = () => {
             >
               {/* Department Name */}
               <div className="space-y-1">
-                <label className="crm-label">Department Title *</label>
+                <label className="crm-label">Department title *</label>
                 <input
                   type="text"
                   required
@@ -1508,7 +1512,7 @@ export const UsersPage: React.FC = () => {
 
               {/* Role Title Label */}
               <div className="space-y-1">
-                <label className="crm-label">Designation / Role Title Label</label>
+                <label className="crm-label">Designation / role title label</label>
                 <input
                   type="text"
                   value={deptForm.roleLabel}
@@ -1523,7 +1527,7 @@ export const UsersPage: React.FC = () => {
 
               {/* System Permission Baseline */}
               <div className="space-y-1.5">
-                <label className="crm-label">System Access & Permission Mapping *</label>
+                <label className="crm-label">System access & permission mapping *</label>
                 <select
                   value={deptForm.role}
                   onChange={(e) =>
@@ -1570,7 +1574,7 @@ export const UsersPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="crm-label">Color Theme</label>
+                  <label className="crm-label">Color theme</label>
                   <select
                     value={deptForm.color}
                     onChange={(e) =>
@@ -1594,7 +1598,7 @@ export const UsersPage: React.FC = () => {
 
               {/* Description */}
               <div className="space-y-1">
-                <label className="crm-label">Department Description / Scope</label>
+                <label className="crm-label">Department description / scope</label>
                 <textarea
                   rows={2}
                   value={deptForm.description}
@@ -1605,7 +1609,7 @@ export const UsersPage: React.FC = () => {
               </div>
 
               {/* Modal Footer */}
-              <div className="crm-modal__foot pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+              <div className="crm-modal__foot pt-3 border-t border-slate-200/70 flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setShowAddDeptModal(false)}
@@ -1615,10 +1619,10 @@ export const UsersPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="crm-btn-primary text-xs inline-flex items-center space-x-1.5"
+                  className="crm-btn-primary text-xs flex items-center space-x-1.5"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
-                  <span>Create Department</span>
+                  <span>Create department</span>
                 </button>
               </div>
             </form>

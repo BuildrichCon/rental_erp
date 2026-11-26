@@ -382,20 +382,20 @@ export const SuppliersPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 max-w-7xl mx-auto pb-10">
       {/* Top Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <div className="flex items-center space-x-2">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-              Supplier Scaffolding & Obligations
-            </h2>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+          <div className="flex items-center space-x-3">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+              Suppliers & Third-Party Stock
+            </h1>
+            <span className="text-xs font-mono font-medium text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded border border-amber-200">
               Rule B Isolation
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Supplier-owned material is tracked independently and strictly isolated from company yard inventory
+          <p className="text-xs text-slate-500 mt-1">
+            Supplier-owned scaffolding material tracked independently and isolated from company-owned assets
           </p>
         </div>
 
@@ -404,10 +404,10 @@ export const SuppliersPage: React.FC = () => {
             {/* Inward Stock Button */}
             <button
               onClick={() => handleOpenInward()}
-              className="crm-btn-ghost bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 inline-flex items-center space-x-1.5 py-2 px-3 text-xs"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors"
             >
               <Package className="w-3.5 h-3.5 text-amber-700" />
-              <span>+ Inward Supplier Stock</span>
+              <span>Inward stock</span>
             </button>
 
             {/* Register Supplier Button */}
@@ -417,10 +417,10 @@ export const SuppliersPage: React.FC = () => {
                 setInitialStockItems([]);
                 setShowRegisterModal(true);
               }}
-              className="crm-btn-primary inline-flex items-center space-x-1.5 py-2 px-3 text-xs"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Register Supplier</span>
+              <span>Register supplier</span>
             </button>
           </div>
         )}
@@ -428,69 +428,72 @@ export const SuppliersPage: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="crm-card p-4">
-          <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-            Active Suppliers
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">
+            Active suppliers
           </div>
-          <div className="text-2xl font-black text-slate-900 font-mono mt-1">
+          <div className="text-2xl font-semibold text-slate-900 font-mono mt-1 tabular-nums">
             {suppliers.length}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Approved sourcing vendors</div>
         </div>
 
-        <div className="crm-card p-4">
-          <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-            Supplier Stock at Yard
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">
+            Supplier stock in yard
           </div>
-          <div className="text-2xl font-black text-amber-700 font-mono mt-1">
-            {summary.yard.toLocaleString()} Nos
+          <div className="text-2xl font-semibold text-amber-900 font-mono mt-1 tabular-nums">
+            {summary.yard.toLocaleString()}{' '}
+            <span className="text-xs font-normal text-slate-500">units</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">Available for dispatch allocation</div>
         </div>
 
-        <div className="crm-card p-4">
-          <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-            At Client Sites
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">
+            At customer sites
           </div>
-          <div className="text-2xl font-black text-blue-700 font-mono mt-1">
-            {summary.sites.toLocaleString()} Nos
+          <div className="text-2xl font-semibold text-slate-900 font-mono mt-1 tabular-nums">
+            {summary.sites.toLocaleString()}{' '}
+            <span className="text-xs font-normal text-slate-500">units</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">Rented out on client sites</div>
         </div>
 
-        <div className="crm-card p-4">
-          <div className="text-[11px] font-semibold uppercase text-slate-500 tracking-wider">
-            Total Return Obligation
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">
+            Total return obligation
           </div>
-          <div className="text-2xl font-black text-slate-900 font-mono mt-1">
-            {summary.total.toLocaleString()} Nos
+          <div className="text-2xl font-semibold text-slate-900 font-mono mt-1 tabular-nums">
+            {summary.total.toLocaleString()}{' '}
+            <span className="text-xs font-normal text-slate-500">units</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Due to suppliers upon audit</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Due to suppliers upon return</div>
         </div>
       </div>
 
       {/* Search Toolbar */}
-      <div className="crm-card p-3 flex items-center justify-between">
+      <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center justify-between">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by code (RNP, JK, SH), name, phone, or GSTIN..."
-            className="crm-control pl-9 text-xs"
+            className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-8 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-medium"
             >
-              <X className="w-3.5 h-3.5" />
+              ×
             </button>
           )}
         </div>
-        <div className="text-xs text-slate-500 font-medium ml-4">
-          Showing {filteredSuppliers.length} of {suppliers.length} suppliers
+        <div className="text-xs text-slate-500 font-mono ml-4">
+          Showing <strong>{filteredSuppliers.length}</strong> of {suppliers.length} suppliers
         </div>
       </div>
 

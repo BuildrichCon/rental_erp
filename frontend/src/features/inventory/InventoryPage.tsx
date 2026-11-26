@@ -351,48 +351,53 @@ export const InventoryPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-8">
+    <div className="space-y-5 max-w-7xl mx-auto pb-10">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">
-            Inventory Ledger & Stock Reconciliation
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            SOP Step 3, 13 & 15 &bull; Real-time yard stock, company vs supplier materials, and auto-dispatch tracking.
+          <div className="flex items-center space-x-3">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+              Inventory & Yard Stock
+            </h1>
+            <span className="text-xs font-mono font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
+              57 Items
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Real-time physical yard stock, company owned vs. supplier material allocations, and dispatch tracking
           </p>
         </div>
 
-        <div className="flex items-center space-x-2.5">
+        <div className="flex items-center space-x-2">
           {isStoreOrAdmin && (
             <button
               onClick={openAddModal}
-              className="crm-btn-primary"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ Add New Inventory</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add material</span>
             </button>
           )}
 
-          <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold shadow-xs">
+          <div className="flex rounded-md border border-slate-200 bg-white p-0.5 text-xs font-medium">
             <button
               onClick={() => setActiveTab('STOCK')}
-              className={`px-3 py-1.5 rounded-lg transition-colors ${
-                activeTab === 'STOCK' ? 'bg-slate-900 text-white font-bold' : 'text-slate-600 hover:text-slate-900'
+              className={`px-3 py-1 rounded transition-colors ${
+                activeTab === 'STOCK' ? 'bg-slate-900 text-white font-medium' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Physical Stock Master ({materials.length})
+              Stock ledger
             </button>
             <button
               onClick={() => setActiveTab('RECONCILIATION')}
-              className={`px-3 py-1.5 rounded-lg transition-colors flex items-center space-x-1 ${
+              className={`px-3 py-1 rounded transition-colors flex items-center space-x-1 ${
                 activeTab === 'RECONCILIATION'
-                  ? 'bg-blue-600 text-white font-bold shadow-xs'
+                  ? 'bg-slate-900 text-white font-medium'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Scale className="w-3.5 h-3.5 mr-1" />
-              <span>Challan Book Reconciliation (SOP 15)</span>
+              <span>Reconciliation</span>
             </button>
           </div>
         </div>
@@ -400,70 +405,70 @@ export const InventoryPage: React.FC = () => {
 
       {activeTab === 'STOCK' && (
         <div className="space-y-4">
-          {/* CRM Toolbar matching reference CRM */}
-          <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Filter Bar */}
+          <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[240px]">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
                 placeholder="Search material by name, code, or size..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+                className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-8 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
               />
               {search && (
                 <button
                   onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                  className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-medium"
                 >
                   ×
                 </button>
               )}
             </div>
 
-            <div className="flex items-center space-x-1.5 overflow-x-auto text-xs py-1">
+            <div className="flex items-center space-x-1 overflow-x-auto text-xs py-0.5">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                     categoryFilter === cat
-                      ? 'bg-blue-600 text-white shadow-xs'
+                      ? 'bg-slate-900 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {cat}
+                  {cat === 'ALL' ? 'All' : cat}
                 </button>
               ))}
             </div>
           </div>
 
           {/* Materials Table */}
-          <div className="crm-card overflow-hidden">
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[900px] border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                    <th className="py-3 px-4 w-16">Code</th>
-                    <th className="py-3 px-4">Material & Specification</th>
-                    <th className="py-3 px-4">Category</th>
-                    <th className="py-3 px-4 text-center bg-blue-50/40 text-blue-900 border-x border-blue-100">
-                      Company Available
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                    <th className="py-2.5 px-4 w-16">Code</th>
+                    <th className="py-2.5 px-4">Material & Specification</th>
+                    <th className="py-2.5 px-4">Category</th>
+                    <th className="py-2.5 px-4 text-center bg-slate-100/70 text-slate-800 border-x border-slate-200">
+                      Owned Available
                     </th>
-                    <th className="py-3 px-4 text-center">Reserved</th>
-                    <th className="py-3 px-4 text-center">On Rent</th>
-                    <th className="py-3 px-4 text-center bg-amber-50/40 text-amber-900 border-x border-amber-100">
+                    <th className="py-2.5 px-4 text-center">Reserved</th>
+                    <th className="py-2.5 px-4 text-center">On Site</th>
+                    <th className="py-2.5 px-4 text-center bg-amber-50/70 text-amber-900 border-x border-amber-200/80">
                       Supplier Owned
                     </th>
-                    <th className="py-3 px-4 text-right">Default Rate (Mo / Day)</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-2.5 px-4 text-right">Default Rate (Mo / Day)</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {loading ? (
                     <tr>
                       <td colSpan={9} className="text-center py-10 text-slate-400">
-                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                         Loading materials catalog...
                       </td>
                     </tr>
@@ -475,70 +480,70 @@ export const InventoryPage: React.FC = () => {
                     </tr>
                   ) : (
                     filteredMaterials.map((m) => (
-                      <tr key={m.id} className="hover:bg-blue-50/30 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{m.code}</td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-slate-900">{m.name}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {m.size || 'Standard'} &bull; UOM: {m.uom} &bull; HSN: {m.hsnCode}
+                      <tr key={m.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-3 px-4 font-mono font-medium text-slate-900">{m.code}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-slate-900">{m.name}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {m.size || 'Standard'} • UOM: {m.uom} • HSN: {m.hsnCode}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4">
-                          <span className="crm-tag crm-tag--muted">
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
                             {m.category}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-blue-800 bg-blue-50/20 border-x border-blue-100 font-mono text-sm">
+                        <td className="py-3 px-4 text-center font-medium text-slate-900 bg-slate-50/70 border-x border-slate-200 font-mono text-sm tabular-nums">
                           {m.ownedAvailable}
                         </td>
-                        <td className="py-3.5 px-4 text-center font-mono font-medium text-purple-700">
+                        <td className="py-3 px-4 text-center font-mono font-medium text-slate-500 tabular-nums">
                           {m.ownedReserved}
                         </td>
-                        <td className="py-3.5 px-4 text-center font-mono font-medium text-slate-700">
+                        <td className="py-3 px-4 text-center font-mono font-medium text-slate-700 tabular-nums">
                           {m.ownedRented}
                         </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-amber-800 bg-amber-50/20 border-x border-amber-100 font-mono text-sm">
+                        <td className="py-3 px-4 text-center font-medium text-amber-900 bg-amber-50/50 border-x border-amber-200/60 font-mono text-sm tabular-nums">
                           {m.supplierTotal > 0 ? (
-                            <span className="text-amber-800 font-bold">{m.supplierTotal}</span>
+                            <span className="text-amber-800 font-medium">{m.supplierTotal}</span>
                           ) : (
                             <span className="text-slate-300 font-normal">0</span>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono font-semibold">
-                          <div>₹ {Number(m.defaultMonthlyRate).toFixed(2)} / mo</div>
-                          <div className="text-[10px] text-slate-400">
-                            ₹ {Number(m.defaultDailyRate).toFixed(2)} / day
+                        <td className="py-3 px-4 text-right font-mono font-medium text-slate-900 tabular-nums">
+                          <div>₹{Number(m.defaultMonthlyRate).toFixed(2)} / mo</div>
+                          <div className="text-[11px] text-slate-400">
+                            ₹{Number(m.defaultDailyRate).toFixed(2)} / day
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                           {isStoreOrAdmin ? (
                             <div className="inline-flex items-center space-x-1">
                               <button
                                 onClick={() => openAdjustStockModal(m)}
-                                className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                                title="Edit / Adjust Company Physical Stock"
+                                className="inline-flex items-center px-2 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                                title="Adjust Company Yard Stock"
                               >
-                                <Package className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                                <Package className="w-3.5 h-3.5 mr-1 text-slate-500" />
                                 <span>Stock</span>
                               </button>
                               <button
                                 onClick={() => openSupplierStockModal(m)}
-                                className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
-                                title="Edit / Adjust Supplier-Owned Stock"
+                                className="inline-flex items-center px-2 py-1 text-xs font-medium rounded border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+                                title="Adjust Supplier Stock"
                               >
-                                <Layers className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                                <Layers className="w-3.5 h-3.5 mr-1 text-amber-700" />
                                 <span>Supplier</span>
                               </button>
                               <button
                                 onClick={() => openEditMaterialModal(m)}
-                                className="inline-flex items-center p-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 transition-colors cursor-pointer"
+                                className="inline-flex items-center p-1.5 text-xs font-medium rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                                 title="Edit Material Specifications & Rates"
                               >
-                                <Edit2 className="w-3.5 h-3.5 text-slate-600" />
+                                <Edit2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[10px] text-slate-400 italic">Read-only</span>
+                            <span className="text-[11px] text-slate-400">Read-only</span>
                           )}
                         </td>
                       </tr>
@@ -878,56 +883,60 @@ export const InventoryPage: React.FC = () => {
       {/* 2. MODAL: Adjust Company Physical Stock */}
       {adjustStockMaterial && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 text-slate-800 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-5 border border-slate-200 text-slate-800 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <div className="flex items-center space-x-2">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-                  <Package className="w-5 h-5" />
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+                  <Package className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-base text-slate-900">Edit Company Physical Stock</h3>
-                  <p className="text-xs text-slate-500 font-mono font-bold text-blue-700">
-                    {adjustStockMaterial.code} &bull; {adjustStockMaterial.name}
+                  <h3 className="font-semibold text-sm text-slate-900">Edit company physical stock</h3>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">
+                    {adjustStockMaterial.code} • {adjustStockMaterial.name}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setAdjustStockMaterial(null)} className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors">
+              <button
+                onClick={() => setAdjustStockMaterial(null)}
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+            <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200/80 text-center">
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">In Yard Available</span>
-                <p className="text-base font-black text-blue-800 font-mono">{adjustStockMaterial.ownedAvailable} Nos</p>
+                <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider block">In yard available</span>
+                <p className="text-sm font-bold text-slate-900 font-mono mt-0.5 tabular-nums">{adjustStockMaterial.ownedAvailable} Nos</p>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">Reserved</span>
-                <p className="text-base font-black text-purple-700 font-mono">{adjustStockMaterial.ownedReserved} Nos</p>
+                <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider block">Reserved</span>
+                <p className="text-sm font-bold text-slate-700 font-mono mt-0.5 tabular-nums">{adjustStockMaterial.ownedReserved} Nos</p>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 font-semibold uppercase">On Rent (Sites)</span>
-                <p className="text-base font-black text-slate-700 font-mono">{adjustStockMaterial.ownedRented} Nos</p>
+                <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider block">On rent (sites)</span>
+                <p className="text-sm font-bold text-slate-700 font-mono mt-0.5 tabular-nums">{adjustStockMaterial.ownedRented} Nos</p>
               </div>
             </div>
 
-            <form onSubmit={handleAdjustStock} className="space-y-4 text-xs">
+            <form onSubmit={handleAdjustStock} className="space-y-3.5 text-xs">
               <div>
-                <label className="crm-label">Adjustment Mode</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="crm-label font-medium text-slate-600 mb-1.5 block">Adjustment mode</label>
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'SET_EXACT', label: 'Set Exact Count' },
-                    { id: 'ADD', label: 'Add (+) to Yard' },
-                    { id: 'SUBTRACT', label: 'Deduct (-) Scrapped' },
+                    { id: 'SET_EXACT', label: 'Set exact count' },
+                    { id: 'ADD', label: 'Add (+) to yard' },
+                    { id: 'SUBTRACT', label: 'Deduct (-) scrapped' },
                   ].map((mode) => (
                     <button
                       type="button"
                       key={mode.id}
                       onClick={() => setAdjustStockData({ ...adjustStockData, adjustmentType: mode.id as any })}
-                      className={`p-2 rounded-xl font-bold border transition-all text-center text-xs ${
+                      style={adjustStockData.adjustmentType === mode.id ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                      className={`py-2 px-2 rounded-lg font-medium transition-colors text-center text-xs cursor-pointer ${
                         adjustStockData.adjustmentType === mode.id
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          ? 'text-white shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {mode.label}
@@ -937,8 +946,8 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="crm-label">
-                  {adjustStockData.adjustmentType === 'SET_EXACT' ? 'New Total Available Quantity *' : 'Quantity to Adjust *'}
+                <label className="crm-label font-medium text-slate-700 mb-1 block">
+                  {adjustStockData.adjustmentType === 'SET_EXACT' ? 'New total available quantity *' : 'Quantity to adjust *'}
                 </label>
                 <input
                   type="number"
@@ -946,7 +955,7 @@ export const InventoryPage: React.FC = () => {
                   required
                   value={adjustStockData.quantity}
                   onChange={(e) => setAdjustStockData({ ...adjustStockData, quantity: Number(e.target.value) })}
-                  className="crm-control font-mono font-bold text-lg text-slate-900 bg-white"
+                  className="crm-control font-mono font-bold text-base text-slate-900 bg-white"
                 />
               </div>
 
@@ -960,13 +969,13 @@ export const InventoryPage: React.FC = () => {
                 const diff = calculated - current;
 
                 return (
-                  <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-200 flex items-center justify-between">
-                    <span className="font-semibold text-slate-700">Calculated Available:</span>
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/80 flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-600">Calculated available:</span>
                     <div className="flex items-center space-x-2">
-                      <span className="font-mono text-slate-500">{current} Nos</span>
+                      <span className="font-mono text-slate-500 tabular-nums">{current} Nos</span>
                       <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                      <span className="font-mono font-black text-blue-900 text-sm">{calculated} Nos</span>
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${diff >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">{calculated} Nos</span>
+                      <span className={`text-[10px] font-medium font-mono px-1.5 py-0.5 rounded border ${diff >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
                         {diff >= 0 ? `+${diff}` : `${diff}`}
                       </span>
                     </div>
@@ -975,14 +984,14 @@ export const InventoryPage: React.FC = () => {
               })()}
 
               <div>
-                <label className="crm-label">Reason / Note for Stock Ledger *</label>
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Reason / note for stock ledger *</label>
                 <input
                   type="text"
                   required
                   value={adjustStockData.reason}
                   onChange={(e) => setAdjustStockData({ ...adjustStockData, reason: e.target.value })}
                   placeholder="e.g. Physical yard recount, fabrication receipt, scrap write-off"
-                  className="crm-control bg-white"
+                  className="crm-control bg-white text-xs"
                 />
               </div>
 
@@ -990,17 +999,17 @@ export const InventoryPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setAdjustStockMaterial(null)}
-                  className="crm-btn-ghost"
+                  className="crm-btn-ghost text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="crm-btn-primary"
+                  className="crm-btn-primary text-xs"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>{submitting ? 'Updating Stock...' : 'Update Company Stock'}</span>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{submitting ? 'Updating...' : 'Update company stock'}</span>
                 </button>
               </div>
             </form>
@@ -1011,50 +1020,53 @@ export const InventoryPage: React.FC = () => {
       {/* 3. MODAL: Edit Supplier-Owned Stock */}
       {supplierStockMaterial && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 text-slate-800 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-5 border border-slate-200 text-slate-800 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <div className="flex items-center space-x-2">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-                  <Layers className="w-5 h-5" />
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+                  <Layers className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-base text-slate-900">Edit / Allocate Supplier Stock</h3>
-                  <p className="text-xs text-slate-500 font-mono font-bold text-amber-800">
-                    {supplierStockMaterial.code} &bull; {supplierStockMaterial.name}
+                  <h3 className="font-semibold text-sm text-slate-900">Edit / allocate supplier stock</h3>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">
+                    {supplierStockMaterial.code} • {supplierStockMaterial.name}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setSupplierStockMaterial(null)} className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors">
+              <button
+                onClick={() => setSupplierStockMaterial(null)}
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-xs space-y-1.5">
-              <span className="font-bold text-amber-900 block">Existing Supplier Stock for this item:</span>
+            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/80 text-xs space-y-1.5">
+              <span className="font-medium text-slate-600 block">Existing supplier stock for this item:</span>
               {supplierStockMaterial.balances && supplierStockMaterial.balances.some((b: any) => b.ownership === 'SUPPLIER_OWNED') ? (
                 <div className="space-y-1">
                   {supplierStockMaterial.balances
                     .filter((b: any) => b.ownership === 'SUPPLIER_OWNED')
                     .map((b: any) => (
-                      <div key={b.id} className="flex justify-between items-center bg-white px-2.5 py-1.5 rounded-lg border border-amber-100 font-mono">
-                        <span className="font-bold text-slate-800">{b.supplier?.name || b.supplier?.code || 'Supplier'}</span>
-                        <span className="text-amber-800 font-bold">{b.availableQty} Nos in yard &bull; {b.rentedOutQty} at sites</span>
+                      <div key={b.id} className="flex justify-between items-center bg-white px-2.5 py-1.5 rounded-md border border-slate-200 font-mono text-xs">
+                        <span className="font-medium text-slate-800">{b.supplier?.name || b.supplier?.code || 'Supplier'}</span>
+                        <span className="text-slate-600 font-semibold tabular-nums">{b.availableQty} Nos in yard • {b.rentedOutQty} at sites</span>
                       </div>
                     ))}
                 </div>
               ) : (
-                <p className="text-slate-500 italic">No supplier-owned stock currently registered for this material.</p>
+                <p className="text-slate-400 italic">No supplier-owned stock currently registered for this material.</p>
               )}
             </div>
 
-            <form onSubmit={handleAdjustSupplierStock} className="space-y-4 text-xs">
+            <form onSubmit={handleAdjustSupplierStock} className="space-y-3.5 text-xs">
               <div>
-                <label className="crm-label">Select Supplier *</label>
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Select supplier *</label>
                 <select
                   required
                   value={supplierStockData.supplierId}
                   onChange={(e) => setSupplierStockData({ ...supplierStockData, supplierId: e.target.value })}
-                  className="crm-control font-semibold bg-white"
+                  className="crm-control bg-white text-xs"
                 >
                   <option value="">-- Choose Supplier --</option>
                   {suppliers.map((s) => (
@@ -1066,21 +1078,22 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="crm-label">Adjustment Mode</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="crm-label font-medium text-slate-600 mb-1.5 block">Adjustment mode</label>
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'SET_EXACT', label: 'Set Exact Count' },
-                    { id: 'ADD', label: 'Add (+) to Yard' },
-                    { id: 'SUBTRACT', label: 'Return / Deduct (-)' },
+                    { id: 'SET_EXACT', label: 'Set exact count' },
+                    { id: 'ADD', label: 'Add (+) to yard' },
+                    { id: 'SUBTRACT', label: 'Return / deduct (-)' },
                   ].map((mode) => (
                     <button
                       type="button"
                       key={mode.id}
                       onClick={() => setSupplierStockData({ ...supplierStockData, adjustmentType: mode.id as any })}
-                      className={`p-2 rounded-xl font-bold border transition-all text-center text-xs ${
+                      style={supplierStockData.adjustmentType === mode.id ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                      className={`py-2 px-2 rounded-lg font-medium transition-colors text-center text-xs cursor-pointer ${
                         supplierStockData.adjustmentType === mode.id
-                          ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          ? 'text-white shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {mode.label}
@@ -1090,25 +1103,25 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="crm-label">Quantity (Nos) *</label>
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Quantity (Nos) *</label>
                 <input
                   type="number"
                   min="0"
                   required
                   value={supplierStockData.quantity}
                   onChange={(e) => setSupplierStockData({ ...supplierStockData, quantity: Number(e.target.value) })}
-                  className="crm-control font-mono font-bold text-lg text-amber-900 bg-white"
+                  className="crm-control font-mono font-bold text-base text-slate-900 bg-white"
                 />
               </div>
 
               <div>
-                <label className="crm-label">Remarks / Inward Ref</label>
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Remarks / inward reference</label>
                 <input
                   type="text"
                   value={supplierStockData.reason}
                   onChange={(e) => setSupplierStockData({ ...supplierStockData, reason: e.target.value })}
                   placeholder="e.g. Received from supplier gate, DC ref"
-                  className="crm-control bg-white"
+                  className="crm-control bg-white text-xs"
                 />
               </div>
 
@@ -1116,17 +1129,17 @@ export const InventoryPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSupplierStockMaterial(null)}
-                  className="crm-btn-ghost"
+                  className="crm-btn-ghost text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="crm-btn-primary bg-amber-600 hover:bg-amber-700"
+                  className="crm-btn-primary text-xs"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>{submitting ? 'Saving...' : 'Save Supplier Stock'}</span>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{submitting ? 'Saving...' : 'Save supplier stock'}</span>
                 </button>
               </div>
             </form>

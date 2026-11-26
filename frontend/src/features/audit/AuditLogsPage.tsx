@@ -47,28 +47,29 @@ export const AuditLogsPage: React.FC = () => {
       {/* Top Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Security & Operational Audit Trail</h2>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-              Immutable Log
+          <div className="flex items-center space-x-2.5">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Security & Operational Audit Trail</h1>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Immutable log
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Cryptographic ledger tracking all role activities, stock movements, dispatches, returns, invoices, and settlements
+          <p className="text-xs text-slate-500 mt-1">
+            System activity ledger tracking user operations, inventory dispatches, billing adjustments, and security records
           </p>
         </div>
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="crm-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="crm-card p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by actor name, action, entity, or reason..."
-            className="crm-control pl-9 text-xs"
+            placeholder="Search by actor, action, entity, reason..."
+            style={{ paddingLeft: '2.25rem' }}
+            className="crm-control !pl-9 text-xs"
           />
           {searchQuery && (
             <button
@@ -80,28 +81,30 @@ export const AuditLogsPage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center space-x-1 overflow-x-auto text-xs pb-1 md:pb-0">
+        <div className="flex items-center space-x-1.5 overflow-x-auto text-xs pb-1 md:pb-0">
           <button
             onClick={() => setSelectedEntity('ALL')}
-            className={`px-2.5 py-1 rounded-lg font-semibold transition-colors shrink-0 ${
+            style={selectedEntity === 'ALL' ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
               selectedEntity === 'ALL'
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            All Entities ({logs.length})
+            All entities ({logs.length})
           </button>
           {entityTypes.map((t) => (
             <button
               key={t}
               onClick={() => setSelectedEntity(t)}
-              className={`px-2.5 py-1 rounded-lg font-semibold transition-colors shrink-0 ${
+              style={selectedEntity === t ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
                 selectedEntity === t
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {t}
+              {t.charAt(0) + t.slice(1).toLowerCase()}
             </button>
           ))}
         </div>
@@ -110,48 +113,60 @@ export const AuditLogsPage: React.FC = () => {
       {/* Logs Table */}
       <div className="crm-card overflow-hidden">
         <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
             <tr>
-              <th className="p-3">Timestamp</th>
-              <th className="p-3">Actor / User</th>
-              <th className="p-3">Action</th>
-              <th className="p-3">Entity Type</th>
-              <th className="p-3">Audit Details / Reason</th>
-              <th className="p-3 text-right">State Snapshot</th>
+              <th className="py-3 px-4 font-medium">Timestamp</th>
+              <th className="py-3 px-4 font-medium">Actor / User</th>
+              <th className="py-3 px-4 font-medium">Action</th>
+              <th className="py-3 px-4 font-medium">Entity Type</th>
+              <th className="py-3 px-4 font-medium">Audit Details / Context</th>
+              <th className="py-3 px-4 text-right font-medium">State Snapshot</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
-            {filteredLogs.map((log) => (
-              <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
-                <td className="p-3 text-slate-500 font-mono text-[11px]">
-                  {new Date(log.createdAt).toLocaleString('en-GB')}
-                </td>
-                <td className="p-3">
-                  <div className="font-semibold text-slate-900">{log.user?.name || 'System Auto'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono">{log.user?.email || 'SYSTEM'}</div>
-                </td>
-                <td className="p-3">
-                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
-                    {log.action}
-                  </span>
-                </td>
-                <td className="p-3 font-medium text-slate-800">
-                  <span className="font-mono text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                    {log.entityType}
-                  </span>
-                </td>
-                <td className="p-3 text-slate-600 font-medium">{log.reason || 'N/A'}</td>
-                <td className="p-3 text-right">
-                  <button
-                    onClick={() => setSelectedLog(log)}
-                    className="crm-btn-ghost py-1 px-2.5 text-xs inline-flex items-center space-x-1"
-                  >
-                    <Terminal className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Inspect</span>
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {filteredLogs.map((log) => {
+              const action = (log.action || '').toUpperCase();
+              let badgeColor = 'bg-slate-100 text-slate-700 border-slate-200';
+              if (action.includes('CREATE') || action.includes('ONBOARD') || action.includes('NEW')) {
+                badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+              } else if (action.includes('UPDATE') || action.includes('EDIT')) {
+                badgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
+              } else if (action.includes('DELETE') || action.includes('REMOVE')) {
+                badgeColor = 'bg-rose-50 text-rose-700 border-rose-200';
+              }
+
+              return (
+                <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                    {new Date(log.createdAt).toLocaleString('en-GB')}
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <div className="font-medium text-slate-900">{log.user?.name || 'System auto'}</div>
+                    <div className="text-[11px] text-slate-400 font-mono">{log.user?.email || 'SYSTEM'}</div>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded border ${badgeColor}`}>
+                      {log.action}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className="font-mono text-[11px] text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                      {log.entityType}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-600 font-normal">{log.reason || 'N/A'}</td>
+                  <td className="py-3.5 px-4 text-right">
+                    <button
+                      onClick={() => setSelectedLog(log)}
+                      className="crm-btn-ghost text-xs hover:border-slate-300 transition-colors"
+                    >
+                      <Terminal className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Inspect</span>
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
             {filteredLogs.length === 0 && !loading && (
               <tr>
                 <td colSpan={6} className="p-8 text-center text-slate-400">
@@ -165,44 +180,49 @@ export const AuditLogsPage: React.FC = () => {
 
       {/* Inspect Modal */}
       {selectedLog && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="crm-card max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-slate-300 animate-in fade-in zoom-in duration-150">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-5 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center pb-3 border-b border-slate-200">
-              <div className="flex items-center space-x-2">
-                <Shield className="w-4 h-4 text-blue-600" />
-                <h3 className="font-bold text-sm text-slate-900">
-                  Audit Snapshot: {selectedLog.action} on {selectedLog.entityType}
-                </h3>
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+                  <Shield className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-sm text-slate-900">
+                    Audit snapshot: {selectedLog.action} on {selectedLog.entityType}
+                  </h3>
+                  <p className="text-xs text-slate-500">Recorded state at the moment of execution</p>
+                </div>
               </div>
               <button
                 onClick={() => setSelectedLog(null)}
-                className="text-slate-400 hover:text-slate-600 font-bold"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 ✕
               </button>
             </div>
-            <div className="mt-4 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <div className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-lg border border-slate-200/80">
                 <div>
-                  <span className="font-bold text-slate-500 block text-[10px] uppercase">Audit ID</span>
-                  <span className="font-mono text-slate-800">{selectedLog.id}</span>
+                  <span className="font-medium text-slate-500 block text-[10px] uppercase tracking-wider">Audit ID</span>
+                  <span className="font-mono text-slate-800 text-[11px]">{selectedLog.id}</span>
                 </div>
                 <div>
-                  <span className="font-bold text-slate-500 block text-[10px] uppercase">Timestamp</span>
-                  <span className="font-mono text-slate-800">
+                  <span className="font-medium text-slate-500 block text-[10px] uppercase tracking-wider">Timestamp</span>
+                  <span className="font-mono text-slate-800 text-[11px]">
                     {new Date(selectedLog.createdAt).toLocaleString('en-GB')}
                   </span>
                 </div>
                 <div className="col-span-2">
-                  <span className="font-bold text-slate-500 block text-[10px] uppercase">Reason / Context</span>
+                  <span className="font-medium text-slate-500 block text-[10px] uppercase tracking-wider">Reason / Context</span>
                   <span className="text-slate-800 font-medium">{selectedLog.reason || 'N/A'}</span>
                 </div>
               </div>
 
               {selectedLog.afterStateJson && (
                 <div>
-                  <span className="font-bold text-slate-700 block mb-1">Entity State Snapshot (JSON):</span>
-                  <pre className="p-3 bg-slate-950 text-emerald-400 rounded-xl text-[11px] overflow-x-auto font-mono max-h-80 border border-slate-800">
+                  <span className="font-semibold text-slate-700 block mb-1.5 text-xs">Entity state snapshot (JSON):</span>
+                  <pre className="p-3 bg-slate-900 text-slate-200 rounded-lg text-[11px] overflow-x-auto font-mono max-h-80 border border-slate-800">
                     {(() => {
                       try {
                         return JSON.stringify(JSON.parse(selectedLog.afterStateJson), null, 2);
@@ -214,10 +234,10 @@ export const AuditLogsPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex justify-end pt-2">
+              <div className="flex justify-end pt-2 border-t border-slate-100">
                 <button
                   onClick={() => setSelectedLog(null)}
-                  className="crm-btn-ghost"
+                  className="crm-btn-ghost text-xs"
                 >
                   Close
                 </button>

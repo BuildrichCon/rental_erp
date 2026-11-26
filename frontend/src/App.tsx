@@ -68,7 +68,12 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ToastProvider>
-          <BrowserRouter>
+          <BrowserRouter
+            future={{
+              v7_startTransition: true,
+              v7_relativeSplatPath: true,
+            }}
+          >
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/challan-view/:id" element={<PublicChallanViewPage />} />

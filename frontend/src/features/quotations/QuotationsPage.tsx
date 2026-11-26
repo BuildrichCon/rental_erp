@@ -279,26 +279,26 @@ export const QuotationsPage: React.FC = () => {
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-10">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5 no-print">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Rental Quotations & Rate Proposals</h1>
-            <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-200">
-              Rental & Sales Dept
+          <div className="flex items-center space-x-3">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Quotations & Rate Proposals</h1>
+            <span className="text-xs font-mono font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
+              Commercials
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Prepare, share, and track commercial rental quotations with auto-conversion to Rental Deals upon client acceptance.
+          <p className="text-xs text-slate-500 mt-1">
+            Prepare, share, and track commercial rental quotations with auto-conversion to Rental Deals upon client acceptance
           </p>
         </div>
 
-        <div className="flex items-center space-x-2.5">
+        <div className="flex items-center space-x-2">
           {activeTab !== 'LIST' && (
             <button
               onClick={() => setActiveTab('LIST')}
-              className="crm-btn-ghost text-xs bg-white border border-slate-200"
+              className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              Back to Quotations List
+              <span>Back to list</span>
             </button>
           )}
 
@@ -308,17 +308,17 @@ export const QuotationsPage: React.FC = () => {
                 resetForm();
                 setActiveTab('CREATE');
               }}
-              className="crm-btn-primary flex items-center space-x-1.5 text-xs"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              <span>+ Create Quotation</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create quotation</span>
             </button>
           )}
 
           {activeTab === 'PREVIEW' && (
             <button
               onClick={() => window.print()}
-              className="crm-btn-primary flex items-center space-x-1.5 text-xs bg-slate-800 hover:bg-slate-900"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Download PDF</span>
@@ -331,7 +331,7 @@ export const QuotationsPage: React.FC = () => {
       {activeTab === 'LIST' && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[240px]">
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
               <input
@@ -339,63 +339,64 @@ export const QuotationsPage: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search quotation no, customer, site..."
-                className="crm-control text-xs pl-8"
+                className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
               />
             </div>
 
             <div className="flex items-center space-x-2">
-              <span className="text-xs text-slate-500 font-semibold">Status:</span>
+              <span className="text-xs text-slate-500 font-medium">Status:</span>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="crm-control text-xs w-36"
+                className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-slate-400"
               >
-                <option value="ALL">All Statuses</option>
+                <option value="ALL">All statuses</option>
                 <option value="DRAFT">Draft</option>
-                <option value="SHARED">Shared with Client</option>
-                <option value="ACCEPTED">Accepted (Deal Created)</option>
+                <option value="SHARED">Shared with client</option>
+                <option value="ACCEPTED">Accepted (Deal created)</option>
                 <option value="REJECTED">Rejected</option>
               </select>
 
               <button
                 onClick={() => refetch()}
-                className="crm-btn-ghost text-xs p-2 border border-slate-200"
+                className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
                 title="Refresh quotations"
               >
-                <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-slate-900' : ''}`} />
               </button>
             </div>
           </div>
 
           {/* Quotations Table */}
-          <div className="crm-card overflow-hidden shadow-xs">
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                    <th className="p-3.5">Quotation No</th>
-                    <th className="p-3.5">Date & Validity</th>
-                    <th className="p-3.5">Client / Lead</th>
-                    <th className="p-3.5">Site Location</th>
-                    <th className="p-3.5 text-right">Est. Monthly Total</th>
-                    <th className="p-3.5 text-center">Status</th>
-                    <th className="p-3.5 text-right">Actions</th>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                    <th className="py-2.5 px-4">Quotation No</th>
+                    <th className="py-2.5 px-4">Date & Validity</th>
+                    <th className="py-2.5 px-4">Client / Lead</th>
+                    <th className="py-2.5 px-4">Site Location</th>
+                    <th className="py-2.5 px-4 text-right">Est. Monthly Total</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
+                <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-slate-400">
+                      <td colSpan={7} className="py-10 text-center text-slate-400">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                         Loading commercial quotations...
                       </td>
                     </tr>
                   ) : filteredQuotations.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-12 text-center text-slate-400">
-                        <FileText className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                        <div className="font-semibold text-slate-700">No rental quotations found</div>
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
+                        <FileText className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                        <div className="font-semibold text-slate-700 text-xs">No rental quotations found</div>
                         <p className="text-xs text-slate-400 mt-1">
-                          Click "+ Create Quotation" above to prepare your first itemized rental rate proposal.
+                          Click "Create quotation" above to prepare your first itemized rental rate proposal.
                         </p>
                       </td>
                     </tr>
@@ -403,69 +404,75 @@ export const QuotationsPage: React.FC = () => {
                     filteredQuotations.map((q) => {
                       const isAccepted = q.status === 'ACCEPTED';
                       return (
-                        <tr key={q.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="p-3.5 font-mono font-bold text-blue-700">
+                        <tr key={q.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3 px-4 font-mono font-medium text-slate-900">
                             {q.quotationNumber}
                           </td>
 
-                          <td className="p-3.5">
-                            <div className="font-semibold text-slate-900">
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-slate-900">
                               {new Date(q.quotationDate).toLocaleDateString('en-GB')}
                             </div>
-                            <div className="text-[10px] text-slate-400">
-                              Valid till: {new Date(q.validUntilDate).toLocaleDateString('en-GB')}
+                            <div className="text-[11px] text-slate-400 font-mono">
+                              Valid: {new Date(q.validUntilDate).toLocaleDateString('en-GB')}
                             </div>
                           </td>
 
-                          <td className="p-3.5">
-                            <div className="font-bold text-slate-900">
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-slate-900">
                               {q.customer?.legalName || q.lead?.customerName || 'Direct Client'}
                             </div>
-                            <div className="text-[10px] text-slate-500">
+                            <div className="text-[11px] text-slate-500 font-mono">
                               {q.customer?.customerCode || (q.lead ? `Lead: ${q.lead.leadNumber}` : '')}
                             </div>
                           </td>
 
-                          <td className="p-3.5 text-slate-600 max-w-xs truncate">
-                            {q.siteAddress || 'Yard / Customer Scope'}
+                          <td className="py-3 px-4 text-slate-500 max-w-xs truncate">
+                            {q.siteAddress || 'Yard scope'}
                           </td>
 
-                          <td className="p-3.5 text-right font-mono font-bold text-slate-900">
-                            ₹ {Number(q.totalEstimatedAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          <td className="py-3 px-4 text-right font-mono font-medium text-slate-900 tabular-nums">
+                            ₹{Number(q.totalEstimatedAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
 
-                          <td className="p-3.5 text-center">
+                          <td className="py-3 px-4 text-center">
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
                                 q.status === 'ACCEPTED'
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                   : q.status === 'SHARED'
                                   ? 'bg-blue-50 text-blue-700 border-blue-200'
                                   : q.status === 'REJECTED'
                                   ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
                               }`}
                             >
-                              {q.status}
+                              {q.status === 'ACCEPTED'
+                                ? 'Accepted'
+                                : q.status === 'SHARED'
+                                ? 'Shared'
+                                : q.status === 'REJECTED'
+                                ? 'Rejected'
+                                : 'Draft'}
                             </span>
                           </td>
 
-                          <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                          <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                             <button
                               onClick={() => {
                                 setSelectedQuotation(q);
                                 setActiveTab('PREVIEW');
                               }}
-                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
+                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded transition-colors cursor-pointer"
                               title="View and print official quotation"
                             >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>View / Print</span>
+                              <Eye className="w-3.5 h-3.5 text-slate-500" />
+                              <span>View</span>
                             </button>
 
                             <button
                               onClick={() => setShareModalQuotation(q)}
-                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-xs cursor-pointer"
+                              className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition-colors cursor-pointer"
                               title="Share via WhatsApp or Email"
                             >
                               <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
@@ -476,22 +483,11 @@ export const QuotationsPage: React.FC = () => {
                               <button
                                 onClick={() => acceptMutation.mutate(q.id)}
                                 disabled={acceptMutation.isPending}
-                                className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs cursor-pointer"
+                                className="inline-flex items-center space-x-1 py-1 px-2.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors cursor-pointer"
                                 title="Client Accepted: Automatically convert this quotation into an active Rental Deal"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Accept & Create Deal</span>
-                              </button>
-                            )}
-
-                            {q.status === 'DRAFT' && (
-                              <button
-                                onClick={() => statusMutation.mutate({ id: q.id, status: 'SHARED' })}
-                                className="inline-flex items-center space-x-1 py-1 px-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                                title="Mark as shared with customer"
-                              >
-                                <Send className="w-3 h-3" />
-                                <span>Mark Shared</span>
+                                <span>Accept</span>
                               </button>
                             )}
                           </td>
@@ -502,14 +498,14 @@ export const QuotationsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
 
-            <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
-              <div>
-                Showing <strong>{filteredQuotations.length}</strong> quotation(s)
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Rule: Accepted quotations automatically instantiate draft Rental Deals with preserved itemized rates.
-              </div>
+          <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
+            <div>
+              Showing <strong>{filteredQuotations.length}</strong> quotation(s)
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Rule: Accepted quotations automatically instantiate draft Rental Deals with preserved itemized rates.
             </div>
           </div>
         </div>

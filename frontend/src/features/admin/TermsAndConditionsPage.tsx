@@ -151,110 +151,108 @@ export const TermsAndConditionsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                Terms, Conditions & Bank Details
-              </h1>
-              <p className="text-xs text-slate-500">
-                Admin Control: Customize legal terms, return conditions, and official company bank account details for Challans & Invoices
-              </p>
-            </div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              Terms, Conditions & Bank Details
+            </h1>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+              Company legal & accounts
+            </span>
           </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Customize legal terms, return conditions, and official company bank account details for Challans & Invoices
+          </p>
         </div>
 
         <div className="flex items-center space-x-2">
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="crm-btn-ghost text-xs text-slate-600 border border-slate-200 hover:bg-slate-50 inline-flex items-center space-x-1.5 py-2 px-3"
+            className="crm-btn-ghost text-xs"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset to Default</span>
+            <span>Reset to default</span>
           </button>
 
           <button
             type="button"
             onClick={handleSave}
             disabled={updateSettingsMutation.isPending}
-            className="crm-btn-primary text-xs inline-flex items-center space-x-1.5 py-2 px-4 shadow-sm"
+            className="crm-btn-primary text-xs flex items-center space-x-1.5"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{updateSettingsMutation.isPending ? 'Saving...' : 'Save All Changes'}</span>
+            <span>{updateSettingsMutation.isPending ? 'Saving...' : 'Save all changes'}</span>
           </button>
         </div>
       </div>
 
       {/* Active Company Banner */}
-      <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
+      <div className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
         <div className="flex items-center space-x-2.5">
-          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-xs">
+          <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 border border-slate-200/60 flex items-center justify-center font-bold text-xs">
             <Building className="w-4 h-4" />
           </div>
           <div className="text-xs">
-            <span className="font-semibold text-slate-800">Active Company Workspace: </span>
-            <strong className="text-blue-700">{user?.currentCompany?.legalName}</strong> ({user?.currentCompany?.code})
+            <span className="font-normal text-slate-500">Active company workspace: </span>
+            <strong className="text-slate-900 font-semibold">{user?.currentCompany?.legalName}</strong> ({user?.currentCompany?.code})
           </div>
         </div>
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-          Admin Config
+        <span className="crm-tag crm-tag--ok text-[10px]">
+          Admin config
         </span>
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex items-center space-x-2 border-b border-slate-200 overflow-x-auto">
+      <div className="flex items-center space-x-1 border-b border-slate-200 overflow-x-auto text-xs">
         <button
           type="button"
           onClick={() => setActiveTab('BRANDING')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
+          className={`pb-2.5 px-3.5 text-xs font-medium inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'BRANDING'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-slate-900 text-slate-900 font-semibold'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <ImageIcon className="w-4 h-4" />
-          <span>Company Logo & App Icon</span>
+          <ImageIcon className="w-3.5 h-3.5" />
+          <span>Company logo & app icon</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('CHALLAN')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
+          className={`pb-2.5 px-3.5 text-xs font-medium inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'CHALLAN'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-slate-900 text-slate-900 font-semibold'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Truck className="w-4 h-4" />
-          <span>Delivery Challan Terms</span>
+          <Truck className="w-3.5 h-3.5" />
+          <span>Delivery challan terms</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('INVOICE')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
+          className={`pb-2.5 px-3.5 text-xs font-medium inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'INVOICE'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-slate-900 text-slate-900 font-semibold'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Receipt className="w-4 h-4" />
-          <span>Invoice Payment Terms</span>
+          <Receipt className="w-3.5 h-3.5" />
+          <span>Invoice payment terms</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('BANK')}
-          className={`pb-2.5 px-4 text-xs font-bold inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap ${
+          className={`pb-2.5 px-3.5 text-xs font-medium inline-flex items-center space-x-2 border-b-2 transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'BANK'
-              ? 'border-blue-600 text-blue-600'
+              ? 'border-slate-900 text-slate-900 font-semibold'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Landmark className="w-4 h-4" />
-          <span>Company Bank Account Details</span>
+          <Landmark className="w-3.5 h-3.5" />
+          <span>Company bank account details</span>
         </button>
       </div>
 
@@ -317,10 +315,10 @@ export const TermsAndConditionsPage: React.FC = () => {
                     <label className="text-[11px] font-semibold text-slate-700 block">
                       Option A: Upload Image File (PNG, JPG, SVG, WebP)
                     </label>
-                    <label className="flex items-center justify-center px-4 py-3 border-2 border-dashed border-blue-300 hover:border-blue-500 bg-white hover:bg-blue-50/40 rounded-xl cursor-pointer transition-colors group">
-                      <div className="flex items-center space-x-2 text-blue-600 group-hover:text-blue-700 text-xs font-semibold">
-                        <Upload className="w-4 h-4" />
-                        <span>Click to Select & Upload Logo</span>
+                    <label className="flex items-center justify-center px-4 py-3 border border-dashed border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50/70 rounded-lg cursor-pointer transition-colors group">
+                      <div className="flex items-center space-x-2 text-slate-700 group-hover:text-slate-900 text-xs font-medium">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Click to select & upload logo</span>
                       </div>
                       <input
                         type="file"
@@ -399,10 +397,10 @@ export const TermsAndConditionsPage: React.FC = () => {
                     <label className="text-[11px] font-semibold text-slate-700 block">
                       Upload Square App Icon (PNG, SVG, JPG, ICO)
                     </label>
-                    <label className="flex items-center justify-center px-4 py-2.5 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/40 rounded-xl cursor-pointer transition-colors group">
-                      <div className="flex items-center space-x-2 text-indigo-600 group-hover:text-indigo-700 text-xs font-semibold">
-                        <Upload className="w-4 h-4" />
-                        <span>Upload Square App Icon</span>
+                    <label className="flex items-center justify-center px-4 py-2.5 border border-dashed border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50/70 rounded-lg cursor-pointer transition-colors group">
+                      <div className="flex items-center space-x-2 text-slate-700 group-hover:text-slate-900 text-xs font-medium">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Upload square app icon</span>
                       </div>
                       <input
                         type="file"
@@ -650,24 +648,24 @@ export const TermsAndConditionsPage: React.FC = () => {
               </div>
 
               {/* Sidebar Rail Preview Simulation */}
-              <div className="p-3 bg-slate-900 text-white rounded-xl space-y-2">
-                <div className="text-[10px] uppercase font-bold text-slate-400">Sidebar Top-Left Corner Preview</div>
-                <div className="flex items-center space-x-2.5 p-2 bg-slate-800/80 rounded-lg border border-slate-700/60 max-w-[220px]">
+              <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg space-y-2">
+                <div className="text-[10px] uppercase font-medium text-slate-500">Sidebar top-left corner preview</div>
+                <div className="flex items-center space-x-2.5 p-2 bg-white rounded-lg border border-slate-200 max-w-[220px] shadow-2xs">
                   {branding.iconUrl || branding.logoUrl ? (
                     <img
                       src={branding.iconUrl || branding.logoUrl}
                       alt="App Icon"
-                      className="w-7 h-7 rounded-lg object-contain bg-white p-0.5"
+                      className="w-7 h-7 rounded-md object-contain bg-white p-0.5 border border-slate-100"
                     />
                   ) : (
-                    <div className="w-7 h-7 rounded-lg bg-blue-600 text-white font-black flex items-center justify-center text-xs">
+                    <div className="w-7 h-7 rounded-md crm-theme-badge font-bold flex items-center justify-center text-xs">
                       {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
                     </div>
                   )}
-                  <span className="font-extrabold text-xs tracking-tight truncate">
+                  <span className="font-semibold text-xs tracking-tight text-slate-900 truncate">
                     {user?.currentCompany?.code || 'BUILDRICH'}
                   </span>
-                  <span className="text-[9px] font-bold px-1 py-0.2 bg-blue-500/20 text-blue-400 border border-blue-400/30 rounded">
+                  <span className="text-[9px] font-medium px-1.5 py-0.2 bg-slate-100 text-slate-700 border border-slate-200 rounded">
                     ERP
                   </span>
                 </div>

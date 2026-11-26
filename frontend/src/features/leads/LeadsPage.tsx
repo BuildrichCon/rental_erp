@@ -466,59 +466,64 @@ export const LeadsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
-      {/* Page Header matching CRM design */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">Leads & Enquiries Pipeline</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Capture scaffolding inquiries, check real-time yard stock availability, and qualify prospects.
+          <div className="flex items-center space-x-3">
+            <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Leads & Inquiries</h1>
+            <span className="text-xs font-mono font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
+              Pipeline
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Capture scaffolding inquiries, inspect yard stock availability, and qualify prospects
           </p>
         </div>
-        <div className="flex items-center space-x-2.5">
+        <div className="flex items-center space-x-2">
           <button
             type="button"
             onClick={fetchLeads}
-            className="crm-btn-icon"
-            title="Refresh Leads Pipeline"
-            aria-label="Refresh Leads Pipeline"
+            className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
+            title="Refresh leads"
+            aria-label="Refresh leads"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
           <button
             type="button"
             onClick={() => setShowQuotationsModal(true)}
-            className="crm-btn-ghost text-xs"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
           >
-            <FileText className="w-3.5 h-3.5 text-blue-600" />
-            <span>Quotations & Rates</span>
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
+            <span>Quotations</span>
           </button>
           <button
             type="button"
             onClick={handleOpenCreateModal}
-            className="crm-btn-primary text-xs"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New Lead</span>
+            <span>New lead</span>
           </button>
         </div>
       </div>
 
-      {/* CRM Toolbar matching reference CRM */}
-      <div className="crm-card p-3 flex flex-wrap items-center gap-3">
+      {/* Filter and Search Bar */}
+      <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center gap-3">
         {/* Search input with icon and clear button */}
         <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search lead no, organization, contact, phone, location..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+            className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-8 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+              className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-medium"
             >
               ×
             </button>
@@ -530,24 +535,24 @@ export const LeadsPage: React.FC = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+            className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-slate-400"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="NEW">NEW</option>
-            <option value="CONTACTED">CONTACTED</option>
-            <option value="QUALIFIED">QUALIFIED</option>
-            <option value="WON">WON (Converted)</option>
-            <option value="LOST">LOST</option>
+            <option value="ALL">All statuses</option>
+            <option value="NEW">New</option>
+            <option value="CONTACTED">Contacted</option>
+            <option value="QUALIFIED">Qualified</option>
+            <option value="WON">Won (Converted)</option>
+            <option value="LOST">Lost</option>
           </select>
 
           <select
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer focus:bg-white focus:outline-none focus:border-blue-600"
+            className="bg-white border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-slate-400"
           >
-            <option value="ALL">All Sources</option>
-            <option value="DIRECT_VISIT">Direct Visit</option>
-            <option value="PHONE_CALL">Phone Call</option>
+            <option value="ALL">All sources</option>
+            <option value="DIRECT_VISIT">Direct visit</option>
+            <option value="PHONE_CALL">Phone call</option>
             <option value="INDIAMART">IndiaMART</option>
             <option value="JUSTDIAL">JustDial</option>
             <option value="WEBSITE">Website</option>
@@ -555,32 +560,32 @@ export const LeadsPage: React.FC = () => {
           </select>
         </div>
 
-        <div className="text-xs font-semibold text-slate-500 pl-1">
+        <div className="text-xs text-slate-500 pl-1 font-mono">
           Showing <strong>{filteredLeads.length}</strong> {filteredLeads.length === 1 ? 'lead' : 'leads'}
         </div>
       </div>
 
       {/* Leads Table Container */}
-      <div className="crm-card overflow-hidden">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[760px] border-collapse">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
-                <th className="py-3 px-4">Lead No</th>
-                <th className="py-3 px-4">Organization / Prospect</th>
-                <th className="py-3 px-4">Contact Person</th>
-                <th className="py-3 px-4">Site Location</th>
-                <th className="py-3 px-4">Material Requirements & Stock</th>
-                <th className="py-3 px-4">KYC Documents</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <th className="py-2.5 px-4">Lead No</th>
+                <th className="py-2.5 px-4">Organization / Prospect</th>
+                <th className="py-2.5 px-4">Contact Person</th>
+                <th className="py-2.5 px-4">Site Location</th>
+                <th className="py-2.5 px-4">Material Requirements</th>
+                <th className="py-2.5 px-4">KYC Documents</th>
+                <th className="py-2.5 px-4">Status</th>
+                <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="text-center py-10 text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-blue-600" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                     Loading leads pipeline...
                   </td>
                 </tr>
@@ -588,10 +593,10 @@ export const LeadsPage: React.FC = () => {
                 <tr>
                   <td colSpan={8} className="text-center py-16 px-4">
                     <div className="max-w-sm mx-auto flex flex-col items-center">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mb-3 shadow-2xs">
-                        <Users className="w-6 h-6 text-blue-600" />
+                      <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center mb-3 text-slate-500">
+                        <Users className="w-5 h-5" />
                       </div>
-                      <div className="text-sm font-bold text-slate-800">No leads found</div>
+                      <div className="text-xs font-semibold text-slate-900">No leads found</div>
                       <p className="text-xs text-slate-500 mt-1 mb-4 leading-relaxed">
                         {searchQuery || statusFilter !== 'ALL' || sourceFilter !== 'ALL'
                           ? 'No prospect leads match your current search query or status filters.'
@@ -605,18 +610,18 @@ export const LeadsPage: React.FC = () => {
                             setStatusFilter('ALL');
                             setSourceFilter('ALL');
                           }}
-                          className="crm-btn-ghost text-xs"
+                          className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
                         >
-                          Clear Filters
+                          Clear filters
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={handleOpenCreateModal}
-                          className="crm-btn-primary text-xs"
+                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>New Lead</span>
+                          <span>New lead</span>
                         </button>
                       )}
                     </div>
@@ -632,92 +637,100 @@ export const LeadsPage: React.FC = () => {
                     <tr
                       key={l.id}
                       onClick={() => handleOpenLeadDetail(l)}
-                      className="hover:bg-blue-50/30 cursor-pointer transition-colors"
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{l.leadNumber}</td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900">{l.customerName}</div>
-                        <div className="text-[10px] text-slate-400 font-medium">{l.source}</div>
+                      <td className="py-3 px-4 font-mono font-medium text-slate-900">{l.leadNumber}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">{l.customerName}</div>
+                        <div className="text-[11px] text-slate-400 capitalize">{l.source?.toLowerCase()?.replace('_', ' ')}</div>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800">{l.contactPerson}</div>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-800">{l.contactPerson}</div>
                         <div className="text-[11px] text-slate-500 font-mono">{l.contactPhone}</div>
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 truncate max-w-xs">{l.siteAddress}</td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-4 text-slate-500 truncate max-w-xs">{l.siteAddress}</td>
+                      <td className="py-3 px-4">
                         {hasItems ? (
                           <div className="flex items-center space-x-1.5">
-                            <span className="font-bold text-slate-800">{reqs.length} items</span>
+                            <span className="font-mono font-medium text-slate-800">{reqs.length} items</span>
                             {allAvailable ? (
-                              <span className="crm-tag crm-tag--ok">
-                                <CheckCircle2 className="w-3 h-3 mr-0.5" /> Stock Ready
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Ready
                               </span>
                             ) : (
-                              <span className="crm-tag crm-tag--warn">
-                                <AlertTriangle className="w-3 h-3 mr-0.5" /> Shortage
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                                Shortage
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic text-[11px]">Click to add items</span>
+                          <span className="text-slate-400 text-[11px]">No items specified</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                         {l.status === 'WON' && (l.customer?.id || l.customerId) ? (
                           l.isDocsVerified ? (
                             <button
                               type="button"
                               onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
-                              className="crm-tag crm-tag--ok hover:bg-emerald-100 border border-emerald-300 transition-colors cursor-pointer flex items-center space-x-1"
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                               title="Click to view verified KYC documents"
                             >
-                              <CheckCircle2 className="w-3 h-3 mr-0.5 text-emerald-600" />
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                               <span>Verified</span>
-                              <Eye className="w-3 h-3 ml-0.5 text-emerald-700" />
                             </button>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
-                              className="crm-tag crm-tag--warn hover:bg-amber-100 border border-amber-300 transition-colors cursor-pointer flex items-center space-x-1"
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
                               title="Click to view and upload missing KYC documents"
                             >
-                              <AlertTriangle className="w-3 h-3 mr-0.5" />
+                              <AlertTriangle className="w-3 h-3 text-amber-600" />
                               <span>Pending ({l.missingDocs?.length || 0})</span>
-                              <Eye className="w-3 h-3 ml-0.5 text-amber-700" />
                             </button>
                           )
                         ) : (
-                          <span className="text-[11px] text-slate-400 italic">Verify after convert</span>
+                          <span className="text-[11px] text-slate-400">Post-conversion</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-4">
                         <span
-                          className={`crm-tag ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
                             l.status === 'WON'
-                              ? 'crm-tag--ok'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : l.status === 'QUALIFIED'
-                              ? 'crm-tag--accent'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : l.status === 'LOST'
-                              ? 'crm-tag--bad'
-                              : 'crm-tag--muted'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
                           }`}
                         >
-                          {l.status}
+                          {l.status === 'WON'
+                            ? 'Won'
+                            : l.status === 'QUALIFIED'
+                            ? 'Qualified'
+                            : l.status === 'LOST'
+                            ? 'Lost'
+                            : l.status === 'CONTACTED'
+                            ? 'Contacted'
+                            : 'New'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                         <button
+                          type="button"
                           onClick={() => handleOpenLeadDetail(l)}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                          className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                           Inspect
                         </button>
 
                         {l.status !== 'WON' ? (
                           <button
+                            type="button"
                             onClick={() => handleConvert(l.id)}
-                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-colors"
+                            className="px-2.5 py-1 text-xs font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
                           >
                             Convert
                           </button>
@@ -726,6 +739,7 @@ export const LeadsPage: React.FC = () => {
                             const isReadyForDeal = allAvailable && l.isDocsVerified;
                             return (
                               <button
+                                type="button"
                                 onClick={() => {
                                   if (isReadyForDeal) {
                                     navigate('/deals');
@@ -739,13 +753,13 @@ export const LeadsPage: React.FC = () => {
                                   }
                                 }}
                                 disabled={!isReadyForDeal}
-                                className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg shadow-sm transition-all ${
+                                className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-medium rounded transition-colors ${
                                   isReadyForDeal
-                                    ? 'bg-blue-600 text-white hover:bg-blue-700 cursor-pointer animate-pulse'
-                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
+                                    ? 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
+                                    : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
                                 }`}
                               >
-                                {!isReadyForDeal && <Lock className="w-3 h-3 mr-0.5 text-slate-400" />}
+                                {!isReadyForDeal && <Lock className="w-3 h-3 text-slate-400 mr-0.5" />}
                                 <span>Deal</span>
                                 <ArrowRight className="w-3 h-3" />
                               </button>

@@ -60,6 +60,7 @@ const updateCompanySchema = z.object({
   inPrefix: z.string().optional(),
   logoUrl: z.string().nullable().optional(),
   iconUrl: z.string().nullable().optional(),
+  themeColor: z.string().optional(),
   termsAndConditions: z.string().optional(),
   bankName: z.string().optional(),
   bankBranch: z.string().optional(),

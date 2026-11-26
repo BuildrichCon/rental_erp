@@ -141,14 +141,14 @@ export const CreatePickerModal: React.FC<CreatePickerModalProps> = ({ isOpen, on
         aria-labelledby="create-picker-title"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/60">
+        <div className="flex items-center justify-between py-3.5 px-5 border-b border-slate-200/80 bg-slate-50/50">
           <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-              <PlusCircle className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+              <PlusCircle className="w-4 h-4" />
             </div>
             <div>
-              <h2 id="create-picker-title" className="text-base font-bold text-slate-900">
-                Create New Record
+              <h2 id="create-picker-title" className="text-sm font-semibold text-slate-900">
+                Create new record
               </h2>
               <p className="text-xs text-slate-500">Choose a record type to get started</p>
             </div>
@@ -156,7 +156,7 @@ export const CreatePickerModal: React.FC<CreatePickerModalProps> = ({ isOpen, on
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -164,7 +164,7 @@ export const CreatePickerModal: React.FC<CreatePickerModalProps> = ({ isOpen, on
         </div>
 
         {/* Options List */}
-        <div className="p-4 space-y-2 max-h-[65vh] overflow-y-auto">
+        <div className="p-3.5 space-y-1.5 max-h-[65vh] overflow-y-auto">
           {availableOptions.map((opt) => {
             const Icon = opt.icon;
             return (
@@ -172,32 +172,30 @@ export const CreatePickerModal: React.FC<CreatePickerModalProps> = ({ isOpen, on
                 key={opt.id}
                 type="button"
                 onClick={() => handleSelect(opt.route)}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 hover:shadow-sm transition-all flex items-center justify-between group cursor-pointer bg-white"
+                className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 transition-all flex items-center justify-between group cursor-pointer bg-white"
               >
-                <div className="flex items-center space-x-3.5 min-w-0">
-                  <div
-                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${opt.iconBg} ${opt.iconColor}`}
-                  >
-                    <Icon className="w-5 h-5" />
+                <div className="flex items-center space-x-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg border border-slate-200/60 bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 transition-colors">
+                    <div className="text-xs font-medium text-slate-900 group-hover:text-slate-950 transition-colors">
                       {opt.label}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate mt-0.5">{opt.description}</div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
               </button>
             );
           })}
         </div>
 
         {/* Footer */}
-        <div className="p-3 px-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
+        <div className="py-2.5 px-5 border-t border-slate-200/70 bg-slate-50/50 flex items-center justify-between text-xs text-slate-500">
           <span>Role permissions applied</span>
           <span className="font-mono text-[11px]">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-600 shadow-2xs">Esc</kbd> to close
+            <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 shadow-2xs">Esc</kbd> to close
           </span>
         </div>
       </div>
