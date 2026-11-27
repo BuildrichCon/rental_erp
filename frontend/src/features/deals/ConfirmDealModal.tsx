@@ -91,99 +91,101 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
   const canConfirm = Boolean(rentAgreement?.key && workOrder?.key);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-slate-200 animate-in fade-in zoom-in-95 duration-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full border border-slate-200 animate-in fade-in zoom-in-95 duration-150 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex justify-between items-start p-5 border-b border-slate-100 bg-slate-50/70">
+        <div className="flex justify-between items-start px-5 py-4 border-b border-slate-200 bg-white">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+              <span className="font-mono text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
                 {deal.dealNumber}
               </span>
-              <h3 className="font-extrabold text-base text-slate-900">Confirm Deal & Agreement</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Confirm deal & agreement</h3>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Client: <strong className="text-slate-800">{deal.customer?.legalName || deal.customerName}</strong> &bull; Site: {deal.siteAddress}
+              Client: <span className="font-medium text-slate-700">{deal.customer?.legalName || deal.customerName}</span> &bull; Site: {deal.siteAddress}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto space-y-5">
+        <div className="p-5 overflow-y-auto space-y-4">
           {/* Workflow forward indicator banner */}
           <div
-            className={`p-4 rounded-xl border flex items-start space-x-3 ${
+            className={`p-3.5 rounded-lg border flex items-start space-x-3 ${
               isZeroDeposit
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                : 'bg-amber-50 border-amber-200 text-amber-950'
+                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50/70 border-amber-200 text-amber-900'
             }`}
           >
-            <div className="w-8 h-8 rounded-lg bg-white/80 border border-current/20 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-7 h-7 rounded-md bg-white border border-current/20 flex items-center justify-center shrink-0 mt-0.5">
               {isZeroDeposit ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               ) : (
-                <ShieldAlert className="w-5 h-5 text-amber-600" />
+                <ShieldAlert className="w-4 h-4 text-amber-600" />
               )}
             </div>
-            <div className="flex-1 text-xs space-y-1">
-              <div className="font-bold uppercase tracking-wider text-[11px]">
+            <div className="flex-1 text-xs space-y-0.5">
+              <div className="font-semibold text-xs">
                 {isZeroDeposit
-                  ? 'Zero Security Deposit • Direct Forwarding to Store'
-                  : `Security Deposit Required • ₹ ${securityDeposit.toLocaleString('en-IN')}`}
+                  ? 'Zero security deposit • Direct dispatch to store'
+                  : `Security deposit required • ₹${securityDeposit.toLocaleString('en-IN')}`}
               </div>
-              <p className="leading-relaxed opacity-90">
+              <p className="text-[11px] text-slate-600 leading-normal">
                 {isZeroDeposit
-                  ? 'Since no security deposit is required for this client, confirming this deal will forward it directly to the Store for material dispatch.'
-                  : `This deal has a security deposit requirement of ₹ ${securityDeposit.toLocaleString('en-IN')}. Once confirmed, it will require Accounts verification of the advance deposit before material dispatch.`}
+                  ? 'No security deposit required for this client. Confirming this agreement forwards the order directly to the Store team for dispatch.'
+                  : `Requires ₹${securityDeposit.toLocaleString('en-IN')} security deposit verification by Accounts before material dispatch.`}
               </p>
             </div>
           </div>
 
           {/* Compulsory Documents Upload Section */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Compulsory Commercial Documents (2 Required)
-              </h4>
-              <span className="text-[11px] text-rose-600 font-bold uppercase tracking-wider">
-                Mandatory
+              <span className="text-xs font-semibold text-slate-900">
+                Required commercial documents
+              </span>
+              <span className="text-[11px] font-medium text-slate-500">
+                2 required
               </span>
             </div>
 
             {/* Document 1: Rent Agreement */}
-            <div className={`p-4 rounded-xl border transition-all ${
-              rentAgreement ? 'bg-emerald-50/40 border-emerald-300' : 'bg-slate-50/60 border-slate-200 hover:border-blue-300'
+            <div className={`p-3.5 rounded-lg border transition-colors ${
+              rentAgreement ? 'bg-slate-50/60 border-slate-300' : 'bg-white border-slate-200'
             }`}>
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 flex-1">
+                <div className="space-y-1 flex-1 min-w-0">
                   <div className="flex items-center space-x-2">
-                    <span className="font-bold text-xs text-slate-900">1. Rent Agreement</span>
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 uppercase tracking-wider">
-                      Compulsory
-                    </span>
-                    {rentAgreement && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center">
-                        <CheckCircle2 className="w-3 h-3 mr-0.5" /> Attached
+                    <span className="font-medium text-xs text-slate-900">Rent agreement</span>
+                    {rentAgreement ? (
+                      <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center">
+                        <CheckCircle2 className="w-2.5 h-2.5 mr-1" /> Attached
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
+                        Required
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Legally executed rental contract defining scaffolding tenure, monthly billing, and terms.
+                    Executed scaffolding rental contract defining tenure, rates, and terms.
                   </p>
                   {rentAgreement && (
                     <div className="flex items-center space-x-2 pt-1 text-xs">
-                      <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span className="font-semibold text-slate-800 truncate max-w-xs">{rentAgreement.name}</span>
+                      <FileText className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      <span className="text-slate-800 font-medium truncate max-w-[200px]">{rentAgreement.name}</span>
                       <button
                         type="button"
-                        onClick={() => setPreviewDoc({ title: 'Rent Agreement', key: rentAgreement.key })}
-                        className="text-blue-600 hover:underline font-bold text-[11px] flex items-center ml-2 cursor-pointer"
+                        onClick={() => setPreviewDoc({ title: 'Rent agreement', key: rentAgreement.key })}
+                        className="text-slate-700 hover:text-slate-900 underline font-medium text-[11px] inline-flex items-center ml-1 cursor-pointer"
                       >
                         <Eye className="w-3 h-3 mr-0.5" /> View
                       </button>
@@ -191,9 +193,9 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                   )}
                 </div>
 
-                <label className="shrink-0 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{rentAgreement ? 'Replace' : 'Upload Agreement'}</span>
+                <label className="shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs flex items-center space-x-1.5 cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{rentAgreement ? 'Replace' : 'Upload agreement'}</span>
                   <input
                     type="file"
                     className="hidden"
@@ -208,33 +210,34 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
             </div>
 
             {/* Document 2: Work Order */}
-            <div className={`p-4 rounded-xl border transition-all ${
-              workOrder ? 'bg-emerald-50/40 border-emerald-300' : 'bg-slate-50/60 border-slate-200 hover:border-blue-300'
+            <div className={`p-3.5 rounded-lg border transition-colors ${
+              workOrder ? 'bg-slate-50/60 border-slate-300' : 'bg-white border-slate-200'
             }`}>
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 flex-1">
+                <div className="space-y-1 flex-1 min-w-0">
                   <div className="flex items-center space-x-2">
-                    <span className="font-bold text-xs text-slate-900">2. Work Order / PO</span>
-                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 uppercase tracking-wider">
-                      Compulsory
-                    </span>
-                    {workOrder && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center">
-                        <CheckCircle2 className="w-3 h-3 mr-0.5" /> Attached
+                    <span className="font-medium text-xs text-slate-900">Work order / PO</span>
+                    {workOrder ? (
+                      <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center">
+                        <CheckCircle2 className="w-2.5 h-2.5 mr-1" /> Attached
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
+                        Required
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Official Purchase Order (PO) or Work Order issued by the client for site requirements.
+                    Purchase order (PO) or work order issued by client for site requirements.
                   </p>
                   {workOrder && (
                     <div className="flex items-center space-x-2 pt-1 text-xs">
-                      <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span className="font-semibold text-slate-800 truncate max-w-xs">{workOrder.name}</span>
+                      <FileText className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      <span className="text-slate-800 font-medium truncate max-w-[200px]">{workOrder.name}</span>
                       <button
                         type="button"
-                        onClick={() => setPreviewDoc({ title: 'Work Order', key: workOrder.key })}
-                        className="text-blue-600 hover:underline font-bold text-[11px] flex items-center ml-2 cursor-pointer"
+                        onClick={() => setPreviewDoc({ title: 'Work order', key: workOrder.key })}
+                        className="text-slate-700 hover:text-slate-900 underline font-medium text-[11px] inline-flex items-center ml-1 cursor-pointer"
                       >
                         <Eye className="w-3 h-3 mr-0.5" /> View
                       </button>
@@ -242,9 +245,9 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                   )}
                 </div>
 
-                <label className="shrink-0 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{workOrder ? 'Replace' : 'Upload Work Order'}</span>
+                <label className="shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs flex items-center space-x-1.5 cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{workOrder ? 'Replace' : 'Upload work order'}</span>
                   <input
                     type="file"
                     className="hidden"
@@ -261,11 +264,11 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 px-6 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between">
+        <div className="p-3.5 px-5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
           <button
             type="button"
             onClick={onClose}
-            className="crm-btn-ghost px-4 py-1.5 text-xs cursor-pointer"
+            className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 rounded-md transition-colors cursor-pointer"
           >
             Cancel
           </button>
@@ -273,15 +276,16 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
             type="button"
             onClick={handleConfirm}
             disabled={!canConfirm || submitting}
-            className={`crm-btn-primary px-5 py-2 text-xs flex items-center space-x-2 ${
+            style={canConfirm && !submitting ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : undefined}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-all flex items-center space-x-1.5 ${
               canConfirm && !submitting
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md cursor-pointer'
-                : 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
+                ? 'text-white hover:opacity-90 shadow-2xs cursor-pointer'
+                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{submitting ? 'Confirming Deal...' : isZeroDeposit ? 'Confirm & Forward to Store' : 'Confirm Deal'}</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{submitting ? 'Confirming deal...' : isZeroDeposit ? 'Confirm & forward to store' : 'Confirm deal'}</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
           </button>
         </div>
       </div>

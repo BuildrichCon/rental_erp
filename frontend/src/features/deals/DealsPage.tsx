@@ -22,7 +22,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CreateDeliveryChallanModal } from '../challans/CreateDeliveryChallanModal';
-import { ShareChallanModal } from '../challans/ShareChallanModal';
+import { ChallanPreviewAndShareModal } from '../challans/ChallanPreviewAndShareModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { UploadStampedChallanModal } from '../challans/UploadStampedChallanModal';
 import { AccountsCommercialReviewModal } from './AccountsCommercialReviewModal';
@@ -799,12 +799,13 @@ export const DealsPage: React.FC = () => {
         />
       )}
 
-      {/* Immediate PDF Share Option after Dispatch */}
+      {/* Immediate Challan Preview (1st time generation) & Sharing Option */}
       {newChallanShare && (
-        <ShareChallanModal
+        <ChallanPreviewAndShareModal
           isOpen={Boolean(newChallanShare)}
           onClose={() => setNewChallanShare(null)}
           challan={newChallanShare}
+          initialTab="preview"
           onPrint={() => {
             navigate('/delivery-challans');
           }}

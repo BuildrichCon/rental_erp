@@ -941,7 +941,8 @@ textarea {
 }
 
 .leads__control,
-.crm-control {
+.crm-control,
+.crm-input {
   width: 100%;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-sm);
@@ -952,13 +953,13 @@ textarea {
   transition: all 0.15s ease;
 }
 
-/* Allow utility padding overrides like pl-8, pl-9, pr-9, pl-10 to take precedence over .crm-control */
-.crm-control[class*="pl-8"] { padding-left: 2rem !important; }
-.crm-control[class*="pl-9"] { padding-left: 2.25rem !important; }
-.crm-control[class*="pl-10"] { padding-left: 2.5rem !important; }
-.crm-control[class*="pr-8"] { padding-right: 2rem !important; }
-.crm-control[class*="pr-9"] { padding-right: 2.25rem !important; }
-.crm-control[class*="pr-10"] { padding-right: 2.5rem !important; }
+/* Allow utility padding overrides like pl-8, pl-9, pr-9, pl-10 to take precedence over .crm-control and .crm-input */
+.crm-control[class*="pl-8"], .crm-input[class*="pl-8"] { padding-left: 2rem !important; }
+.crm-control[class*="pl-9"], .crm-input[class*="pl-9"] { padding-left: 2.25rem !important; }
+.crm-control[class*="pl-10"], .crm-input[class*="pl-10"] { padding-left: 2.5rem !important; }
+.crm-control[class*="pr-8"], .crm-input[class*="pr-8"] { padding-right: 2rem !important; }
+.crm-control[class*="pr-9"], .crm-input[class*="pr-9"] { padding-right: 2.25rem !important; }
+.crm-control[class*="pr-10"], .crm-input[class*="pr-10"] { padding-right: 2.5rem !important; }
 
 /* Dynamic Theme Accent helper classes */
 .theme-pill-active {
@@ -976,7 +977,8 @@ textarea {
 }
 
 .leads__control:focus,
-.crm-control:focus {
+.crm-control:focus,
+.crm-input:focus {
   outline: 2px solid color-mix(in srgb, var(--tertiary-color) 45%, transparent);
   outline-offset: 0;
   border-color: var(--tertiary-color);

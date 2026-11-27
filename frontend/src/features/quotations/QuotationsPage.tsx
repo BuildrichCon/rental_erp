@@ -250,7 +250,7 @@ export const QuotationsPage: React.FC = () => {
       return;
     }
 
-    createMutation.mutate({
+    const payload = {
       customerId: customerId ? customerId.trim() : null,
       leadId: leadId ? leadId.trim() : null,
       siteAddress: siteAddress ? siteAddress.trim() : null,
@@ -258,9 +258,16 @@ export const QuotationsPage: React.FC = () => {
       validUntilDays: parseInt(validDays, 10) || 15,
       estimatedTransport: parseFloat(estimatedTransport) || 0,
       advanceDepositRequired: parseFloat(advanceDeposit) || calculatedSubtotal,
-      notes,
-      items: quoteItems,
-    });
+      notes: notes ? notes.trim() : null,
+      items: quoteItems.map((item) => ({
+        materialId: item.materialId,
+        quantity: Number(item.quantity),
+        proposedMonthlyRate: Number(item.proposedMonthlyRate),
+        proposedDailyRate: Number(item.proposedDailyRate || (item.proposedMonthlyRate / 30).toFixed(2)),
+      })),
+    };
+
+    createMutation.mutate(payload);
   };
 
   const filteredQuotations = quotations.filter((q) => {
@@ -331,15 +338,16 @@ export const QuotationsPage: React.FC = () => {
       {activeTab === 'LIST' && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className="rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[240px]">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search quotation no, customer, site..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                style={{ paddingLeft: '2.25rem' }}
+                className="w-full bg-slate-50 border border-slate-200 rounded-md !pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
               />
             </div>
 
@@ -514,13 +522,13 @@ export const QuotationsPage: React.FC = () => {
       {/* TAB 2: CREATE QUOTATION FORM */}
       {activeTab === 'CREATE' && (
         <div className="crm-card p-6 max-w-4xl mx-auto shadow-sm">
-          <div className="flex items-center space-x-2.5 pb-4 border-b border-slate-200 mb-5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold">
-              <FileText className="w-5 h-5" />
+          <div className="flex items-center space-x-3 pb-4 border-b border-slate-200 mb-5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-bold">
+              <FileText className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">Prepare New Rental Quotation</h2>
-              <p className="text-xs text-slate-500">Configure itemized rates, duration, and advance deposit requirements</p>
+              <h2 className="text-sm font-semibold text-slate-900">Prepare new rental quotation</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Configure itemized rates, duration, and advance deposit requirements</p>
             </div>
           </div>
 
@@ -528,10 +536,10 @@ export const QuotationsPage: React.FC = () => {
             {/* Customer & Lead Selection */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="crm-label font-semibold text-slate-700 flex items-center justify-between">
-                  <span>Customer / Registered Party</span>
+                <label className="crm-label font-medium text-slate-700 flex items-center justify-between mb-1">
+                  <span>Customer / registered party</span>
                   {!customerId && !leadId && (
-                    <span className="text-[10px] text-rose-500 font-normal">Select Customer or Lead *</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Select customer or lead *</span>
                   )}
                 </label>
                 <select
@@ -543,7 +551,7 @@ export const QuotationsPage: React.FC = () => {
                       setSiteAddress(cust.shippingAddress || cust.billingAddress || '');
                     }
                   }}
-                  className={`crm-control text-xs ${!customerId && !leadId ? 'border-amber-400 bg-amber-50/30' : ''}`}
+                  className="crm-control text-xs bg-white"
                 >
                   <option value="">-- Select Registered Customer --</option>
                   {customers.map((c) => (
@@ -558,7 +566,7 @@ export const QuotationsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="crm-label font-semibold text-slate-700">Originating Inbound Lead</label>
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Originating inbound lead</label>
                 <select
                   value={leadId}
                   onChange={(e) => {
@@ -568,7 +576,7 @@ export const QuotationsPage: React.FC = () => {
                       setSiteAddress(ld.siteAddress || '');
                     }
                   }}
-                  className="crm-control text-xs"
+                  className="crm-control text-xs bg-white"
                 >
                   <option value="">-- Direct Proposal (No Lead Link) --</option>
                   {leads.map((l) => (
@@ -585,69 +593,69 @@ export const QuotationsPage: React.FC = () => {
 
             {/* Site Address */}
             <div>
-              <label className="crm-label font-semibold text-slate-700">Site / Delivery Address</label>
+              <label className="crm-label font-medium text-slate-700 mb-1 block">Site / delivery address</label>
               <input
                 type="text"
                 value={siteAddress}
                 onChange={(e) => setSiteAddress(e.target.value)}
                 placeholder="e.g. Phase 2, Near Metro Station, Wakad, Pune"
-                className="crm-control text-xs"
+                className="crm-control text-xs bg-white"
               />
             </div>
 
             {/* Tenure & Terms */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200/80">
               <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">Tenure (Days)</label>
+                <label className="text-[11px] font-medium text-slate-600 block mb-1">Tenure (days)</label>
                 <input
                   type="number"
                   min="1"
                   value={tenureDays}
                   onChange={(e) => setTenureDays(e.target.value)}
-                  className="crm-control text-xs font-mono"
+                  className="crm-control text-xs font-mono bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">Validity (Days)</label>
+                <label className="text-[11px] font-medium text-slate-600 block mb-1">Validity (days)</label>
                 <input
                   type="number"
                   min="1"
                   value={validDays}
                   onChange={(e) => setValidDays(e.target.value)}
-                  className="crm-control text-xs font-mono"
+                  className="crm-control text-xs font-mono bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">Est. Transport (₹)</label>
+                <label className="text-[11px] font-medium text-slate-600 block mb-1">Est. transport (₹)</label>
                 <input
                   type="number"
                   min="0"
                   value={estimatedTransport}
                   onChange={(e) => setEstimatedTransport(e.target.value)}
-                  className="crm-control text-xs font-mono"
+                  className="crm-control text-xs font-mono bg-white"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-600 block mb-1">Advance Deposit (₹)</label>
+                <label className="text-[11px] font-medium text-slate-600 block mb-1">Advance deposit (₹)</label>
                 <input
                   type="number"
                   min="0"
                   value={advanceDeposit}
                   onChange={(e) => setAdvanceDeposit(e.target.value)}
                   placeholder="Defaults to 1-Mo"
-                  className="crm-control text-xs font-mono"
+                  className="crm-control text-xs font-mono bg-white"
                 />
               </div>
             </div>
 
             {/* Add Items Section */}
-            <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
-                <Plus className="w-3.5 h-3.5 text-blue-600" />
-                <span>Add Scaffolding Materials & Rates</span>
+            <div className="border border-slate-200 rounded-lg p-4 bg-white space-y-3">
+              <h3 className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
+                <Plus className="w-3.5 h-3.5 text-slate-500" />
+                <span>Add scaffolding materials & rates</span>
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -661,7 +669,7 @@ export const QuotationsPage: React.FC = () => {
                         setInputRate(String(m.defaultMonthlyRate));
                       }
                     }}
-                    className="crm-control text-xs"
+                    className="crm-control text-xs bg-white"
                   >
                     <option value="">-- Choose Scaffolding Item --</option>
                     {materials.map((m) => (
@@ -679,7 +687,7 @@ export const QuotationsPage: React.FC = () => {
                     placeholder="Qty (Nos)"
                     value={inputQty}
                     onChange={(e) => setInputQty(e.target.value)}
-                    className="crm-control text-xs font-mono"
+                    className="crm-control text-xs font-mono bg-white"
                   />
                 </div>
 
@@ -691,12 +699,13 @@ export const QuotationsPage: React.FC = () => {
                     placeholder="Rate/Mo (₹)"
                     value={inputRate}
                     onChange={(e) => setInputRate(e.target.value)}
-                    className="crm-control text-xs font-mono"
+                    className="crm-control text-xs font-mono bg-white"
                   />
                   <button
                     type="button"
                     onClick={handleAddItem}
-                    className="px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+                    style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+                    className="px-3.5 text-white rounded-md text-xs font-medium cursor-pointer transition-opacity hover:opacity-90 shrink-0"
                   >
                     Add
                   </button>
@@ -707,11 +716,11 @@ export const QuotationsPage: React.FC = () => {
               {quoteItems.length > 0 && (
                 <div className="border border-slate-200 rounded-lg overflow-hidden mt-3">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                       <tr>
                         <th className="p-2.5">Material</th>
                         <th className="p-2.5 text-center">Qty</th>
-                        <th className="p-2.5 text-right">Rate / Mo (₹)</th>
+                        <th className="p-2.5 text-right">Rate / mo (₹)</th>
                         <th className="p-2.5 text-right">Subtotal (₹)</th>
                         <th className="p-2.5 text-center w-12">Action</th>
                       </tr>
@@ -720,20 +729,20 @@ export const QuotationsPage: React.FC = () => {
                       {quoteItems.map((item, index) => {
                         const mat = materials.find((m) => m.id === item.materialId);
                         return (
-                          <tr key={index}>
-                            <td className="p-2.5 font-bold text-slate-900">
+                          <tr key={index} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="p-2.5 font-medium text-slate-900">
                               {mat?.name} {mat?.size ? `(${mat.size})` : ''}
                             </td>
-                            <td className="p-2.5 text-center font-bold font-mono">{item.quantity} Nos</td>
-                            <td className="p-2.5 text-right font-mono font-semibold">₹ {item.proposedMonthlyRate.toFixed(2)}</td>
-                            <td className="p-2.5 text-right font-mono font-bold text-blue-700">
+                            <td className="p-2.5 text-center font-mono font-medium tabular-nums">{item.quantity} Nos</td>
+                            <td className="p-2.5 text-right font-mono tabular-nums">₹ {item.proposedMonthlyRate.toFixed(2)}</td>
+                            <td className="p-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                               ₹ {(item.quantity * item.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </td>
                             <td className="p-2.5 text-center">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveItem(index)}
-                                className="text-slate-400 hover:text-rose-600 p-1"
+                                className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -742,24 +751,24 @@ export const QuotationsPage: React.FC = () => {
                         );
                       })}
                     </tbody>
-                    <tfoot className="bg-slate-50 font-bold border-t border-slate-200">
+                    <tfoot className="bg-slate-50 border-t border-slate-200 text-xs">
                       <tr>
-                        <td colSpan={3} className="p-2.5 text-right text-slate-600">Rental Subtotal:</td>
-                        <td className="p-2.5 text-right font-mono text-slate-900">
+                        <td colSpan={3} className="p-2.5 text-right text-slate-600 font-medium">Rental subtotal:</td>
+                        <td className="p-2.5 text-right font-mono text-slate-900 font-semibold tabular-nums">
                           ₹ {calculatedSubtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td></td>
                       </tr>
                       <tr>
-                        <td colSpan={3} className="p-2.5 text-right text-slate-600">GST (18%):</td>
-                        <td className="p-2.5 text-right font-mono text-slate-900">
+                        <td colSpan={3} className="p-2.5 text-right text-slate-600 font-medium">GST (18%):</td>
+                        <td className="p-2.5 text-right font-mono text-slate-900 font-semibold tabular-nums">
                           ₹ {gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td></td>
                       </tr>
-                      <tr className="text-sm bg-blue-50/70 text-blue-900">
-                        <td colSpan={3} className="p-2.5 text-right font-black">Estimated Monthly Total:</td>
-                        <td className="p-2.5 text-right font-mono font-black">
+                      <tr className="bg-slate-100/70 border-t border-slate-200">
+                        <td colSpan={3} className="p-2.5 text-right font-bold text-slate-900">Estimated monthly total:</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                           ₹ {grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td></td>
@@ -772,12 +781,12 @@ export const QuotationsPage: React.FC = () => {
 
             {/* Notes */}
             <div>
-              <label className="crm-label font-semibold text-slate-700">Quotation Terms & Remarks</label>
+              <label className="crm-label font-medium text-slate-700 mb-1 block">Quotation terms & remarks</label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="crm-control text-xs"
+                className="crm-control text-xs bg-white"
               />
             </div>
 
@@ -795,7 +804,7 @@ export const QuotationsPage: React.FC = () => {
                 disabled={createMutation.isPending}
                 className="crm-btn-primary text-xs flex items-center space-x-1.5"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{createMutation.isPending ? 'Generating Proposal...' : 'Generate Quotation'}</span>
               </button>
             </div>

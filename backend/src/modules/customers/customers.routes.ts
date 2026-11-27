@@ -6,7 +6,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, CustomerType, DocumentVerificationStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
-import { evaluateCustomerCompliance, STATUTORY_POLICIES, DOC_TITLES } from '../../common/compliance.js';
+import { evaluateCustomerCompliance } from '../../common/compliance.js';
 
 export const customersRouter = Router();
 
@@ -201,7 +201,47 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
         },
         deals: {
           orderBy: { createdAt: 'desc' },
+          include: {
+            items: {
+              include: {
+                material: true,
+              },
+            },
+            deliveryChallans: {
+              orderBy: { createdAt: 'desc' },
+              include: {
+                items: {
+                  include: {
+                    material: true,
+                  },
+                },
+              },
+            },
+            inwardChallans: {
+              orderBy: { createdAt: 'desc' },
+              include: {
+                items: {
+                  include: {
+                    material: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        invoices: {
+          orderBy: { invoiceDate: 'desc' },
+        },
+        quotations: {
+          orderBy: { createdAt: 'desc' },
           take: 5,
+        },
+        leads: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        },
+        cheques: {
+          orderBy: { createdAt: 'desc' },
         },
       },
     });

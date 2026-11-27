@@ -312,7 +312,9 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Required Documents Checklist ({checklist.length})
+                    {isGstVerified
+                      ? `Statutory Documents (GST Cleared • 1 of ${checklist.length} verified)`
+                      : `Required Documents Checklist (${checklist.filter((i: any) => i.isMandatory).length} Compulsory)`}
                   </h4>
                   <span className="text-[11px] text-slate-500 font-medium">
                     Formats: PDF, JPG, PNG (Max 10MB)

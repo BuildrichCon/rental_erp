@@ -205,25 +205,39 @@ export const PublicInvoiceViewPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-200">
               {invoice.items && invoice.items.length > 0 ? (
-                invoice.items.map((item: any, idx: number) => (
-                  <tr key={item.id || idx}>
-                    <td className="p-1.5 border-r border-slate-300 text-center">{idx + 1}</td>
-                    <td className="p-1.5 border-r border-slate-300 font-medium">
-                      {item.description || item.material?.name || 'Rental Scaffolding Service'}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300 text-center font-mono text-[10px]">
-                      {item.hsnSac || '995457'}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300 text-center font-mono">{item.quantity}</td>
-                    <td className="p-1.5 border-r border-slate-300 text-center font-mono">{item.daysBilled || 30}</td>
-                    <td className="p-1.5 border-r border-slate-300 text-right font-mono">
-                      ₹{Number(item.ratePerDay || 0).toFixed(2)}/d
-                    </td>
-                    <td className="p-1.5 text-right font-mono font-bold">
-                      ₹{Number(item.taxableAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                ))
+                invoice.items.map((item: any, idx: number) => {
+                  const desc = item.description || item.materialName || item.material?.name || 'Scaffolding Service';
+                  const days = item.daysBilled || (item.rentalPeriodNotes?.match(/\((\d+)\s*Days?\)/i)?.[1]) || invoice.rentalDays || 30;
+                  const rateVal = Number(item.rate || item.ratePerDay || 0);
+                  const unitStr = item.perUnit === 'Day' ? '/d' : item.perUnit === 'Month' ? '/mo' : '';
+
+                  return (
+                    <tr key={item.id || idx}>
+                      <td className="p-1.5 border-r border-slate-300 text-center">{idx + 1}</td>
+                      <td className="p-1.5 border-r border-slate-300">
+                        <strong className="text-slate-900 block">{desc}</strong>
+                        {item.rentalPeriodNotes && (
+                          <span className="text-[9px] text-slate-500 font-mono block mt-0.5">
+                            {item.rentalPeriodNotes}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono text-[10px]">
+                        {item.hsnCode || item.hsnSac || '995457'}
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono">
+                        {item.quantity} {item.uom || 'Nos'}
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono">{days}</td>
+                      <td className="p-1.5 border-r border-slate-300 text-right font-mono">
+                        ₹{rateVal.toFixed(2)}{unitStr}
+                      </td>
+                      <td className="p-1.5 text-right font-mono font-bold text-slate-900">
+                        ₹{Number(item.taxableAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={7} className="p-3 text-center text-slate-400">

@@ -137,7 +137,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
       if (deal.transportMode) {
         setTransportMode(deal.transportMode);
       }
-      if (deal.transportResponsibility === 'COMPANY_PROVIDED') {
+      if (deal.transportResponsibility === 'COMPANY_ARRANGED' || deal.transportResponsibility === 'COMPANY_PROVIDED') {
         setTransporter('Buildrich Logistics Yard');
       } else {
         setTransporter('Customer Arranged Transport');
@@ -403,7 +403,22 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                 <label className="crm-label">Way of Transport</label>
                 <select
                   value={transportMode}
-                  onChange={(e) => setTransportMode(e.target.value)}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    setTransportMode(mode);
+                    if (mode === 'COMPANY_VEHICLE') {
+                      setTransportResponsibility('COMPANY_ARRANGED');
+                      if (!transporter || transporter === 'Customer Arranged Transport') {
+                        setTransporter('Buildrich Logistics Yard');
+                      }
+                    } else if (mode === 'CUSTOMER_VEHICLE') {
+                      setTransportResponsibility('CUSTOMER_ARRANGED');
+                      if (!transporter || transporter === 'Buildrich Logistics Yard') {
+                        setTransporter('Customer Arranged Transport');
+                      }
+                    }
+                    // For THIRD_PARTY_TRANSPORTER: responsibility is kept as selected/customizable
+                  }}
                   className="crm-control bg-white font-semibold"
                 >
                   <option value="COMPANY_VEHICLE">Company Vehicle (Tempo / Truck)</option>
@@ -478,7 +493,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                   className="crm-control bg-white"
                 >
                   <option value="CUSTOMER_ARRANGED">Customer Scope (Client Arranged)</option>
-                  <option value="COMPANY_PROVIDED">Company Scope (Buildrich Arranged)</option>
+                  <option value="COMPANY_ARRANGED">Company Scope (Buildrich Arranged)</option>
                 </select>
               </div>
             </div>

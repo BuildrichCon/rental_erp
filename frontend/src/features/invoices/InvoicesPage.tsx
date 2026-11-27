@@ -1075,20 +1075,41 @@ export const InvoicesPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedInvoice.items?.map((item: any, idx: number) => (
-                      <tr key={item.id} className="border-b border-slate-200">
-                        <td className="p-2 border-r border-slate-400 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border-r border-slate-400">
-                          <strong>{item.materialName}</strong>
-                          <span className="block text-[9px] text-slate-500">Rental tenure: {item.billedDays} days</span>
-                        </td>
-                        <td className="p-2 border-r border-slate-400 text-center font-mono text-[10px]">{item.hsnCode}</td>
-                        <td className="p-2 border-r border-slate-400 text-center font-mono">{item.quantity}</td>
-                        <td className="p-2 border-r border-slate-400 text-center font-mono">{item.billedDays}</td>
-                        <td className="p-2 border-r border-slate-400 text-right font-mono">₹{Number(item.dailyRate).toFixed(2)}/d</td>
-                        <td className="p-2 text-right font-mono font-bold">₹{Number(item.taxableAmount).toFixed(2)}</td>
-                      </tr>
-                    ))}
+                    {selectedInvoice.items?.map((item: any, idx: number) => {
+                      const desc = item.description || item.materialName || item.material?.name || 'Scaffolding Material';
+                      const days = item.billedDays || item.days || (item.rentalPeriodNotes?.match(/\((\d+)\s*Days?\)/i)?.[1]) || selectedInvoice.rentalDays || 30;
+                      const rateVal = Number(item.rate || item.dailyRate || 0);
+                      const unitStr = item.perUnit === 'Day' ? '/d' : item.perUnit === 'Month' ? '/mo' : '';
+
+                      return (
+                        <tr key={item.id || idx} className="border-b border-slate-200">
+                          <td className="p-2 border-r border-slate-400 text-center font-mono">{idx + 1}</td>
+                          <td className="p-2 border-r border-slate-400">
+                            <strong className="text-slate-900">{desc}</strong>
+                            {item.rentalPeriodNotes && (
+                              <span className="block text-[10px] text-slate-500 font-mono mt-0.5">
+                                {item.rentalPeriodNotes}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2 border-r border-slate-400 text-center font-mono text-[10px]">
+                            {item.hsnCode || '995457'}
+                          </td>
+                          <td className="p-2 border-r border-slate-400 text-center font-mono font-medium">
+                            {item.quantity} {item.uom || 'Nos'}
+                          </td>
+                          <td className="p-2 border-r border-slate-400 text-center font-mono">
+                            {days}
+                          </td>
+                          <td className="p-2 border-r border-slate-400 text-right font-mono">
+                            ₹{rateVal.toFixed(2)}{unitStr}
+                          </td>
+                          <td className="p-2 text-right font-mono font-bold text-slate-900">
+                            ₹{Number(item.taxableAmount || item.totalAmount || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1410,72 +1431,82 @@ export const InvoicesPage: React.FC = () => {
 
       {/* Log Payment Follow-up & Recovery Commitment Modal */}
       {showFollowUpModal && followUpInvoice && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex justify-between items-start pb-3.5 border-b border-slate-100">
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900">
-                  Log Payment Follow-up Note
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Record call / WhatsApp outcome for Invoice {followUpInvoice.invoiceNumber}
-                </p>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                  <Phone className="w-4 h-4 text-slate-600" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">
+                    Log payment follow-up note
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Invoice {followUpInvoice.invoiceNumber} • {followUpInvoice.customer?.legalName || 'Customer'}
+                  </p>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   setShowFollowUpModal(false);
                   setFollowUpInvoice(null);
                 }}
                 className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveFollowUp} className="mt-4 space-y-4">
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 flex justify-between items-center text-xs">
+            <form onSubmit={handleSaveFollowUp} className="p-6 space-y-4">
+              {/* Context Summary Strip */}
+              <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 flex justify-between items-center text-xs">
                 <div>
-                  <div className="font-bold text-slate-900">{followUpInvoice.customer?.legalName}</div>
-                  <div className="text-[11px] text-slate-500 font-mono">Invoice: {followUpInvoice.invoiceNumber}</div>
+                  <div className="font-semibold text-slate-900">{followUpInvoice.customer?.legalName}</div>
+                  <div className="text-[11px] text-slate-500 font-mono mt-0.5">Inv: {followUpInvoice.invoiceNumber}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] text-slate-500 uppercase font-semibold">Outstanding Dues</div>
-                  <div className="font-black text-rose-700 font-mono text-sm">
+                  <div className="text-[10px] text-slate-500 font-medium">Outstanding balance</div>
+                  <div className="font-mono font-bold text-rose-700 text-sm mt-0.5">
                     ₹ {Number(followUpInvoice.outstandingAmount || followUpInvoice.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Activity Type & Contact Person */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="crm-label">Activity Type</label>
+                  <label className="crm-label">Activity type</label>
                   <select
                     value={followUpFormData.activityType}
                     onChange={(e) => setFollowUpFormData({ ...followUpFormData, activityType: e.target.value })}
-                    className="crm-input text-xs"
+                    className="crm-control text-xs bg-white text-slate-800"
                   >
-                    <option value="PHONE_CALL">Phone Call</option>
+                    <option value="PHONE_CALL">Phone call</option>
                     <option value="WHATSAPP">WhatsApp</option>
                     <option value="MAIL_SENT">Email</option>
-                    <option value="SITE_VISIT">Site Visit</option>
-                    <option value="OFFICE_VISIT">Office Visit</option>
+                    <option value="SITE_VISIT">Site visit</option>
+                    <option value="OFFICE_VISIT">Office visit</option>
                   </select>
                 </div>
                 <div>
-                  <label className="crm-label">Contact Person</label>
+                  <label className="crm-label">Contact person</label>
                   <input
                     type="text"
                     value={followUpFormData.contactPerson}
                     onChange={(e) => setFollowUpFormData({ ...followUpFormData, contactPerson: e.target.value })}
-                    placeholder="e.g. Ramesh"
-                    className="crm-input text-xs"
+                    placeholder="e.g. Ramesh (Accountant)"
+                    className="crm-control text-xs bg-white text-slate-800"
                   />
                 </div>
               </div>
 
+              {/* Discussion Summary */}
               <div>
                 <label className="crm-label">
-                  Discussion Summary / Outcome <span className="text-rose-500">*</span>
+                  Discussion summary / outcome <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   value={followUpFormData.discussedSummary}
@@ -1483,49 +1514,51 @@ export const InvoicesPage: React.FC = () => {
                   placeholder="e.g. Spoke with accountant Ramesh. Promised payment transfer by Thursday 2 PM via RTGS."
                   rows={3}
                   required
-                  className="crm-input text-xs resize-none"
+                  className="crm-control text-xs resize-none bg-white text-slate-800 leading-relaxed"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Promised Date & Next Follow-up Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="crm-label">Promised Commitment Date</label>
+                  <label className="crm-label">Promised commitment date</label>
                   <input
                     type="date"
                     value={followUpFormData.commitmentDate}
                     onChange={(e) => setFollowUpFormData({ ...followUpFormData, commitmentDate: e.target.value })}
-                    className="crm-input text-xs"
+                    className="crm-control text-xs bg-white text-slate-800"
                   />
                 </div>
                 <div>
-                  <label className="crm-label">Next Follow-up Date</label>
+                  <label className="crm-label">Next follow-up date</label>
                   <input
                     type="date"
                     value={followUpFormData.nextFollowUpDate}
                     onChange={(e) => setFollowUpFormData({ ...followUpFormData, nextFollowUpDate: e.target.value })}
-                    className="crm-input text-xs"
+                    className="crm-control text-xs bg-white text-slate-800"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+              {/* Actions Footer */}
+              <div className="flex justify-end items-center space-x-2.5 pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => {
                     setShowFollowUpModal(false);
                     setFollowUpInvoice(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingFollowUp}
-                  className="crm-btn-primary flex items-center space-x-1.5 cursor-pointer"
+                  className="crm-btn-primary flex items-center space-x-1.5 cursor-pointer text-xs"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{submittingFollowUp ? 'Saving...' : 'Save Follow-up Note'}</span>
+                  <span>{submittingFollowUp ? 'Saving...' : 'Save follow-up note'}</span>
                 </button>
               </div>
             </form>

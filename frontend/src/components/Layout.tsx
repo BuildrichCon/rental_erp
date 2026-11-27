@@ -5,6 +5,7 @@ import { CreatePickerModal } from './CreatePickerModal';
 import { NotificationsPopover } from './NotificationsPopover';
 import { UserProfileModal } from './UserProfileModal';
 import { CreateCompanyModal } from './CreateCompanyModal';
+import { ThemeColorPickerPopover } from './ThemeColorPickerPopover';
 import {
   LayoutDashboard,
   Users,
@@ -52,8 +53,9 @@ export const Layout: React.FC = () => {
       items: [
         { label: 'Leads & Inquiries', to: '/leads', icon: Users, roles: ['ADMIN', 'RENTAL_LEAD'] },
         { label: 'Rate Quotations', to: '/quotations', icon: FileText, roles: ['ADMIN', 'RENTAL_LEAD'] },
+        { label: 'Company Accounts', to: '/company-accounts', icon: Building2, roles: ['ADMIN', 'RENTAL_LEAD', 'ACCOUNTS'] },
         { label: 'Customers & KYC', to: '/customers', icon: FileCheck, roles: ['ADMIN', 'RENTAL_LEAD'] },
-        { label: 'Rental Deals', to: '/deals', icon: Building2, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
+        { label: 'Rental Deals', to: '/deals', icon: Layers, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
       ],
     },
     {
@@ -269,18 +271,8 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="navbar__right">
-            {/* Admin Theme Quick Shortcut */}
-            {user?.role === 'ADMIN' && (
-              <button
-                type="button"
-                onClick={() => setProfileModalOpen(true)}
-                className="hidden sm:inline-flex items-center space-x-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-md border border-slate-200 transition-colors cursor-pointer"
-                title="Centralized Theme Color (Admin Only)"
-              >
-                <Palette className="w-3.5 h-3.5 text-slate-600" />
-                <span>Theme</span>
-              </button>
-            )}
+            {/* Admin Theme Quick Shortcut with Color Picker Popover */}
+            {user?.role === 'ADMIN' && <ThemeColorPickerPopover />}
 
             {/* Role Badge */}
             <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">

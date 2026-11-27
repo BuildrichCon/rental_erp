@@ -20,7 +20,7 @@ import {
   Search,
   RefreshCw,
 } from 'lucide-react';
-import { ShareChallanModal } from './ShareChallanModal';
+import { ChallanPreviewAndShareModal } from './ChallanPreviewAndShareModal';
 import { CreateDeliveryChallanModal } from './CreateDeliveryChallanModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 
@@ -791,12 +791,13 @@ export const DeliveryChallansPage: React.FC = () => {
         />
       )}
 
-      {/* Share Delivery Challan via WhatsApp / Email / PDF Modal */}
+      {/* Share / Preview Delivery Challan Modal */}
       {shareModalChallan && (
-        <ShareChallanModal
+        <ChallanPreviewAndShareModal
           isOpen={Boolean(shareModalChallan)}
           onClose={() => setShareModalChallan(null)}
           challan={shareModalChallan}
+          initialTab={selectedChallan?.id === shareModalChallan.id && !showCreateModal ? 'share' : 'preview'}
           onPrint={() => {
             setSelectedChallan(shareModalChallan);
             setTimeout(() => window.print(), 300);

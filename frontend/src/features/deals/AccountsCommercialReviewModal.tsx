@@ -382,7 +382,7 @@ export const AccountsCommercialReviewModal: React.FC<AccountsCommercialReviewMod
                   className="crm-control bg-white font-medium"
                 >
                   <option value="CUSTOMER_ARRANGED">Customer Scope (Client Arranged)</option>
-                  <option value="COMPANY_PROVIDED">Company Scope (Buildrich Arranged)</option>
+                  <option value="COMPANY_ARRANGED">Company Scope (Buildrich Arranged)</option>
                 </select>
               </div>
 

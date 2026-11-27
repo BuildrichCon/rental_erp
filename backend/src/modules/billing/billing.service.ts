@@ -148,18 +148,23 @@ export class BillingService {
         let lineAmount = 0;
         let perUnit = 'Month';
 
-        if (deal.billingFrequency === 'MONTHLY' && activeDays >= daysInMonth) {
-          // Full calendar month rental
+        if (deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= daysInMonth) {
+          // Full monthly rental charged (SOP: monthly invoice rate per item)
           lineAmount = billableQty * Number(dealItem.agreedMonthlyRate);
           perUnit = 'Month';
         } else {
-          // Pro-rata partial month
+          // Pro-rata calendar days
           lineAmount = (billableQty * Number(dealItem.agreedMonthlyRate) * activeDays) / daysInMonth;
-          perUnit = 'Day';
+          perUnit = 'Month';
         }
 
         lineAmount = Math.round(lineAmount * 100) / 100;
         dealSubtotal += lineAmount;
+
+        const tenureDescription =
+          deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= daysInMonth
+            ? `Rental Period: ${startDate.toLocaleDateString('en-GB')} to ${endDate.toLocaleDateString('en-GB')} (Full Month Rental)`
+            : `Rental Period: ${startDate.toLocaleDateString('en-GB')} to ${endDate.toLocaleDateString('en-GB')} (${activeDays} Days Pro-Rata)`;
 
         invoiceLineItems.push({
           materialId: dealItem.materialId,
@@ -168,9 +173,9 @@ export class BillingService {
           quantity: billableQty,
           uom: dealItem.material.uom || 'Nos',
           rate: dealItem.agreedMonthlyRate,
-          perUnit,
+          perUnit: 'Month',
           taxableAmount: lineAmount,
-          rentalPeriodNotes: `Rent From ${startDate.toLocaleDateString('en-GB')} to ${endDate.toLocaleDateString('en-GB')} (${activeDays} Days)`,
+          rentalPeriodNotes: tenureDescription,
         });
       }
 

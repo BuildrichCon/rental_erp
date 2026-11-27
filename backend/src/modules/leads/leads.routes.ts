@@ -91,6 +91,42 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
     const count = await prisma.lead.count({ where: { companyId: req.user!.companyId } });
     const leadNumber = `LEAD-${(count + 1).toString().padStart(4, '0')}`;
 
+    // Automatically check or create Customer Master Account so the client's information,
+    // rentals, collected documents, and invoices are instantly centralized from the first touchpoint.
+    let customer = await prisma.customer.findFirst({
+      where: {
+        companyId: req.user!.companyId,
+        contactPhone: data.contactPhone,
+      },
+    });
+
+    if (!customer) {
+      const cCount = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
+      const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+      customer = await prisma.customer.create({
+        data: {
+          companyId: req.user!.companyId,
+          customerCode,
+          customerType: CustomerType.PROPRIETORSHIP,
+          legalName: data.customerName,
+          contactPerson: data.contactPerson,
+          contactPhone: data.contactPhone,
+          contactEmail: data.contactEmail || null,
+          billingAddress: data.siteAddress,
+          billingCity: data.siteCity || 'Pune',
+          billingState: data.siteState || 'Maharashtra',
+          billingStateCode: data.siteStateCode || '27',
+          billingPincode: '411001',
+          shippingAddress: data.siteAddress,
+          shippingCity: data.siteCity || 'Pune',
+          shippingState: data.siteState || 'Maharashtra',
+          shippingStateCode: data.siteStateCode || '27',
+          shippingPincode: '411001',
+          creditPeriodDays: 30,
+        },
+      });
+    }
+
     const lead = await prisma.lead.create({
       data: {
         ...data,
@@ -100,6 +136,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
         expectedStartDate: data.expectedStartDate ? new Date(data.expectedStartDate) : null,
         followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
         assignedUserId: req.user!.id,
+        convertedCustomerId: customer.id,
       },
     });
 

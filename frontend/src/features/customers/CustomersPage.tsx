@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ChequesPdcTrackerModal } from '../cheques/ChequesPdcTrackerModal';
+import { CustomerAccountModal } from './CustomerAccountModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 
 export const CustomersPage: React.FC = () => {
@@ -27,6 +28,7 @@ export const CustomersPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showChequesModal, setShowChequesModal] = useState(false);
   const [chequeCustomerId, setChequeCustomerId] = useState<string | undefined>(undefined);
+  const [accountCustomerId, setAccountCustomerId] = useState<string | null>(null);
 
   // Document Rejection Modal state
   const [rejectDocId, setRejectDocId] = useState<string | null>(null);
@@ -283,6 +285,13 @@ export const CustomersPage: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        onClick={() => setAccountCustomerId(c.id)}
+                        className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 transition-colors cursor-pointer"
+                        title="Open Centralized Customer Account (Company details, rented items, documents, invoices)"
+                      >
+                        Company Account
+                      </button>
                       <button
                         onClick={() => {
                           setChequeCustomerId(c.id);
@@ -611,6 +620,15 @@ export const CustomersPage: React.FC = () => {
           isOpen={showChequesModal}
           onClose={() => setShowChequesModal(false)}
           defaultCustomerId={chequeCustomerId}
+        />
+      )}
+
+      {/* Centralized Customer Company Account Modal */}
+      {accountCustomerId && (
+        <CustomerAccountModal
+          isOpen={Boolean(accountCustomerId)}
+          onClose={() => setAccountCustomerId(null)}
+          customerId={accountCustomerId}
         />
       )}
 

@@ -3,36 +3,61 @@ import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
-import { Role, MaterialOwnership, MovementType, InventoryStatus } from '@prisma/client';
+import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus, InvoiceStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 
 export const materialsRouter = Router();
 
-// GET /api/v1/materials
+// Parameterized query schema for Materials Listing
+const getMaterialsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(10),
+  search: z.string().trim().optional(),
+  category: z.string().trim().optional(),
+  sortBy: z.enum(['code', 'name', 'category', 'createdAt']).default('code'),
+  sortOrder: z.enum(['asc', 'desc']).default('asc'),
+});
+
+// GET /api/v1/materials - Parameterized Query with Paginated Results & Metadata
 materialsRouter.get('/', authenticate, async (req, res, next) => {
   try {
-    const { category, search } = req.query;
-    const where: any = { companyId: req.user!.companyId, isActive: true };
+    const query = getMaterialsQuerySchema.parse(req.query);
+    const companyId = req.user!.companyId;
 
-    if (category) where.category = String(category);
-    if (search) {
+    const where: any = { companyId, isActive: true };
+
+    if (query.category && query.category !== 'ALL') {
+      where.category = query.category;
+    }
+
+    if (query.search && query.search.length > 0) {
       where.OR = [
-        { name: { contains: String(search), mode: 'insensitive' } },
-        { code: { contains: String(search), mode: 'insensitive' } },
-        { size: { contains: String(search), mode: 'insensitive' } },
+        { name: { contains: query.search, mode: 'insensitive' } },
+        { code: { contains: query.search, mode: 'insensitive' } },
+        { size: { contains: query.search, mode: 'insensitive' } },
+        { category: { contains: query.search, mode: 'insensitive' } },
       ];
     }
 
-    const materials = await prisma.material.findMany({
-      where,
-      include: {
-        balances: {
-          include: { supplier: true },
+    const skip = (query.page - 1) * query.limit;
+    const take = query.limit;
+
+    // Execute parameterized count and data queries in parallel
+    const [totalCount, materials] = await Promise.all([
+      prisma.material.count({ where }),
+      prisma.material.findMany({
+        where,
+        include: {
+          balances: {
+            include: { supplier: true },
+          },
         },
-      },
-      orderBy: { code: 'asc' },
-    });
+        orderBy: { [query.sortBy]: query.sortOrder },
+        skip,
+        take,
+      }),
+    ]);
 
     const results = materials.map((m) => {
       let ownedAvailable = 0;
@@ -71,7 +96,20 @@ materialsRouter.get('/', authenticate, async (req, res, next) => {
       };
     });
 
-    return res.json({ success: true, materials: results });
+    const totalPages = Math.ceil(totalCount / query.limit);
+
+    return res.json({
+      success: true,
+      materials: results,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        totalItems: totalCount,
+        totalPages,
+        hasPrevPage: query.page > 1,
+        hasNextPage: query.page < totalPages,
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -167,6 +205,265 @@ materialsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), 
     });
 
     return res.status(201).json({ success: true, material });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/materials/:id/analytics - Full deep dive into material stock, active rentals, damages, losses, and rental revenue
+materialsRouter.get('/:id/analytics', authenticate, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const companyId = req.user!.companyId;
+
+    const material = await prisma.material.findFirst({
+      where: { id, companyId },
+      include: {
+        balances: {
+          include: {
+            supplier: true,
+            location: true,
+          },
+        },
+      },
+    });
+
+    if (!material) throw new AppError('Material not found', 404);
+
+    // Compute balance aggregates
+    let ownedAvailable = 0;
+    let ownedReserved = 0;
+    let ownedRented = 0;
+    let ownedDamaged = 0;
+    let ownedMissing = 0;
+    let ownedUnderRepair = 0;
+
+    let supplierAvailable = 0;
+    let supplierRented = 0;
+    let supplierReserved = 0;
+    let supplierDamaged = 0;
+    let supplierMissing = 0;
+
+    for (const b of material.balances) {
+      if (b.ownership === MaterialOwnership.OWNED) {
+        ownedAvailable += b.availableQty;
+        ownedReserved += b.reservedQty;
+        ownedRented += b.rentedOutQty;
+        ownedDamaged += b.damagedQty;
+        ownedMissing += b.missingQty;
+        ownedUnderRepair += b.underRepairQty;
+      } else {
+        supplierAvailable += b.availableQty;
+        supplierRented += b.rentedOutQty;
+        supplierReserved += b.reservedQty;
+        supplierDamaged += b.damagedQty;
+        supplierMissing += b.missingQty;
+      }
+    }
+
+    const totalInHouseStock = ownedAvailable + ownedReserved + ownedDamaged + ownedUnderRepair + supplierAvailable + supplierReserved + supplierDamaged;
+    const totalRentedOut = ownedRented + supplierRented;
+    const totalFleetStock = totalInHouseStock + totalRentedOut + ownedMissing + supplierMissing;
+
+    // Fetch active rental deals where this material is deployed/rented
+    const dealItems = await prisma.rentalDealItem.findMany({
+      where: {
+        materialId: id,
+        deal: {
+          companyId,
+          status: { in: [DealStatus.ACTIVE_RENTAL, DealStatus.DISPATCHED, DealStatus.PARTIALLY_RETURNED, DealStatus.APPROVED, DealStatus.PARTIALLY_DISPATCHED] },
+        },
+      },
+      include: {
+        deal: {
+          include: {
+            customer: true,
+            deliveryChallans: {
+              where: { isFinalized: true },
+              select: {
+                id: true,
+                challanNumber: true,
+                challanDate: true,
+                siteAddress: true,
+                items: { where: { materialId: id } },
+              },
+            },
+            inwardChallans: {
+              select: {
+                id: true,
+                challanNumber: true,
+                returnDate: true,
+                items: { where: { materialId: id } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const activeRenters = dealItems.map((item: any) => {
+      const dispatched = item.dispatchedQty || 0;
+      const returned = item.returnedQty || 0;
+      const currentlyOnSite = Math.max(0, dispatched - returned);
+
+      return {
+        dealId: item.dealId,
+        dealNumber: item.deal?.dealNumber,
+        status: item.deal?.status,
+        customerName: item.deal?.customer?.legalName || item.deal?.customer?.tradeName || 'Direct Client',
+        contactPhone: item.deal?.customer?.phone || '',
+        siteLocation: item.deal?.deliveryChallans?.[0]?.siteAddress || item.deal?.siteAddress || item.deal?.customer?.city || 'Project Site',
+        agreedMonthlyRate: Number(item.agreedMonthlyRate),
+        agreedDailyRate: Number(item.agreedDailyRate),
+        approvedQty: item.approvedQty,
+        dispatchedQty: dispatched,
+        returnedQty: returned,
+        currentlyOnSite,
+        ownership: item.ownership,
+        dealStartDate: item.deal?.rentalStartDate,
+        dealEndDate: item.deal?.expectedEndDate,
+      };
+    }).filter((r: any) => r.dispatchedQty > 0 || r.approvedQty > 0);
+
+    // Fetch damage and loss assessments for this material
+    const damageRecords = await prisma.damageAssessment.findMany({
+      where: {
+        materialId: id,
+        companyId,
+      },
+      include: {
+        deal: {
+          include: {
+            customer: true,
+          },
+        },
+        inwardChallan: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    let totalDamagedCount = 0;
+    let totalMissingLossCount = 0;
+    let totalDamageLossBilled = 0;
+
+    const damageSummary = damageRecords.map((d: any) => {
+      totalDamagedCount += d.quantityDamaged;
+      totalMissingLossCount += d.quantityMissing;
+      const charge = Number(d.totalChargeable || 0);
+      totalDamageLossBilled += charge;
+
+      return {
+        id: d.id,
+        date: d.createdAt,
+        dealNumber: d.deal?.dealNumber,
+        customerName: d.deal?.customer?.legalName || 'Client',
+        inwardChallanNumber: d.inwardChallan?.challanNumber,
+        quantityDamaged: d.quantityDamaged,
+        quantityMissing: d.quantityMissing,
+        repairChargePerUnit: Number(d.repairChargePerUnit),
+        replaceChargePerUnit: Number(d.replaceChargePerUnit),
+        totalChargeable: charge,
+        status: d.status,
+        remarks: d.remarks,
+      };
+    });
+
+    // Invoiced revenue and earnings from this material
+    const invoiceItems = await prisma.invoiceItem.findMany({
+      where: {
+        materialId: id,
+        invoice: {
+          companyId,
+          status: { in: [InvoiceStatus.PAID, InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID, InvoiceStatus.APPROVED] },
+        },
+      },
+      include: {
+        invoice: {
+          include: {
+            customer: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    let totalRentalEarnings = 0;
+    const rentalInvoices = invoiceItems.map((invItem: any) => {
+      const taxable = Number(invItem.taxableAmount || 0);
+      totalRentalEarnings += taxable;
+      return {
+        invoiceId: invItem.invoiceId,
+        invoiceNumber: invItem.invoice?.invoiceNumber,
+        invoiceDate: invItem.invoice?.invoiceDate,
+        customerName: invItem.invoice?.customer?.legalName || 'Client',
+        quantity: invItem.quantity,
+        rate: Number(invItem.rate),
+        perUnit: invItem.perUnit,
+        taxableAmount: taxable,
+        totalAmount: Number(invItem.totalAmount),
+        status: invItem.invoice?.status,
+        rentalPeriodNotes: invItem.rentalPeriodNotes,
+      };
+    });
+
+    // Recent stock movements (audit of ins/outs)
+    const recentMovements = await prisma.stockMovement.findMany({
+      where: {
+        materialId: id,
+        companyId,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    return res.json({
+      success: true,
+      material: {
+        id: material.id,
+        code: material.code,
+        name: material.name,
+        category: material.category,
+        size: material.size,
+        specification: material.specification,
+        uom: material.uom,
+        hsnCode: material.hsnCode,
+        defaultMonthlyRate: Number(material.defaultMonthlyRate),
+        defaultDailyRate: Number(material.defaultDailyRate),
+        replacementCost: Number(material.replacementCost),
+      },
+      stockSummary: {
+        totalFleetStock,
+        totalInHouseStock,
+        totalRentedOut,
+        ownedAvailable,
+        ownedReserved,
+        ownedRented,
+        ownedDamaged,
+        ownedMissing,
+        ownedUnderRepair,
+        supplierAvailable,
+        supplierRented,
+        supplierReserved,
+        supplierDamaged,
+        supplierMissing,
+      },
+      financials: {
+        totalRentalEarnings,
+        totalDamageLossBilled,
+        estimatedTotalRevenue: totalRentalEarnings + totalDamageLossBilled,
+        inventoryAssetValue: totalFleetStock * Number(material.replacementCost || 0),
+      },
+      activeRenters,
+      damageSummary: {
+        totalDamagedCount,
+        totalMissingLossCount,
+        totalDamageLossBilled,
+        records: damageSummary,
+      },
+      rentalInvoices,
+      recentMovements,
+    });
   } catch (error) {
     next(error);
   }

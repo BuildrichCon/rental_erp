@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
-import { Role, MaterialOwnership, MovementType, InventoryStatus } from '@prisma/client';
+import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 
@@ -596,6 +596,189 @@ inventoryRouter.post('/reconciliation', authenticate, authorizeRoles(Role.ADMIN,
     });
 
     return res.status(201).json({ success: true, reconciliation: log });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/inventory/quarantine-summary - Store: Bent/Damaged Stock & Inward Invoices Summary
+// ---------------------------------------------------------------------------
+inventoryRouter.get('/quarantine-summary', authenticate, async (req, res, next) => {
+  try {
+    const companyId = req.user!.companyId;
+
+    // Get all damaged/quarantine stock balances across materials
+    const balances = await prisma.stockBalance.findMany({
+      where: {
+        companyId,
+        OR: [
+          { damagedQty: { gt: 0 } },
+          { missingQty: { gt: 0 } },
+          { underRepairQty: { gt: 0 } },
+        ],
+      },
+      include: {
+        material: true,
+        supplier: true,
+      },
+    });
+
+    // Get all damage assessments pending or billed
+    const damageAssessments = await prisma.damageAssessment.findMany({
+      where: { companyId },
+      include: {
+        material: true,
+        deal: { include: { customer: true } },
+        inwardChallan: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    // Get active/ongoing rental deals with material currently at client sites
+    const activeDealsWithRentedMaterial = await prisma.rentalDeal.findMany({
+      where: {
+        companyId,
+        status: { in: [DealStatus.ACTIVE_RENTAL, DealStatus.PARTIALLY_DISPATCHED, DealStatus.DISPATCHED, DealStatus.PARTIALLY_RETURNED] },
+      },
+      include: {
+        customer: true,
+        items: { include: { material: true } },
+        invoices: { orderBy: { createdAt: 'desc' }, take: 3 },
+        deliveryChallans: { select: { id: true, challanNumber: true, challanDate: true } },
+        inwardChallans: { select: { id: true, challanNumber: true, returnDate: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({
+      success: true,
+      quarantineBalances: balances,
+      damageAssessments,
+      activeDealsWithRentedMaterial,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/inventory/quarantine-action - Fix Bent / Repair / Scrap / Re-add to Stock
+// ---------------------------------------------------------------------------
+const quarantineActionSchema = z.object({
+  materialId: z.string().uuid(),
+  actionType: z.enum(['RESTORE_TO_AVAILABLE', 'SCRAP_TOTAL_LOSS']),
+  quantity: z.number().int().positive(),
+  sourceType: z.enum(['DAMAGED', 'UNDER_REPAIR', 'MISSING_LOSS']).default('DAMAGED'),
+  remarks: z.string().min(2),
+});
+
+inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const { materialId, actionType, quantity, sourceType, remarks } = quarantineActionSchema.parse(req.body);
+    const companyId = req.user!.companyId;
+
+    const material = await prisma.material.findFirst({
+      where: { id: materialId, companyId },
+    });
+    if (!material) throw new AppError('Material record not found', 404);
+
+    let location = await prisma.inventoryLocation.findFirst({ where: { companyId } });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({
+        data: { companyId, name: 'Main Yard', code: 'MAIN_YARD' },
+      });
+    }
+
+    const balance = await prisma.stockBalance.findFirst({
+      where: { companyId, materialId, ownership: MaterialOwnership.OWNED },
+    });
+
+    const currentDamaged = balance?.damagedQty || 0;
+    const currentUnderRepair = balance?.underRepairQty || 0;
+    const currentMissing = balance?.missingQty || 0;
+    
+    let availablePool = 0;
+    if (sourceType === 'DAMAGED') availablePool = currentDamaged;
+    else if (sourceType === 'UNDER_REPAIR') availablePool = currentUnderRepair;
+    else if (sourceType === 'MISSING_LOSS') availablePool = currentMissing;
+
+    if (quantity > availablePool) {
+      throw new AppError(
+        `Quantity (${quantity}) exceeds current ${sourceType === 'DAMAGED' ? 'bent/damaged' : sourceType === 'UNDER_REPAIR' ? 'under-repair' : 'missing/loss'} stock count (${availablePool})`,
+        400
+      );
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      let updateData: any = {};
+      let movementType: MovementType = MovementType.ADJUSTMENT;
+      let notes = '';
+
+      if (actionType === 'RESTORE_TO_AVAILABLE') {
+        // Material was repaired/recovered and restored to main available inventory
+        updateData = {
+          availableQty: { increment: quantity },
+          ...(sourceType === 'DAMAGED'
+            ? { damagedQty: { decrement: quantity } }
+            : sourceType === 'UNDER_REPAIR'
+            ? { underRepairQty: { decrement: quantity } }
+            : { missingQty: { decrement: quantity } }),
+        };
+        notes = `Scaffolding restored into main yard stock: ${quantity} Nos. From pool: ${sourceType}. Notes: ${remarks}`;
+      } else {
+        // Confirmed scrap write-off: Deducts from the pool (damaged, under-repair, or clears missing)
+        updateData = {
+          ...(sourceType === 'DAMAGED'
+            ? { damagedQty: { decrement: quantity } }
+            : sourceType === 'UNDER_REPAIR'
+            ? { underRepairQty: { decrement: quantity } }
+            : { missingQty: { decrement: quantity } }),
+        };
+        notes = `Confirmed scrap / total loss write-off: ${quantity} Nos from ${sourceType}. Notes: ${remarks}`;
+      }
+
+      const newBalance = await tx.stockBalance.update({
+        where: { id: balance!.id },
+        data: updateData,
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          companyId,
+          locationId: location!.id,
+          materialId,
+          ownership: MaterialOwnership.OWNED,
+          movementType,
+          quantity,
+          referenceType: 'QUARANTINE_ADJUSTMENT',
+          notes,
+          performedByUserId: req.user!.id,
+        },
+      });
+
+      return newBalance;
+    });
+
+    await recordAuditLog({
+      companyId,
+      userId: req.user!.id,
+      entityType: 'STOCK_BALANCE',
+      entityId: updated.id,
+      action: actionType,
+      afterState: updated,
+      reason: remarks,
+    });
+
+    return res.json({
+      success: true,
+      message:
+        actionType === 'RESTORE_TO_AVAILABLE'
+          ? `Successfully repaired and restored ${quantity} Nos of ${material.name} to Main Available Stock!`
+          : `Recorded scrap / total loss write-off of ${quantity} Nos for ${material.name}.`,
+      balance: updated,
+    });
   } catch (error) {
     next(error);
   }

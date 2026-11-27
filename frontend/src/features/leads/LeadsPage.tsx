@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
@@ -10,6 +10,7 @@ import {
 } from '../../lib/validators';
 import {
   Users,
+  UserPlus,
   Plus,
   CheckCircle,
   AlertTriangle,
@@ -31,6 +32,7 @@ import {
 import { QuotationsTrackerModal } from '../quotations/QuotationsTrackerModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { CustomerComplianceModal } from '../customers/CustomerComplianceModal';
+import { CustomerAccountModal } from '../customers/CustomerAccountModal';
 
 interface MaterialReq {
   materialId: string;
@@ -48,6 +50,8 @@ export const LeadsPage: React.FC = () => {
   const { toast } = useToast();
   const [leads, setLeads] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
+  const [existingCustomers, setExistingCustomers] = useState<any[]>([]);
+  const [showCompanySuggestions, setShowCompanySuggestions] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedLead, setSelectedLead] = useState<any | null>(null);
@@ -56,6 +60,7 @@ export const LeadsPage: React.FC = () => {
   const [convertLeadId, setConvertLeadId] = useState<string | null>(null);
   const [showConvertModal, setShowConvertModal] = useState(false);
   const [complianceCustomerId, setComplianceCustomerId] = useState<string | null>(null);
+  const [accountCustomerId, setAccountCustomerId] = useState<string | null>(null);
 
   // Search and Filter toolbar state (matching CRM toolbar)
   const [searchQuery, setSearchQuery] = useState('');
@@ -124,7 +129,14 @@ export const LeadsPage: React.FC = () => {
   useEffect(() => {
     fetchLeads();
     fetchMaterials();
+    fetchCustomers();
   }, []);
+
+  const fetchCustomers = () => {
+    apiRequest('/customers')
+      .then((res) => setExistingCustomers(res.customers || []))
+      .catch((err) => console.error('Failed to load existing customers for suggestions', err));
+  };
 
   // Listen for ?create=1 or ?quotation=1 query parameters
   useEffect(() => {
@@ -435,6 +447,43 @@ export const LeadsPage: React.FC = () => {
       (m.category && m.category.toLowerCase().includes(matSearch.toLowerCase()))
   );
 
+  // Filtered existing companies for autocomplete suggestions during lead capture
+  const matchedCompanySuggestions = useMemo(() => {
+    const input = formData.customerName?.toLowerCase().trim();
+    if (!input || input.length < 1) return [];
+    return existingCustomers.filter(
+      (c) =>
+        c.legalName?.toLowerCase().includes(input) ||
+        c.customerCode?.toLowerCase().includes(input) ||
+        c.contactPhone?.includes(input)
+    ).slice(0, 5);
+  }, [formData.customerName, existingCustomers]);
+
+  const handleSelectSuggestedCompany = (comp: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      customerName: comp.legalName,
+      contactPerson: comp.contactPerson || prev.contactPerson,
+      contactPhone: comp.contactPhone || prev.contactPhone,
+      contactEmail: comp.contactEmail || prev.contactEmail,
+      siteAddress: comp.shippingAddress || comp.billingAddress || prev.siteAddress,
+      siteCity: comp.billingCity || prev.siteCity || 'Pune',
+      siteState: comp.billingState || prev.siteState || 'Maharashtra',
+      siteStateCode: comp.billingStateCode || prev.siteStateCode || '27',
+    }));
+    setShowCompanySuggestions(false);
+    // Clear validation errors for filled fields
+    setFormErrors((prev) => {
+      const updated = { ...prev };
+      delete updated.customerName;
+      if (comp.contactPerson) delete updated.contactPerson;
+      if (comp.contactPhone) delete updated.contactPhone;
+      if (comp.shippingAddress || comp.billingAddress) delete updated.siteAddress;
+      return updated;
+    });
+    toast.info(`Filled existing profile for ${comp.legalName} (${comp.customerCode})`);
+  };
+
   // Filtered materials for view modal
   const filteredViewMats = materials.filter(
     (m) =>
@@ -500,7 +549,8 @@ export const LeadsPage: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenCreateModal}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+            style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New lead</span>
@@ -641,7 +691,7 @@ export const LeadsPage: React.FC = () => {
                     >
                       <td className="py-3 px-4 font-mono font-medium text-slate-900">{l.leadNumber}</td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-slate-900">{l.customerName}</div>
+                        <span className="font-medium text-slate-900">{l.customerName}</span>
                         <div className="text-[11px] text-slate-400 capitalize">{l.source?.toLowerCase()?.replace('_', ' ')}</div>
                       </td>
                       <td className="py-3 px-4">
@@ -668,11 +718,11 @@ export const LeadsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                        {l.status === 'WON' && (l.customer?.id || l.customerId) ? (
+                        {(l.customer?.id || l.convertedCustomerId || l.customerId) ? (
                           l.isDocsVerified ? (
                             <button
                               type="button"
-                              onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
+                              onClick={() => setComplianceCustomerId(l.customer?.id || l.convertedCustomerId || l.customerId)}
                               className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                               title="Click to view verified KYC documents"
                             >
@@ -682,7 +732,7 @@ export const LeadsPage: React.FC = () => {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setComplianceCustomerId(l.customer?.id || l.customerId)}
+                              onClick={() => setComplianceCustomerId(l.customer?.id || l.convertedCustomerId || l.customerId)}
                               className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
                               title="Click to view and upload missing KYC documents"
                             >
@@ -779,16 +829,21 @@ export const LeadsPage: React.FC = () => {
       {/* ---------------- NEW LEAD MODAL WITH REAL-TIME STOCK CHECK ---------------- */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-100 shrink-0">
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900 tracking-tight">Capture Scaffolding Lead</h3>
-                <p className="text-xs text-slate-500">Capture client requirements & perform instant yard stock check</p>
+            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-200 shrink-0 bg-white">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-sm text-slate-900 tracking-tight">Capture scaffolding lead</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Capture client requirements & perform instant yard stock check</p>
+                </div>
               </div>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -799,19 +854,64 @@ export const LeadsPage: React.FC = () => {
               <div>
                 <h4 className="crm-section-title">Organization & Contact Info</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  <div>
+                  <div className="relative">
                     <label className="crm-label">
                       Company / Organization <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       value={formData.customerName}
-                      onChange={(e) => handleFieldChange('customerName', e.target.value)}
-                      onBlur={() => handleBlur('customerName')}
+                      onChange={(e) => {
+                        handleFieldChange('customerName', e.target.value);
+                        setShowCompanySuggestions(true);
+                      }}
+                      onFocus={() => setShowCompanySuggestions(true)}
+                      onBlur={() => {
+                        handleBlur('customerName');
+                        // Small timeout so click on suggestion item registers
+                        setTimeout(() => setShowCompanySuggestions(false), 200);
+                      }}
                       placeholder="e.g. Apex Infratech Pvt Ltd"
                       className={`crm-control ${formErrors.customerName ? 'crm-control-error' : ''}`}
                     />
                     {formErrors.customerName && <p className="crm-err">{formErrors.customerName}</p>}
+
+                    {/* Company Name Suggestions Dropdown */}
+                    {showCompanySuggestions && matchedCompanySuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white rounded-lg border border-slate-200 shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+                        <div className="p-1.5 px-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+                          <span>Existing companies ({matchedCompanySuggestions.length})</span>
+                          <span>Click to auto-fill</span>
+                        </div>
+                        <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                          {matchedCompanySuggestions.map((comp) => (
+                            <div
+                              key={comp.id}
+                              onMouseDown={() => handleSelectSuggestedCompany(comp)}
+                              className="p-2 px-3 hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-slate-900 text-xs">{comp.legalName}</span>
+                                <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                  {comp.customerCode}
+                                </span>
+                              </div>
+                              <div className="flex items-center space-x-2 text-[11px] text-slate-500 mt-0.5">
+                                <span>{comp.contactPerson || 'Contact'}</span>
+                                <span>&bull;</span>
+                                <span className="font-mono">{comp.contactPhone}</span>
+                                {comp.billingAddress && (
+                                  <>
+                                    <span>&bull;</span>
+                                    <span className="truncate max-w-[140px]">{comp.billingAddress}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -876,33 +976,34 @@ export const LeadsPage: React.FC = () => {
               </div>
 
               {/* Section 2: Material Requirements with Instant Stock Check */}
-              <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="font-extrabold text-slate-800 flex items-center space-x-1.5">
-                    <PackageCheck className="w-4 h-4 text-blue-600" />
-                    <span>Scaffolding Items & Instant Stock Availability</span>
+                  <div className="font-semibold text-xs text-slate-800 flex items-center space-x-1.5">
+                    <PackageCheck className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Scaffolding items & instant stock availability</span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Yard Live Balance</span>
+                  <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Yard live balance</span>
                 </div>
 
                 <div className="space-y-2">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input
                       type="text"
-                      placeholder="Filter 57 scaffolding materials (e.g. cuplock, prop, h-frame)..."
+                      placeholder="Filter scaffolding materials (e.g. cuplock, prop, h-frame)..."
                       value={matSearch}
                       onChange={(e) => setMatSearch(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                      style={{ paddingLeft: '2rem' }}
+                      className="w-full !pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-400"
                     />
                   </div>
 
-                  <div className="grid grid-cols-12 gap-2 items-end">
+                  <div className="grid grid-cols-12 gap-2 items-center">
                     <div className="col-span-7">
                       <select
                         value={selectedMatId}
                         onChange={(e) => setSelectedMatId(e.target.value)}
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg font-medium text-xs truncate focus:outline-none focus:border-blue-500"
+                        className="w-full py-1.5 px-2 bg-white border border-slate-200 rounded-md font-medium text-xs truncate focus:outline-none focus:border-slate-400 cursor-pointer"
                       >
                         <option value="">-- Select Material Item ({filteredCreateMats.length} available) --</option>
                         {filteredCreateMats.map((m) => (
@@ -920,7 +1021,7 @@ export const LeadsPage: React.FC = () => {
                         value={inputQty}
                         onChange={(e) => setInputQty(e.target.value === '' ? '' : Number(e.target.value))}
                         placeholder="Qty"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                        className="w-full py-1.5 px-2 bg-white border border-slate-200 rounded-md text-xs font-mono font-medium focus:outline-none focus:border-slate-400"
                       />
                     </div>
 
@@ -929,9 +1030,10 @@ export const LeadsPage: React.FC = () => {
                         type="button"
                         onClick={handleAddMaterialToCreate}
                         disabled={!selectedMatId || !inputQty}
-                        className="w-full py-2 bg-blue-600 disabled:bg-slate-300 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors"
+                        style={selectedMatId && inputQty ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                        className="w-full py-1.5 px-3 disabled:bg-slate-200 disabled:text-slate-400 text-white font-medium text-xs rounded-md transition-opacity hover:opacity-90 cursor-pointer shrink-0"
                       >
-                        + Add
+                        Add
                       </button>
                     </div>
                   </div>
@@ -940,22 +1042,22 @@ export const LeadsPage: React.FC = () => {
                 {/* Instant Stock Indicator */}
                 {currentCreateMat && inputQty && Number(inputQty) > 0 && (
                   <div
-                    className={`p-2.5 rounded-lg text-xs flex items-center justify-between ${
+                    className={`p-2 rounded-md text-xs flex items-center justify-between ${
                       (currentCreateMat.ownedAvailable || 0) >= Number(inputQty)
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                         : 'bg-amber-50 text-amber-800 border border-amber-200'
                     }`}
                   >
-                    <div className="flex items-center space-x-1.5 font-bold">
+                    <div className="flex items-center space-x-1.5 font-medium">
                       {(currentCreateMat.ownedAvailable || 0) >= Number(inputQty) ? (
                         <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>STOCK AVAILABLE: Yard has {currentCreateMat.ownedAvailable} {currentCreateMat.uom}</span>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>Stock available: Yard has {currentCreateMat.ownedAvailable} {currentCreateMat.uom}</span>
                         </>
                       ) : (
                         <>
-                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>SHORTAGE: Yard has {currentCreateMat.ownedAvailable} / Needed {inputQty}. Sourcing required!</span>
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Shortage: Yard has {currentCreateMat.ownedAvailable} / Needed {inputQty}. Sourcing required!</span>
                         </>
                       )}
                     </div>
@@ -964,42 +1066,46 @@ export const LeadsPage: React.FC = () => {
 
                 {/* Added items list */}
                 {createReqItems.length > 0 && (
-                  <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mt-2">
+                  <div className="border border-slate-200 rounded-lg bg-white overflow-hidden mt-2">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                      <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                         <tr>
-                          <th className="p-2.5 px-3">Material Description</th>
-                          <th className="p-2.5 text-right">Required</th>
-                          <th className="p-2.5 text-right">Yard Stock</th>
-                          <th className="p-2.5 text-center">Status</th>
-                          <th className="p-2.5 text-right px-3">Remove</th>
+                          <th className="p-2 px-3">Material description</th>
+                          <th className="p-2 text-right">Required</th>
+                          <th className="p-2 text-right">Yard stock</th>
+                          <th className="p-2 text-center">Status</th>
+                          <th className="p-2 text-right px-3">Remove</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {createReqItems.map((item) => (
-                          <tr key={item.materialId} className="hover:bg-slate-50">
-                            <td className="p-2.5 px-3 font-semibold text-slate-800">
-                              <span className="font-mono text-blue-700 font-bold mr-1.5">{item.materialCode}</span>
+                          <tr key={item.materialId} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="p-2 px-3 font-medium text-slate-800">
+                              <span className="font-mono text-slate-700 font-bold mr-1.5">{item.materialCode}</span>
                               {item.materialName}
                             </td>
-                            <td className="p-2.5 text-right font-bold text-slate-900">
+                            <td className="p-2 text-right font-bold text-slate-900 tabular-nums">
                               {item.requestedQty} {item.uom}
                             </td>
-                            <td className="p-2.5 text-right font-mono font-bold text-slate-700">
+                            <td className="p-2 text-right font-mono text-slate-600 tabular-nums">
                               {item.availableQty} {item.uom}
                             </td>
-                            <td className="p-2.5 text-center">
+                            <td className="p-2 text-center">
                               {item.isAvailable ? (
-                                <span className="crm-tag crm-tag--ok">In Stock</span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  In stock
+                                </span>
                               ) : (
-                                <span className="crm-tag crm-tag--bad">Short ({item.requestedQty - item.availableQty})</span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                                  Short ({item.requestedQty - item.availableQty})
+                                </span>
                               )}
                             </td>
-                            <td className="p-2.5 text-right px-3">
+                            <td className="p-2 text-right px-3">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveMaterialFromCreate(item.materialId)}
-                                className="text-rose-500 hover:text-rose-700 p-1"
+                                className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1013,19 +1119,19 @@ export const LeadsPage: React.FC = () => {
               </div>
 
               {/* Modal Footer */}
-              <div className="flex justify-end space-x-2.5 pt-4 border-t border-slate-100">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="crm-btn-ghost"
+                  className="crm-btn-ghost text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="crm-btn-primary"
+                  className="crm-btn-primary text-xs"
                 >
-                  Save Lead & Requirements
+                  Save lead & requirements
                 </button>
               </div>
             </form>
@@ -1036,12 +1142,12 @@ export const LeadsPage: React.FC = () => {
       {/* ---------------- DETAIL & STOCK VALIDATION POPUP ---------------- */}
       {showDetailModal && selectedLead && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-100 shrink-0">
+          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full border border-slate-200 my-8 max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between p-4 px-6 border-b border-slate-200 shrink-0 bg-white">
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="font-mono font-bold text-blue-700 text-sm">{selectedLead.leadNumber}</span>
-                  <h3 className="font-extrabold text-base text-slate-900">{selectedLead.customerName}</h3>
+                  <span className="font-mono font-semibold text-slate-800 text-xs">{selectedLead.leadNumber}</span>
+                  <h3 className="font-semibold text-sm text-slate-900 tracking-tight">{selectedLead.customerName}</h3>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Contact: {selectedLead.contactPerson} ({selectedLead.contactPhone}) • Location: {selectedLead.siteAddress}
@@ -1049,7 +1155,7 @@ export const LeadsPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowDetailModal(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1057,33 +1163,34 @@ export const LeadsPage: React.FC = () => {
 
             <div className="p-6 space-y-4 text-xs overflow-y-auto flex-1">
               {/* Requirements & Stock Check Section */}
-              <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200 space-y-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="font-extrabold text-slate-800 flex items-center space-x-1.5">
-                    <PackageCheck className="w-4 h-4 text-blue-600" />
-                    <span>Customer Requirements & Yard Stock Verification</span>
+                  <div className="font-semibold text-xs text-slate-800 flex items-center space-x-1.5">
+                    <PackageCheck className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Customer requirements & yard stock verification</span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Live Yard Stock</span>
+                  <span className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Yard live balance</span>
                 </div>
 
                 <div className="space-y-2">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                     <input
                       type="text"
-                      placeholder="Filter 57 scaffolding materials..."
+                      placeholder="Filter scaffolding materials (e.g. cuplock, prop, h-frame)..."
                       value={viewMatSearch}
                       onChange={(e) => setViewMatSearch(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500"
+                      style={{ paddingLeft: '2rem' }}
+                      className="w-full !pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-400"
                     />
                   </div>
 
-                  <div className="grid grid-cols-12 gap-2 items-end">
+                  <div className="grid grid-cols-12 gap-2 items-center">
                     <div className="col-span-7">
                       <select
                         value={viewMatId}
                         onChange={(e) => setViewMatId(e.target.value)}
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg font-medium text-xs truncate focus:outline-none focus:border-blue-500"
+                        className="w-full py-1.5 px-2 bg-white border border-slate-200 rounded-md font-medium text-xs truncate focus:outline-none focus:border-slate-400 cursor-pointer"
                       >
                         <option value="">-- Choose Material Item ({filteredViewMats.length} available) --</option>
                         {filteredViewMats.map((m) => (
@@ -1101,7 +1208,7 @@ export const LeadsPage: React.FC = () => {
                         value={viewInputQty}
                         onChange={(e) => setViewInputQty(e.target.value === '' ? '' : Number(e.target.value))}
                         placeholder="Qty"
-                        className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                        className="w-full py-1.5 px-2 bg-white border border-slate-200 rounded-md text-xs font-mono font-medium focus:outline-none focus:border-slate-400"
                       />
                     </div>
 
@@ -1110,9 +1217,10 @@ export const LeadsPage: React.FC = () => {
                         type="button"
                         onClick={handleAddMaterialToView}
                         disabled={!viewMatId || !viewInputQty}
-                        className="w-full py-2 bg-blue-600 disabled:bg-slate-300 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors"
+                        style={viewMatId && viewInputQty ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
+                        className="w-full py-1.5 px-3 disabled:bg-slate-200 disabled:text-slate-400 text-white font-medium text-xs rounded-md transition-opacity hover:opacity-90 cursor-pointer shrink-0"
                       >
-                        + Add
+                        Add
                       </button>
                     </div>
                   </div>
@@ -1121,22 +1229,22 @@ export const LeadsPage: React.FC = () => {
                 {/* Instant Stock Indicator */}
                 {currentViewMat && viewInputQty && Number(viewInputQty) > 0 && (
                   <div
-                    className={`p-2.5 rounded-lg text-xs flex items-center justify-between ${
+                    className={`p-2 rounded-md text-xs flex items-center justify-between ${
                       (currentViewMat.ownedAvailable || 0) >= Number(viewInputQty)
                         ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                         : 'bg-amber-50 text-amber-800 border border-amber-200'
                     }`}
                   >
-                    <div className="flex items-center space-x-1.5 font-bold">
+                    <div className="flex items-center space-x-1.5 font-medium">
                       {(currentViewMat.ownedAvailable || 0) >= Number(viewInputQty) ? (
                         <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>STOCK READY: Yard has {currentViewMat.ownedAvailable} {currentViewMat.uom}</span>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>Stock ready: Yard has {currentViewMat.ownedAvailable} {currentViewMat.uom}</span>
                         </>
                       ) : (
                         <>
-                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>SHORTAGE: Yard has {currentViewMat.ownedAvailable} / Needed {viewInputQty}</span>
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Shortage: Yard has {currentViewMat.ownedAvailable} / Needed {viewInputQty}</span>
                         </>
                       )}
                     </div>
@@ -1145,42 +1253,46 @@ export const LeadsPage: React.FC = () => {
 
                 {/* Requirements Table */}
                 {viewReqItems.length > 0 ? (
-                  <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mt-2">
+                  <div className="border border-slate-200 rounded-lg bg-white overflow-hidden mt-2">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
+                      <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                         <tr>
-                          <th className="p-2.5 px-3">Material Description</th>
-                          <th className="p-2.5 text-right">Required</th>
-                          <th className="p-2.5 text-right">Yard Balance</th>
-                          <th className="p-2.5 text-center">Status</th>
-                          <th className="p-2.5 text-right px-3">Remove</th>
+                          <th className="p-2 px-3">Material description</th>
+                          <th className="p-2 text-right">Required</th>
+                          <th className="p-2 text-right">Yard balance</th>
+                          <th className="p-2 text-center">Status</th>
+                          <th className="p-2 text-right px-3">Remove</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {viewReqItems.map((item) => (
-                          <tr key={item.materialId} className="hover:bg-slate-50">
-                            <td className="p-2.5 px-3 font-semibold text-slate-800">
-                              <span className="font-mono text-blue-700 font-bold mr-1.5">{item.materialCode}</span>
+                          <tr key={item.materialId} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="p-2 px-3 font-medium text-slate-800">
+                              <span className="font-mono text-slate-700 font-bold mr-1.5">{item.materialCode}</span>
                               {item.materialName}
                             </td>
-                            <td className="p-2.5 text-right font-bold text-slate-900">
+                            <td className="p-2 text-right font-bold text-slate-900 tabular-nums">
                               {item.requestedQty} {item.uom}
                             </td>
-                            <td className="p-2.5 text-right font-mono font-bold text-slate-700">
+                            <td className="p-2 text-right font-mono text-slate-600 tabular-nums">
                               {item.availableQty} {item.uom}
                             </td>
-                            <td className="p-2.5 text-center">
+                            <td className="p-2 text-center">
                               {item.isAvailable ? (
-                                <span className="crm-tag crm-tag--ok">In Stock</span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  In stock
+                                </span>
                               ) : (
-                                <span className="crm-tag crm-tag--bad">Short ({item.requestedQty - item.availableQty})</span>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                                  Short ({item.requestedQty - item.availableQty})
+                                </span>
                               )}
                             </td>
-                            <td className="p-2.5 text-right px-3">
+                            <td className="p-2 text-right px-3">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveMaterialFromView(item.materialId)}
-                                className="text-rose-500 hover:text-rose-700 p-1"
+                                className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1191,7 +1303,7 @@ export const LeadsPage: React.FC = () => {
                     </table>
                   </div>
                 ) : (
-                  <div className="text-center py-5 text-slate-400 bg-white border border-dashed border-slate-200 rounded-xl">
+                  <div className="text-center py-5 text-slate-400 bg-white border border-dashed border-slate-200 rounded-lg">
                     No material requirements specified yet. Select items above to check stock.
                   </div>
                 )}
@@ -1199,16 +1311,16 @@ export const LeadsPage: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="p-4 px-6 border-t border-slate-100 flex items-center justify-between shrink-0">
+            <div className="p-4 px-6 border-t border-slate-200 bg-white flex items-center justify-between shrink-0">
               <div>
                 {selectedLead.status !== 'WON' ? (
                   <button
                     type="button"
                     onClick={() => handleConvert(selectedLead.id)}
-                    className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700"
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer"
                   >
-                    <CheckCircle className="w-4 h-4" />
-                    <span>Convert to Customer & Deal</span>
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    <span>Convert to customer & deal</span>
                   </button>
                 ) : (
                   (() => {
@@ -1222,21 +1334,23 @@ export const LeadsPage: React.FC = () => {
                             navigate('/deals');
                           } else {
                             toast.warning(
-                              `Documents Pending for ${selectedLead.customerName}!\nPlease verify in Customers & Docs.`
+                              `Documents pending for ${selectedLead.customerName}!\nPlease verify in Customers & Docs.`
                             );
                             setShowDetailModal(false);
                             navigate('/customers');
                           }
                         }}
                         disabled={!isReady}
-                        className={`crm-btn-primary ${
-                          isReady ? 'bg-blue-600 animate-pulse' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                          isReady
+                            ? 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
+                            : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                         }`}
                       >
-                        {!isReady && <Lock className="w-3.5 h-3.5" />}
-                        <FileText className="w-4 h-4" />
-                        <span>Open in Rental Deals</span>
-                        <ArrowRight className="w-4 h-4 ml-1" />
+                        {!isReady && <Lock className="w-3.5 h-3.5 mr-0.5" />}
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Open in rental deals</span>
+                        <ArrowRight className="w-3.5 h-3.5 ml-1" />
                       </button>
                     );
                   })()
@@ -1247,7 +1361,7 @@ export const LeadsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowDetailModal(false)}
-                  className="crm-btn-ghost"
+                  className="crm-btn-ghost text-xs cursor-pointer"
                 >
                   Close
                 </button>
@@ -1255,9 +1369,10 @@ export const LeadsPage: React.FC = () => {
                   type="button"
                   onClick={handleSaveUpdatedRequirements}
                   disabled={isUpdatingReqs}
-                  className="crm-btn-primary"
+                  style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+                  className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                 >
-                  {isUpdatingReqs ? 'Saving...' : 'Save Requirements'}
+                  {isUpdatingReqs ? 'Saving...' : 'Save requirements'}
                 </button>
               </div>
             </div>
@@ -1296,6 +1411,15 @@ export const LeadsPage: React.FC = () => {
           onClose={() => setComplianceCustomerId(null)}
           customerId={complianceCustomerId}
           onUpdated={fetchLeads}
+        />
+      )}
+
+      {/* Centralized Customer Company Account Modal */}
+      {accountCustomerId && (
+        <CustomerAccountModal
+          isOpen={Boolean(accountCustomerId)}
+          onClose={() => setAccountCustomerId(null)}
+          customerId={accountCustomerId}
         />
       )}
     </div>

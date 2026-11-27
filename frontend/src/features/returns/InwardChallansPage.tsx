@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import {
   ArrowDownLeft,
@@ -12,17 +12,38 @@ import {
   Truck,
   RotateCcw,
   Plus,
+  FileText,
+  Clock,
+  Layers,
+  Wrench,
+  AlertTriangle,
+  Building2,
+  Receipt,
+  ArrowRight,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { CreateInwardChallanModal } from './CreateInwardChallanModal';
+import { QuarantineStockAdjustmentModal } from '../inventory/QuarantineStockAdjustmentModal';
 
 export const InwardChallansPage: React.FC = () => {
   const toast = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Active Main Tab: Returns History vs Ongoing Rentals & Inspection Hub
+  const [activeTab, setActiveTab] = useState<'RETURNS' | 'ONGOING_RENTALS' | 'QUARANTINE_ADJUSTMENT'>('RETURNS');
+
   const [inwardChallans, setInwardChallans] = useState<any[]>([]);
   const [selectedInward, setSelectedInward] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [preSelectedDealId, setPreSelectedDealId] = useState<string | undefined>(undefined);
+
+  // Quarantine & Ongoing Rentals Data
+  const [ongoingDeals, setOngoingDeals] = useState<any[]>([]);
+  const [quarantineBalances, setQuarantineBalances] = useState<any[]>([]);
+  const [damageAssessments, setDamageAssessments] = useState<any[]>([]);
+  const [quarantineModalMaterial, setQuarantineModalMaterial] = useState<any | null>(null);
 
   useEffect(() => {
     if (searchParams.get('create') === '1') {
@@ -38,6 +59,7 @@ export const InwardChallansPage: React.FC = () => {
 
   useEffect(() => {
     fetchInward();
+    fetchQuarantineSummary();
   }, []);
 
   const fetchInward = () => {
@@ -49,6 +71,16 @@ export const InwardChallansPage: React.FC = () => {
         toast.error('Failed to load inward challans');
       })
       .finally(() => setLoading(false));
+  };
+
+  const fetchQuarantineSummary = () => {
+    apiRequest('/inventory/quarantine-summary')
+      .then((res) => {
+        setOngoingDeals(res.activeDealsWithRentedMaterial || []);
+        setQuarantineBalances(res.quarantineBalances || []);
+        setDamageAssessments(res.damageAssessments || []);
+      })
+      .catch((err) => console.error('Failed to load quarantine summary:', err));
   };
 
   const openPreview = (inwardId: string) => {
@@ -63,23 +95,21 @@ export const InwardChallansPage: React.FC = () => {
   const filteredInwards = useMemo(() => {
     return inwardChallans.filter((ic) => {
       const q = searchQuery.toLowerCase().trim();
-      const matchQuery =
+      const matchSearch =
         !q ||
         ic.challanNumber?.toLowerCase().includes(q) ||
         ic.deal?.customer?.legalName?.toLowerCase().includes(q) ||
+        ic.deal?.siteAddress?.toLowerCase().includes(q) ||
         ic.vehicleNumber?.toLowerCase().includes(q) ||
         ic.driverName?.toLowerCase().includes(q);
 
-      const totalDamaged = ic.items?.reduce((s: number, i: any) => s + (i.damagedQty || 0), 0) || 0;
-      const totalMissing = ic.items?.reduce((s: number, i: any) => s + (i.missingQty || 0), 0) || 0;
-      const hasIssues = totalDamaged > 0 || totalMissing > 0;
-
+      const hasDamages = ic.items?.some((i: any) => (i.damagedQty || 0) > 0 || (i.missingQty || 0) > 0);
       const matchStatus =
         filterStatus === 'ALL' ||
-        (filterStatus === 'ACCEPTED' && !hasIssues) ||
-        (filterStatus === 'ISSUES' && hasIssues);
+        (filterStatus === 'ACCEPTED' && !hasDamages) ||
+        (filterStatus === 'ISSUES' && hasDamages);
 
-      return matchQuery && matchStatus;
+      return matchSearch && matchStatus;
     });
   }, [inwardChallans, searchQuery, filterStatus]);
 
@@ -97,6 +127,22 @@ export const InwardChallansPage: React.FC = () => {
     return { totalItems, totalDamages, totalMissing };
   }, [inwardChallans]);
 
+  // Total ongoing items rented out across all active deals
+  const totalRentedOutItems = useMemo(() => {
+    return ongoingDeals.reduce((sum, d) => {
+      const dealRented = (d.items || []).reduce(
+        (acc: number, item: any) => acc + Math.max(0, (item.dispatchedQty || 0) - (item.returnedQty || 0)),
+        0
+      );
+      return sum + dealRented;
+    }, 0);
+  }, [ongoingDeals]);
+
+  // Total damaged/bent in yard stock
+  const totalBentDamagedYard = useMemo(() => {
+    return quarantineBalances.reduce((sum, b) => sum + (b.damagedQty || 0) + (b.underRepairQty || 0), 0);
+  }, [quarantineBalances]);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
       {/* Top Header */}
@@ -105,17 +151,20 @@ export const InwardChallansPage: React.FC = () => {
           <div className="flex items-center space-x-2.5">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Inward Challans & Material Returns</h1>
             <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-              Yard returns
+              Gate-in inspection & returns
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Record physical material returns, gate-in quality inspection, and damage assessments
+            Track active rentals on site, record physical returns, inspect for bend/damage/loss, and restore repaired stock.
           </p>
         </div>
-        <div className="shrink-0">
+        <div className="shrink-0 flex items-center space-x-2">
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setPreSelectedDealId(undefined);
+              setShowCreateModal(true);
+            }}
             className="crm-btn-primary flex items-center space-x-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -124,202 +173,514 @@ export const InwardChallansPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Primary Navigation Tabs */}
+      <div className="border-b border-slate-200 flex items-center space-x-1 text-xs no-print">
+        <button
+          type="button"
+          onClick={() => setActiveTab('RETURNS')}
+          className={`px-4 py-2 font-medium border-b-2 transition-colors cursor-pointer flex items-center space-x-1.5 ${
+            activeTab === 'RETURNS'
+              ? 'border-slate-900 text-slate-900 font-semibold'
+              : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+          }`}
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Inward returns history ({inwardChallans.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('ONGOING_RENTALS')}
+          className={`px-4 py-2 font-medium border-b-2 transition-colors cursor-pointer flex items-center space-x-1.5 ${
+            activeTab === 'ONGOING_RENTALS'
+              ? 'border-slate-900 text-slate-900 font-semibold'
+              : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5 text-blue-600" />
+          <span>Ongoing rentals & billing ({ongoingDeals.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('QUARANTINE_ADJUSTMENT')}
+          className={`px-4 py-2 font-medium border-b-2 transition-colors cursor-pointer flex items-center space-x-1.5 ${
+            activeTab === 'QUARANTINE_ADJUSTMENT'
+              ? 'border-slate-900 text-slate-900 font-semibold'
+              : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+          }`}
+        >
+          <Wrench className="w-3.5 h-3.5 text-amber-600" />
+          <span>Bent, damaged & loss adjustment ({totalBentDamagedYard} Nos)</span>
+        </button>
+      </div>
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 no-print">
-        <div className="crm-card p-4 flex items-center justify-between">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 no-print">
+        <div className="crm-card p-3.5 flex items-center justify-between">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
               Total inward returns
             </div>
-            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
               {inwardChallans.length}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Completed gate-in inspections
+            <div className="text-[11px] text-slate-500">
+              Completed inspections
             </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/60">
+          <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200">
             <RotateCcw className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="crm-card p-4 flex items-center justify-between">
+        <div className="crm-card p-3.5 flex items-center justify-between">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Total items received
+              Active on-site rentals
             </div>
-            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
-              {stats.totalItems.toLocaleString()} <span className="text-sm font-medium text-slate-500">Nos</span>
+            <div className="text-xl font-bold text-blue-700 tabular-nums mt-0.5">
+              {totalRentedOutItems.toLocaleString()} <span className="text-xs font-normal text-slate-500">Nos</span>
             </div>
-            <div className="text-[11px] text-emerald-700 mt-0.5 font-medium">
-              Restored to yard stock
+            <div className="text-[11px] text-slate-500">
+              Across {ongoingDeals.length} ongoing deals
             </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200/60">
+          <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-200">
+            <Clock className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="crm-card p-3.5 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              Received into yard
+            </div>
+            <div className="text-xl font-bold text-emerald-700 tabular-nums mt-0.5">
+              {stats.totalItems.toLocaleString()} <span className="text-xs font-normal text-slate-500">Nos</span>
+            </div>
+            <div className="text-[11px] text-emerald-700 font-medium">
+              Good stock restored
+            </div>
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
             <CheckCircle2 className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="crm-card p-4 flex items-center justify-between">
+        <div className="crm-card p-3.5 flex items-center justify-between">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Damaged & missing
+              Bent, damaged & loss
             </div>
-            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
-              {stats.totalDamages + stats.totalMissing} <span className="text-sm font-medium text-slate-500">Nos</span>
+            <div className="text-xl font-bold text-amber-800 tabular-nums mt-0.5">
+              {totalBentDamagedYard} <span className="text-xs font-normal text-slate-500">Nos</span>
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {stats.totalDamages} damaged, {stats.totalMissing} missing
+            <div className="text-[11px] text-slate-500">
+              Ready for repair / scrap
             </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200/60">
-            <AlertOctagon className="w-4 h-4" />
+          <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200">
+            <Wrench className="w-4 h-4" />
           </div>
         </div>
       </div>
 
-      {/* Filter & Search Toolbar */}
-      <div className="crm-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 no-print">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by challan no, customer, vehicle, or driver..."
-            className="crm-control pl-9 text-xs"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+      {/* TAB 1: INWARD RETURNS HISTORY */}
+      {activeTab === 'RETURNS' && (
+        <div className="space-y-4">
+          {/* Filter & Search Toolbar */}
+          <div className="crm-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 no-print">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by challan no, customer, vehicle, or driver..."
+                className="crm-control pl-9 text-xs"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center space-x-1 text-xs">
+              <button
+                onClick={() => setFilterStatus('ALL')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  filterStatus === 'ALL'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                All returns ({inwardChallans.length})
+              </button>
+              <button
+                onClick={() => setFilterStatus('ACCEPTED')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  filterStatus === 'ACCEPTED'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                All accepted
+              </button>
+              <button
+                onClick={() => setFilterStatus('ISSUES')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  filterStatus === 'ISSUES'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                Damaged / missing
+              </button>
+            </div>
+          </div>
+
+          {/* Inward Table */}
+          <div className="crm-card overflow-hidden no-print">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th className="py-3 px-4">Inward no</th>
+                  <th className="py-3 px-4">Return date</th>
+                  <th className="py-3 px-4">Customer & site</th>
+                  <th className="py-3 px-4">Vehicle / driver</th>
+                  <th className="py-3 px-4">Returned qty</th>
+                  <th className="py-3 px-4">Inspection status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredInwards.map((ic) => {
+                  const totalReceived = ic.items?.reduce((s: number, i: any) => s + (i.receivedQty || 0), 0) || 0;
+                  const totalDamaged = ic.items?.reduce((s: number, i: any) => s + (i.damagedQty || 0), 0) || 0;
+                  const totalMissing = ic.items?.reduce((s: number, i: any) => s + (i.missingQty || 0), 0) || 0;
+
+                  return (
+                    <tr key={ic.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-4 font-mono font-semibold text-slate-900">{ic.challanNumber}</td>
+                      <td className="py-3 px-4 text-slate-500">{new Date(ic.returnDate).toLocaleDateString('en-GB')}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">{ic.deal?.customer?.legalName}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs">{ic.deal?.siteAddress}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[11px] font-medium border border-slate-200">
+                          {ic.vehicleNumber}
+                        </span>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{ic.driverName}</div>
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-900 tabular-nums">{totalReceived} Nos</td>
+                      <td className="py-3 px-4">
+                        {totalDamaged > 0 || totalMissing > 0 ? (
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                            <AlertOctagon className="w-3 h-3 text-amber-600" />
+                            <span>{totalDamaged} damaged / {totalMissing} missing</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>All accepted</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          onClick={() => openPreview(ic.id)}
+                          className="crm-btn-ghost text-xs"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View / print</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredInwards.length === 0 && !loading && (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                      No inward return challans found matching your filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ONGOING RENTALS & INVOICES */}
+      {activeTab === 'ONGOING_RENTALS' && (
+        <div className="space-y-4">
+          <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-start space-x-2">
+            <Clock className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Ongoing Rental Invoices & Active Site Deployments</span>
+              <p className="text-[11px] text-blue-800 mt-0.5">
+                Rental billing continues actively until physical material returns arrive in the yard. When material returns to the house, click <strong>"Receive Inward Return"</strong> to inspect for bend/damage/loss, calculate repair charges, and restore inventory.
+              </p>
+            </div>
+          </div>
+
+          <div className="crm-card overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th className="py-3 px-4">Deal number</th>
+                  <th className="py-3 px-4">Customer & site</th>
+                  <th className="py-3 px-4">Material on site</th>
+                  <th className="py-3 px-4">Rental invoices</th>
+                  <th className="py-3 px-4">Return status</th>
+                  <th className="py-3 px-4 text-right">Gate-in action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {ongoingDeals.map((deal) => {
+                  const totalDispatched = (deal.items || []).reduce((s: number, i: any) => s + (i.dispatchedQty || 0), 0);
+                  const totalReturned = (deal.items || []).reduce((s: number, i: any) => s + (i.returnedQty || 0), 0);
+                  const activeOnSite = Math.max(0, totalDispatched - totalReturned);
+
+                  return (
+                    <tr key={deal.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-4">
+                        <span className="font-mono font-semibold text-slate-900">{deal.dealNumber}</span>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          Since {new Date(deal.startDate || deal.createdAt).toLocaleDateString('en-GB')}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">{deal.customer?.legalName || deal.customerName}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs">{deal.siteAddress}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900 font-mono tabular-nums">{activeOnSite} Nos on site</div>
+                        <div className="text-[11px] text-slate-500">
+                          {totalDispatched} dispatched &bull; {totalReturned} returned
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        {deal.invoices && deal.invoices.length > 0 ? (
+                          <div className="space-y-0.5">
+                            <span className="font-mono font-medium text-slate-800 text-[11px]">
+                              {deal.invoices[0].invoiceNumber}
+                            </span>
+                            <div className="text-[10px] text-slate-500">
+                              ₹{Number(deal.invoices[0].grandTotal || 0).toLocaleString('en-IN')} &bull;{' '}
+                              <span className={deal.invoices[0].status === 'PAID' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                                {deal.invoices[0].status}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Monthly invoice pending</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
+                          activeOnSite === 0
+                            ? 'bg-slate-100 text-slate-700 border-slate-200'
+                            : 'bg-blue-50 text-blue-700 border-blue-200'
+                        }`}>
+                          {activeOnSite === 0 ? 'Fully Returned' : 'Actively On Rent'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreSelectedDealId(deal.id);
+                            setShowCreateModal(true);
+                          }}
+                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer shadow-2xs"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Receive return</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {ongoingDeals.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
+                      No active ongoing rental deals with materials deployed at client sites.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: BENT, DAMAGED & LOSS INVENTORY ADJUSTMENTS */}
+      {activeTab === 'QUARANTINE_ADJUSTMENT' && (
+        <div className="space-y-4">
+          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-start space-x-2">
+            <Wrench className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Yard Maintenance: Bent / Damaged Material Recovery</span>
+              <p className="text-[11px] text-amber-800 mt-0.5">
+                When returned scaffolding is bent or deformed, it sits in the damaged inventory pool. Once the yard staff straightens/repairs the bent pipes, use <strong>"Fix & Restore to Stock"</strong> to return items to main available stock. If an item is unrepairable or completely destroyed, use <strong>"Scrap / Total Loss"</strong>.
+              </p>
+            </div>
+          </div>
+
+          {/* Quarantine Items Table */}
+          <div className="crm-card overflow-hidden">
+            <div className="p-3.5 border-b border-slate-200 bg-white flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-900">
+                Bent & Damaged Yard Material Balances
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {quarantineBalances.length} materials requiring servicing
+              </span>
+            </div>
+
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                <tr>
+                  <th className="py-3 px-4">Material code</th>
+                  <th className="py-3 px-4">Material description</th>
+                  <th className="py-3 px-4">Bent / damaged in yard</th>
+                  <th className="py-3 px-4">Under repair</th>
+                  <th className="py-3 px-4">Missing / loss count</th>
+                  <th className="py-3 px-4 text-right">Adjustment action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {quarantineBalances.map((bal) => (
+                  <tr key={bal.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 font-mono font-semibold text-slate-900">
+                      {bal.material?.code}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-slate-900">{bal.material?.name}</div>
+                      {bal.material?.size && (
+                        <div className="text-[11px] text-slate-400 font-mono">{bal.material.size}</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 font-mono font-bold text-amber-800 tabular-nums">
+                      {bal.damagedQty} Nos
+                    </td>
+                    <td className="py-3 px-4 font-mono text-slate-700 tabular-nums">
+                      {bal.underRepairQty || 0} Nos
+                    </td>
+                    <td className="py-3 px-4 font-mono text-rose-700 tabular-nums">
+                      {bal.missingQty || 0} Nos
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuarantineModalMaterial({
+                            id: bal.materialId,
+                            materialId: bal.materialId,
+                            name: bal.material?.name,
+                            code: bal.material?.code,
+                            size: bal.material?.size,
+                            damagedQty: bal.damagedQty,
+                            underRepairQty: bal.underRepairQty || 0,
+                            missingQty: bal.missingQty || 0,
+                          })
+                        }
+                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer shadow-2xs"
+                      >
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span>Fix & adjust stock</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {quarantineBalances.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-slate-400">
+                      Zero bent or damaged stock in yard inventory. All returned material is in sound condition!
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Recent Inward Damage Assessments */}
+          {damageAssessments.length > 0 && (
+            <div className="crm-card overflow-hidden mt-5">
+              <div className="p-3.5 border-b border-slate-200 bg-white">
+                <span className="text-xs font-semibold text-slate-900">
+                  Recent Inward Damage Assessments & Customer Charges
+                </span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Customer & Deal</th>
+                    <th className="py-3 px-4">Material</th>
+                    <th className="py-3 px-4">Damaged / Missing</th>
+                    <th className="py-3 px-4">Total Charge (₹)</th>
+                    <th className="py-3 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {damageAssessments.map((da) => (
+                    <tr key={da.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-4 text-slate-500">
+                        {new Date(da.createdAt).toLocaleDateString('en-GB')}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900">{da.deal?.customer?.legalName}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{da.deal?.dealNumber}</div>
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-900">{da.material?.name}</td>
+                      <td className="py-3 px-4 font-mono">
+                        {da.quantityDamaged > 0 && <span className="text-amber-800">{da.quantityDamaged} Damaged </span>}
+                        {da.quantityMissing > 0 && <span className="text-rose-700">{da.quantityMissing} Missing</span>}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                        ₹{Number(da.totalChargeable || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                          {da.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
+      )}
 
-        <div className="flex items-center space-x-1 text-xs">
-          <button
-            onClick={() => setFilterStatus('ALL')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filterStatus === 'ALL'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            All returns ({inwardChallans.length})
-          </button>
-          <button
-            onClick={() => setFilterStatus('ACCEPTED')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filterStatus === 'ACCEPTED'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            All accepted
-          </button>
-          <button
-            onClick={() => setFilterStatus('ISSUES')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filterStatus === 'ISSUES'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            Damaged / missing
-          </button>
-        </div>
-      </div>
-
-      {/* Inward Table */}
-      <div className="crm-card overflow-hidden no-print">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
-            <tr>
-              <th className="py-3 px-4">Inward no</th>
-              <th className="py-3 px-4">Return date</th>
-              <th className="py-3 px-4">Customer & site</th>
-              <th className="py-3 px-4">Vehicle / driver</th>
-              <th className="py-3 px-4">Returned qty</th>
-              <th className="py-3 px-4">Inspection status</th>
-              <th className="py-3 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700">
-            {filteredInwards.map((ic) => {
-              const totalReceived = ic.items?.reduce((s: number, i: any) => s + (i.receivedQty || 0), 0) || 0;
-              const totalDamaged = ic.items?.reduce((s: number, i: any) => s + (i.damagedQty || 0), 0) || 0;
-              const totalMissing = ic.items?.reduce((s: number, i: any) => s + (i.missingQty || 0), 0) || 0;
-
-              return (
-                <tr key={ic.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-semibold text-slate-900">{ic.challanNumber}</td>
-                  <td className="py-3 px-4 text-slate-500">{new Date(ic.returnDate).toLocaleDateString('en-GB')}</td>
-                  <td className="py-3 px-4">
-                    <div className="font-medium text-slate-900">{ic.deal?.customer?.legalName}</div>
-                    <div className="text-[11px] text-slate-500 truncate max-w-xs">{ic.deal?.siteAddress}</div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[11px] font-medium border border-slate-200">
-                      {ic.vehicleNumber}
-                    </span>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{ic.driverName}</div>
-                  </td>
-                  <td className="py-3 px-4 font-medium text-slate-900 tabular-nums">{totalReceived} Nos</td>
-                  <td className="py-3 px-4">
-                    {totalDamaged > 0 || totalMissing > 0 ? (
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                        <AlertOctagon className="w-3 h-3 text-amber-600" />
-                        <span>{totalDamaged} damaged / {totalMissing} missing</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>All accepted</span>
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => openPreview(ic.id)}
-                      className="crm-btn-ghost text-xs"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>View / print</span>
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            {filteredInwards.length === 0 && !loading && (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-slate-400">
-                  No inward return challans found matching your filter.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Inward Challan Modal (Replicating Image 3 IN/219/2026-27 Layout) */}
+      {/* Printable Sheet View for Inward Gate-In Challan */}
       {selectedInward && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[95vh] overflow-y-auto p-6 border border-slate-300">
-            {/* Modal Controls */}
-            <div className="flex justify-between items-center pb-4 mb-4 border-b border-slate-200 no-print">
-              <span className="text-sm font-bold text-slate-800">Print Preview: {selectedInward.challanNumber}</span>
-              <div className="flex space-x-2">
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-slate-200 p-6 flex flex-col">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-200 no-print">
+              <span className="text-sm font-semibold text-slate-900">
+                Inward Return Challan: {selectedInward.challanNumber}
+              </span>
+              <div className="flex items-center space-x-2">
                 <button
+                  type="button"
                   onClick={() => window.print()}
-                  className="crm-btn-primary inline-flex items-center space-x-1.5"
+                  className="crm-btn-primary"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Print Inward Challan</span>
+                  <span>Print Challan</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedInward(null)}
                   className="crm-btn-ghost"
                 >
@@ -328,201 +689,121 @@ export const InwardChallansPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Document Sheet (Replicating Image 3 IN/219/2026-27 Layout) */}
-            <div className="border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs relative">
-              {/* Header */}
+            <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs mt-4">
               <div className="flex justify-between border-b-2 border-slate-900 pb-3">
                 <div className="flex items-center space-x-3">
-                  {selectedInward.company?.logoUrl || selectedInward.company?.iconUrl ? (
-                    <img
-                      src={selectedInward.company.logoUrl || selectedInward.company.iconUrl}
-                      alt="Company Logo"
-                      className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
-                      {selectedInward.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                    </div>
-                  )}
+                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
+                    BS
+                  </div>
                   <div>
                     <h1 className="text-xl font-black tracking-wider uppercase">
                       {selectedInward.company?.legalName || 'BUILDRICH SCAFFOLDING'}
                     </h1>
                     <p className="text-[10px] text-slate-600 font-medium">
-                      {selectedInward.company?.addressLine1 || 'Sr. No. 31/5/1, Besides Akemi Business School, Marunji Road'}
-                    </p>
-                    <p className="text-[10px] text-slate-600 font-medium">
-                      {selectedInward.company?.addressLine2 || 'Marunji (Wakad), Tal - Mulshi, Dist- Pune - 411057'}
+                      Sr. No. 31/5/1, Besides Akemi Business School, Marunji Road, Wakad, Pune - 411057
                     </p>
                     <p className="text-[10px] text-slate-600">
-                      Contact: 9284 924 724, 8788 188 985 | Email: rental@buildrich.in | Web: www.buildrich.in
+                      Contact: 9284 924 724 | Email: rental@buildrich.in | Web: www.buildrich.in
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="inline-block bg-slate-900 text-white font-black text-sm px-4 py-1 uppercase rounded-sm tracking-widest">
-                    Inward Challan
+                  <div className="inline-block bg-slate-900 text-white font-black text-xs px-3 py-1 uppercase rounded-sm tracking-widest">
+                    Inward Return Challan
                   </div>
+                  <div className="text-[11px] font-mono text-slate-600 mt-1">Material Gate-In Receipt</div>
                 </div>
               </div>
 
-              {/* Customer & Vehicle Metadata Box (2-column layout from Image 3) */}
-              <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px]">
-                {/* Left Column: Customer Details */}
-                <div className="p-2 border-r-2 border-slate-900 space-y-1">
+              <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px] py-2">
+                <div className="space-y-1 pr-3">
                   <div>
-                    <span className="font-bold">M/S.: </span>
-                    <strong className="text-xs uppercase">{selectedInward.deal?.customer?.legalName}</strong>
-                  </div>
-                  <div className="text-slate-600">{selectedInward.deal?.customer?.billingAddress}</div>
-                  <div>
-                    <span className="font-bold">GSTIN: </span>
-                    <span>{selectedInward.deal?.customer?.gstin || 'N/A'}</span>
+                    <span className="text-slate-500">Customer:</span>{' '}
+                    <strong className="text-slate-900 uppercase font-semibold">
+                      {selectedInward.deal?.customer?.legalName}
+                    </strong>
                   </div>
                   <div>
-                    <span className="font-bold">Site Add: </span>
-                    <span>{selectedInward.deal?.siteAddress}</span>
-                  </div>
-                  <div className="pt-1">
-                    <span className="font-bold">Contact Detail: </span>
-                    <span>{selectedInward.deal?.customer?.contactPerson} : {selectedInward.deal?.customer?.contactPhone}</span>
+                    <span className="text-slate-500">Site address:</span>{' '}
+                    <span className="text-slate-800">{selectedInward.deal?.siteAddress}</span>
                   </div>
                   <div>
-                    <span className="font-bold">Email :- </span>
-                    <span>{selectedInward.deal?.customer?.contactEmail || 'N/A'}</span>
+                    <span className="text-slate-500">Originating Deal:</span>{' '}
+                    <span className="font-mono">{selectedInward.deal?.dealNumber}</span>
                   </div>
                 </div>
-
-                {/* Right Column: Challan & Transport Details */}
-                <div className="p-2 space-y-1">
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Challan No.: </span>
-                    <strong className="font-mono text-xs">{selectedInward.challanNumber}</strong>
+                <div className="space-y-1 font-mono text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="font-sans text-slate-500">Inward No:</span>
+                    <strong className="text-slate-900">{selectedInward.challanNumber}</strong>
                   </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Challan Date: </span>
+                  <div className="flex justify-between">
+                    <span className="font-sans text-slate-500">Return Date:</span>
                     <span>{new Date(selectedInward.returnDate).toLocaleDateString('en-GB')}</span>
                   </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">W.O. No.: </span>
-                    <span>{selectedInward.woNumber || 'N/A'}</span>
-                  </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Vehicle No.: </span>
-                    <strong className="font-mono">{selectedInward.vehicleNumber}</strong>
-                  </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Driver Name: </span>
-                    <span>{selectedInward.driverName}</span>
-                  </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Mob No.: </span>
-                    <span>{selectedInward.driverPhone}</span>
-                  </div>
-                  <div className="grid grid-cols-2">
-                    <span className="font-bold">Transporter: </span>
-                    <strong className="uppercase">{selectedInward.transporter}</strong>
+                  <div className="flex justify-between">
+                    <span className="font-sans text-slate-500">Vehicle / Driver:</span>
+                    <span>{selectedInward.vehicleNumber} &bull; {selectedInward.driverName}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Items Table (Image 3 layout: Qty as DC | Received) */}
-              <div className="min-h-[220px]">
-                <table className="w-full text-left text-[11px] border-collapse">
+              <div className="pt-3">
+                <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b-2 border-slate-900 bg-slate-50 font-bold">
-                      <th className="p-2 border-r-2 border-slate-900 w-12 text-center">Sr.No.</th>
-                      <th className="p-2 border-r-2 border-slate-900">Description of Goods</th>
-                      <th className="p-2 border-r-2 border-slate-900 w-24 text-center">Qty as DC</th>
-                      <th className="p-2 border-r-2 border-slate-900 w-24 text-center">Received</th>
-                      <th className="p-2">Remark</th>
+                    <tr className="border-b-2 border-slate-900 font-semibold bg-slate-50">
+                      <th className="py-2 px-3 text-center w-12">#</th>
+                      <th className="py-2 px-3">Description of goods</th>
+                      <th className="py-2 px-3 text-center w-24">Received</th>
+                      <th className="py-2 px-3 text-center w-24">Accepted (Good)</th>
+                      <th className="py-2 px-3 text-center w-24">Damaged</th>
+                      <th className="py-2 px-3 text-center w-24">Missing</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-200">
                     {selectedInward.items?.map((item: any, idx: number) => (
-                      <tr key={item.id} className="border-b border-slate-200">
-                        <td className="p-2 border-r-2 border-slate-900 text-center">{idx + 1}</td>
-                        <td className="p-2 border-r-2 border-slate-900 font-medium">
-                          {item.material?.name} {item.material?.size ? `(${item.material?.size})` : ''}
-                        </td>
-                        <td className="p-2 border-r-2 border-slate-900 text-center font-bold">{item.qtyAsPerDc || item.receivedQty}</td>
-                        <td className="p-2 border-r-2 border-slate-900 text-center font-bold text-emerald-800">{item.receivedQty}</td>
-                        <td className="p-2">{item.inspectionRemarks || ''}</td>
+                      <tr key={item.id}>
+                        <td className="py-2 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-2 px-3 font-medium text-slate-900">{item.material?.name}</td>
+                        <td className="py-2 px-3 text-center font-bold font-mono">{item.receivedQty}</td>
+                        <td className="py-2 px-3 text-center font-bold font-mono text-emerald-700">{item.acceptedQty}</td>
+                        <td className="py-2 px-3 text-center font-bold font-mono text-amber-700">{item.damagedQty}</td>
+                        <td className="py-2 px-3 text-center font-bold font-mono text-rose-700">{item.missingQty}</td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot>
-                    <tr className="border-t-2 border-b-2 border-slate-900 font-bold bg-slate-50">
-                      <td colSpan={2} className="p-2 border-r-2 border-slate-900 text-right">Total Qty</td>
-                      <td className="p-2 border-r-2 border-slate-900 text-center text-sm">
-                        {selectedInward.items?.reduce((s: number, i: any) => s + (i.qtyAsPerDc || i.receivedQty), 0)}
-                      </td>
-                      <td className="p-2 border-r-2 border-slate-900 text-center text-sm text-emerald-800">
-                        {selectedInward.items?.reduce((s: number, i: any) => s + i.receivedQty, 0)}
-                      </td>
-                      <td className="p-2"></td>
-                    </tr>
-                  </tfoot>
                 </table>
-              </div>
-
-              {/* Terms & Declarations */}
-              <div className="grid grid-cols-2 border-t-2 border-b-2 border-slate-900 mt-4 text-[10px]">
-                <div className="p-2 border-r-2 border-slate-900 space-y-1">
-                  <div className="font-bold underline uppercase">Terms & Conditions:</div>
-                  <ol className="list-decimal list-inside space-y-0.5 text-slate-700">
-                    <li>If any scaffolding material found damaged/scrap/lost then you have to pay charges of new material.</li>
-                    <li>Material Should not be shifted from one site to another site without our permission.</li>
-                    <li>Transportation (Both side), Loading, Unloading, Installation, Removing in Client scope.</li>
-                  </ol>
-                </div>
-                <div className="p-3 text-center flex flex-col justify-center items-center bg-slate-50/60 font-black tracking-widest text-slate-800 space-y-1">
-                  <div className="text-sm border-b border-slate-300 pb-0.5 w-full">RETURNABLE MATERIAL</div>
-                  <div className="text-xs">NOT FOR SALES</div>
-                  <div className="text-xs">DO NOT MODIFY OUR MATERIAL</div>
-                </div>
-              </div>
-
-              {/* Signatures Area */}
-              <div className="grid grid-cols-3 border-b-2 border-slate-900 text-[10px] min-h-[80px]">
-                <div className="p-2 border-r-2 border-slate-900 flex flex-col justify-between">
-                  <div>
-                    <div>Name of Receiver: ________________________</div>
-                    <div className="mt-1">Contact No: ____________________________</div>
-                  </div>
-                  <div className="font-bold">Receiver Sign. : ______________________</div>
-                </div>
-
-                <div className="p-2 border-r-2 border-slate-900 flex flex-col justify-end text-center">
-                  <span className="font-bold text-slate-400">Customer Seal</span>
-                </div>
-
-                <div className="p-2 flex flex-col justify-between text-right">
-                  <div className="text-[10px] font-bold uppercase">
-                    For {selectedInward.company?.legalName || 'BUILDRICH SCAFFOLDING'}
-                  </div>
-                  <div className="font-bold mt-8">Authorised Signatory</div>
-                </div>
-              </div>
-
-              <div className="text-center text-[9px] text-slate-400 mt-2">
-                This is a computer generated document issued by Buildrich Scaffolding Rental ERP.
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Record Inward Challan Modal */}
+      {/* Create Inward Challan Modal */}
       {showCreateModal && (
         <CreateInwardChallanModal
           isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-          onSuccess={(newInward) => {
+          onClose={() => {
+            setShowCreateModal(false);
+            setPreSelectedDealId(undefined);
+          }}
+          onSuccess={() => {
             fetchInward();
-            if (newInward?.id) {
-              openPreview(newInward.id);
-            }
+            fetchQuarantineSummary();
+            setShowCreateModal(false);
+          }}
+        />
+      )}
+
+      {/* Bent & Damaged Material Quarantine Adjustment Modal */}
+      {quarantineModalMaterial && (
+        <QuarantineStockAdjustmentModal
+          isOpen={Boolean(quarantineModalMaterial)}
+          onClose={() => setQuarantineModalMaterial(null)}
+          material={quarantineModalMaterial}
+          onSuccess={() => {
+            fetchQuarantineSummary();
+            fetchInward();
           }}
         />
       )}

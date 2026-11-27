@@ -13,7 +13,12 @@ import {
   X,
   Save,
   ArrowRight,
+  Info,
+  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
+import { MaterialDetailsModal } from './MaterialDetailsModal';
 
 export const InventoryPage: React.FC = () => {
   const { user } = useAuth();
@@ -27,6 +32,18 @@ export const InventoryPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
 
+  // Parameterized Query & Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [paginationMeta, setPaginationMeta] = useState({
+    page: 1,
+    limit: 10,
+    totalItems: 0,
+    totalPages: 1,
+    hasPrevPage: false,
+    hasNextPage: false,
+  });
+
   // Reconciliation State
   const [reconcilData, setReconcilData] = useState<any | null>(null);
   const [reconcilLoading, setReconcilLoading] = useState(false);
@@ -35,6 +52,7 @@ export const InventoryPage: React.FC = () => {
 
   // Modal States
   const [showAddModal, setShowAddModal] = useState(false);
+  const [selectedMaterialForDetails, setSelectedMaterialForDetails] = useState<any | null>(null);
   const [adjustStockMaterial, setAdjustStockMaterial] = useState<any | null>(null);
   const [supplierStockMaterial, setSupplierStockMaterial] = useState<any | null>(null);
   const [editMaterialItem, setEditMaterialItem] = useState<any | null>(null);
@@ -82,7 +100,7 @@ export const InventoryPage: React.FC = () => {
 
   useEffect(() => {
     fetchMaterials();
-  }, [categoryFilter]);
+  }, [categoryFilter, currentPage, pageSize, search]);
 
   useEffect(() => {
     fetchSuppliers();
@@ -95,9 +113,29 @@ export const InventoryPage: React.FC = () => {
   }, [activeTab]);
 
   const fetchMaterials = () => {
-    const q = categoryFilter !== 'ALL' ? `?category=${categoryFilter}` : '';
-    apiRequest(`/materials${q}`)
-      .then((res) => setMaterials(res.materials || []))
+    setLoading(true);
+    const params = new URLSearchParams();
+    params.set('page', String(currentPage));
+    params.set('limit', String(pageSize));
+    if (categoryFilter !== 'ALL') params.set('category', categoryFilter);
+    if (search.trim()) params.set('search', search.trim());
+
+    apiRequest(`/materials?${params.toString()}`)
+      .then((res) => {
+        setMaterials(res.materials || []);
+        if (res.pagination) {
+          setPaginationMeta(res.pagination);
+        } else {
+          setPaginationMeta({
+            page: 1,
+            limit: res.materials?.length || 10,
+            totalItems: res.materials?.length || 0,
+            totalPages: 1,
+            hasPrevPage: false,
+            hasNextPage: false,
+          });
+        }
+      })
       .catch((err) => {
         console.error(err);
         toast.error('Failed to load materials');
@@ -343,12 +381,8 @@ export const InventoryPage: React.FC = () => {
     'ACCESSORY',
   ];
 
-  const filteredMaterials = materials.filter(
-    (m) =>
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.code.toLowerCase().includes(search.toLowerCase()) ||
-      (m.size && m.size.toLowerCase().includes(search.toLowerCase()))
-  );
+  // Server-side parameterized search & category filter feeds `materials` directly
+  const filteredMaterials = materials;
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-10">
@@ -360,7 +394,7 @@ export const InventoryPage: React.FC = () => {
               Inventory & Yard Stock
             </h1>
             <span className="text-xs font-mono font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200">
-              57 Items
+              {paginationMeta.totalItems} Items
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -413,12 +447,18 @@ export const InventoryPage: React.FC = () => {
                 type="text"
                 placeholder="Search material by name, code, or size..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-md pl-9 pr-8 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
               />
               {search && (
                 <button
-                  onClick={() => setSearch('')}
+                  onClick={() => {
+                    setSearch('');
+                    setCurrentPage(1);
+                  }}
                   className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-medium"
                 >
                   ×
@@ -430,7 +470,10 @@ export const InventoryPage: React.FC = () => {
               {categories.map((cat) => (
                 <button
                   key={cat}
-                  onClick={() => setCategoryFilter(cat)}
+                  onClick={() => {
+                    setCategoryFilter(cat);
+                    setCurrentPage(1);
+                  }}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                     categoryFilter === cat
                       ? 'bg-slate-900 text-white'
@@ -481,12 +524,31 @@ export const InventoryPage: React.FC = () => {
                   ) : (
                     filteredMaterials.map((m) => (
                       <tr key={m.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-4 font-mono font-medium text-slate-900">{m.code}</td>
+                        <td className="py-3 px-4 font-mono font-medium text-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMaterialForDetails(m)}
+                            className="hover:underline text-blue-600 hover:text-blue-800 font-bold cursor-pointer"
+                            title="Click to view complete stock, renters, damage and profit analytics"
+                          >
+                            {m.code}
+                          </button>
+                        </td>
                         <td className="py-3 px-4">
-                          <div className="font-medium text-slate-900">{m.name}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
-                            {m.size || 'Standard'} • UOM: {m.uom} • HSN: {m.hsnCode}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMaterialForDetails(m)}
+                            className="text-left group cursor-pointer block"
+                            title="Click to view full material stock, renters, damage & revenue analytics"
+                          >
+                            <div className="font-semibold text-slate-900 group-hover:text-blue-600 group-hover:underline flex items-center space-x-1.5">
+                              <span>{m.name}</span>
+                              <Info className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {m.size || 'Standard'} • UOM: {m.uom} • HSN: {m.hsnCode}
+                            </div>
+                          </button>
                         </td>
                         <td className="py-3 px-4">
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
@@ -551,6 +613,56 @@ export const InventoryPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+            </div>
+
+            {/* Pagination Controls */}
+            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+              <div className="flex items-center space-x-2">
+                <span>Show</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+                >
+                  <option value={10}>10 items</option>
+                  <option value={20}>20 items</option>
+                  <option value={50}>50 items</option>
+                </select>
+                <span className="text-slate-400">|</span>
+                <span>
+                  Showing {paginationMeta.totalItems > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{' '}
+                  {Math.min(currentPage * pageSize, paginationMeta.totalItems)} of {paginationMeta.totalItems} materials
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  disabled={!paginationMeta.hasPrevPage}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center px-2.5 py-1.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 mr-0.5" />
+                  <span>Previous</span>
+                </button>
+
+                <div className="px-2 font-mono text-xs text-slate-600">
+                  Page {paginationMeta.page} of {paginationMeta.totalPages || 1}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!paginationMeta.hasNextPage}
+                  onClick={() => setCurrentPage((p) => p + 1)}
+                  className="inline-flex items-center px-2.5 py-1.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1283,6 +1395,20 @@ export const InventoryPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Material Specification, Live Renters, Damage & Profit Analytics Modal */}
+      {selectedMaterialForDetails && (
+        <MaterialDetailsModal
+          materialId={selectedMaterialForDetails.id}
+          onClose={() => setSelectedMaterialForDetails(null)}
+          onEditRequested={(mat) => {
+            openEditMaterialModal(mat);
+          }}
+          onStockAdjustmentRequested={(mat) => {
+            openAdjustStockModal(mat);
+          }}
+        />
       )}
     </div>
   );

@@ -9,6 +9,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 import { LeadsPage } from './features/leads/LeadsPage';
 import { QuotationsPage } from './features/quotations/QuotationsPage';
 import { CustomersPage } from './features/customers/CustomersPage';
+import { CompanyAccountsPage } from './features/accounts/CompanyAccountsPage';
 import { DealsPage } from './features/deals/DealsPage';
 import { InventoryPage } from './features/inventory/InventoryPage';
 import { SuppliersPage } from './features/suppliers/SuppliersPage';
@@ -110,6 +111,14 @@ export default function App() {
                 element={
                   <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD']}>
                     <CustomersPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="company-accounts"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD', 'ACCOUNTS']}>
+                    <CompanyAccountsPage />
                   </RoleRoute>
                 }
               />

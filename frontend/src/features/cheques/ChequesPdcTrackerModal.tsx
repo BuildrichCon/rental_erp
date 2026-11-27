@@ -329,20 +329,20 @@ export const ChequesPdcTrackerModal: React.FC<{
         {/* Header */}
         <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <CreditCard className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+              <CreditCard className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="text-base font-bold text-slate-900">
-                  Security Cheques & PDC Safe Custody Register
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Security cheques & PDC custody register
                 </h3>
                 {activeCustomerObj && (
-                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
                     <span>{activeCustomerObj.legalName}</span>
                     <button
                       onClick={() => setActiveCustomerIdFilter('')}
-                      className="hover:text-blue-950 font-bold ml-1"
+                      className="hover:text-slate-900 font-bold ml-1 cursor-pointer"
                       title="Clear customer filter and show all"
                     >
                       ×
@@ -350,8 +350,8 @@ export const ChequesPdcTrackerModal: React.FC<{
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500">
-                Mandated Security Cheques, PDCs, Bank clearance, and Return Tracker (SOP Step 7)
+              <p className="text-xs text-slate-500 mt-0.5">
+                Security cheques, PDCs, bank clearance, and return records
               </p>
             </div>
           </div>
@@ -359,13 +359,14 @@ export const ChequesPdcTrackerModal: React.FC<{
           <div className="flex items-center space-x-2">
             {/* Quick Search */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search cheques..."
-                className="crm-control pl-8 py-1.5 text-xs w-44"
+                style={{ paddingLeft: '2rem' }}
+                className="crm-control !pl-8 py-1.5 text-xs w-48"
               />
             </div>
 
@@ -375,13 +376,13 @@ export const ChequesPdcTrackerModal: React.FC<{
                 className="crm-btn-primary inline-flex items-center space-x-1.5 py-1.5 px-3 text-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Record Cheque</span>
+                <span>Record cheque</span>
               </button>
             )}
 
             <button
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 font-bold p-1 leading-none rounded-lg hover:bg-slate-100 transition-colors"
+              className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -392,16 +393,16 @@ export const ChequesPdcTrackerModal: React.FC<{
         <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-slate-50/60">
           {/* New Cheque Entry Form */}
           {showAddForm && (
-            <div className="p-5 bg-white border border-blue-200 rounded-xl shadow-xs space-y-4 animate-in fade-in duration-150">
+            <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-xs space-y-4 animate-in fade-in duration-150">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center space-x-2">
-                  <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center font-bold text-xs">
-                    +
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center text-xs">
+                    <Plus className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-sm text-slate-900">Record New Cheque into Safe</h4>
+                    <h4 className="font-semibold text-xs text-slate-900">Record new cheque into safe</h4>
                     <p className="text-[11px] text-slate-500">
-                      Choose either to upload a photo/scanned image OR fill details manually
+                      Upload photo or enter cheque information manually
                     </p>
                   </div>
                 </div>
@@ -410,7 +411,7 @@ export const ChequesPdcTrackerModal: React.FC<{
                     setShowAddForm(false);
                     removeUploadedFile();
                   }}
-                  className="text-xs text-slate-500 hover:text-slate-700 font-semibold px-2 py-1 rounded hover:bg-slate-100"
+                  className="crm-btn-ghost text-xs !py-1 !px-2"
                 >
                   Cancel
                 </button>
@@ -421,32 +422,38 @@ export const ChequesPdcTrackerModal: React.FC<{
                 {/* OPTION 1 CARD */}
                 <div
                   onClick={() => setEntryMode('PHOTO')}
-                  className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start space-x-3 ${
+                  className={`p-3 rounded-lg border cursor-pointer transition-all flex items-start space-x-3 ${
                     entryMode === 'PHOTO'
-                      ? 'border-blue-600 bg-blue-50/40 shadow-xs'
+                      ? 'border-slate-800 bg-slate-50/70 shadow-xs'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
                   <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      entryMode === 'PHOTO' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                    className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                      entryMode === 'PHOTO'
+                        ? 'text-white'
+                        : 'bg-slate-100 text-slate-600'
                     }`}
+                    style={entryMode === 'PHOTO' ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
                   >
-                    <Camera className="w-5 h-5" />
+                    <Camera className="w-4 h-4" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">
-                        Option 1: Upload Cheque Photo / Image
+                      <span className="text-xs font-semibold text-slate-900">
+                        Option 1: Upload cheque photo
                       </span>
                       {entryMode === 'PHOTO' && (
-                        <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full font-bold">
+                        <span
+                          style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+                          className="text-[10px] text-white px-2 py-0.2 rounded-full font-medium"
+                        >
                           Selected
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Snap or upload cheque photo • No manual typing required
+                      Upload scanned cheque photo • No manual typing required
                     </p>
                   </div>
                 </div>
@@ -454,32 +461,38 @@ export const ChequesPdcTrackerModal: React.FC<{
                 {/* OPTION 2 CARD */}
                 <div
                   onClick={() => setEntryMode('MANUAL')}
-                  className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start space-x-3 ${
+                  className={`p-3 rounded-lg border cursor-pointer transition-all flex items-start space-x-3 ${
                     entryMode === 'MANUAL'
-                      ? 'border-blue-600 bg-blue-50/40 shadow-xs'
+                      ? 'border-slate-800 bg-slate-50/70 shadow-xs'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
                   <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      entryMode === 'MANUAL' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                    className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                      entryMode === 'MANUAL'
+                        ? 'text-white'
+                        : 'bg-slate-100 text-slate-600'
                     }`}
+                    style={entryMode === 'MANUAL' ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
                   >
-                    <FileText className="w-5 h-5" />
+                    <FileText className="w-4 h-4" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">
-                        Option 2: Fill Details Manually
+                      <span className="text-xs font-semibold text-slate-900">
+                        Option 2: Fill details manually
                       </span>
                       {entryMode === 'MANUAL' && (
-                        <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full font-bold">
+                        <span
+                          style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
+                          className="text-[10px] text-white px-2 py-0.2 rounded-full font-medium"
+                        >
                           Selected
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Type Cheque No, Bank, Amount & Date details into form
+                      Enter cheque number, bank, amount, and date
                     </p>
                   </div>
                 </div>
@@ -514,35 +527,35 @@ export const ChequesPdcTrackerModal: React.FC<{
                         if (file) handleNewFileUpload(file);
                       }}
                       onClick={() => newFileInputRef.current?.click()}
-                      className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
+                      className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition-all ${
                         isDragging
-                          ? 'border-blue-500 bg-blue-50/70'
-                          : 'border-blue-300 hover:border-blue-500 bg-blue-50/20 hover:bg-blue-50/50'
+                          ? 'border-slate-400 bg-slate-100'
+                          : 'border-slate-300 hover:border-slate-400 bg-slate-50/50 hover:bg-slate-50'
                       }`}
                     >
-                      <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-2">
-                        <UploadCloud className="w-6 h-6" />
+                      <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center mx-auto mb-2">
+                        <UploadCloud className="w-5 h-5" />
                       </div>
-                      <div className="text-xs font-bold text-slate-800">
+                      <div className="text-xs font-medium text-slate-800">
                         {isProcessingFile
                           ? 'Optimizing and attaching cheque photo...'
-                          : 'Click or Drag & Drop Cheque Photo / Image'}
+                          : 'Click or drag & drop cheque photo / image'}
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-slate-500 mt-0.5">
                         JPG, PNG, WebP or PDF • Cheque photo will be stored in secure custody
                       </p>
                       <button
                         type="button"
-                        className="mt-3 px-3 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 inline-flex items-center space-x-1.5"
+                        className="mt-2.5 crm-btn-ghost text-xs inline-flex items-center space-x-1.5"
                       >
-                        <Camera className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Take Photo / Browse File</span>
+                        <Camera className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Take photo / browse file</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 flex items-center justify-between">
+                    <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
                       <div className="flex items-center space-x-3 truncate">
-                        <div className="w-12 h-12 rounded-lg bg-white border border-emerald-200 overflow-hidden flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-md bg-white border border-emerald-200 overflow-hidden flex items-center justify-center shrink-0">
                           {formData.fileKey.startsWith('data:image/') ? (
                             <img
                               src={formData.fileKey}
@@ -550,16 +563,16 @@ export const ChequesPdcTrackerModal: React.FC<{
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <FileCheck className="w-6 h-6 text-emerald-600" />
+                            <FileCheck className="w-5 h-5 text-emerald-600" />
                           )}
                         </div>
                         <div className="truncate">
                           <div className="flex items-center space-x-1.5">
-                            <span className="font-bold text-xs text-slate-900 truncate">
+                            <span className="font-semibold text-xs text-slate-900 truncate">
                               {uploadedFileMeta?.name || 'Cheque_Photo.jpg'}
                             </span>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-bold">
-                              Photo Attached
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-medium">
+                              Photo attached
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500">
@@ -569,7 +582,7 @@ export const ChequesPdcTrackerModal: React.FC<{
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center space-x-2 shrink-0">
+                      <div className="flex items-center space-x-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -584,22 +597,22 @@ export const ChequesPdcTrackerModal: React.FC<{
                               status: 'IN_SAFE',
                             })
                           }
-                          className="crm-btn-ghost py-1 px-2.5 text-xs text-blue-700 hover:bg-blue-100"
+                          className="crm-btn-ghost !py-1 text-xs"
                         >
-                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" />
                           Preview
                         </button>
                         <button
                           type="button"
                           onClick={() => newFileInputRef.current?.click()}
-                          className="crm-btn-ghost py-1 px-2.5 text-xs"
+                          className="crm-btn-ghost !py-1 text-xs"
                         >
                           Change
                         </button>
                         <button
                           type="button"
                           onClick={removeUploadedFile}
-                          className="text-rose-500 hover:text-rose-700 p-1.5 rounded hover:bg-rose-50"
+                          className="text-slate-400 hover:text-rose-600 p-1.5 rounded transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -611,11 +624,11 @@ export const ChequesPdcTrackerModal: React.FC<{
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {!activeCustomerIdFilter && (
                       <div className="space-y-1">
-                        <label className="crm-label">Customer *</label>
+                        <label className="crm-label font-medium text-slate-700">Customer *</label>
                         <select
                           value={formData.customerId}
                           onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
-                          className="crm-control text-xs"
+                          className="crm-control text-xs bg-white"
                           required
                         >
                           <option value="">Select Customer</option>
@@ -629,11 +642,11 @@ export const ChequesPdcTrackerModal: React.FC<{
                     )}
 
                     <div className="space-y-1">
-                      <label className="crm-label">Cheque Type</label>
+                      <label className="crm-label font-medium text-slate-700">Cheque type</label>
                       <select
                         value={formData.chequeType}
                         onChange={(e) => setFormData({ ...formData, chequeType: e.target.value })}
-                        className="crm-control text-xs"
+                        className="crm-control text-xs bg-white"
                       >
                         <option value="SECURITY_BLANK">Security Blank Cheque (Signed)</option>
                         <option value="PDC">Post-Dated Cheque (PDC)</option>
@@ -642,51 +655,51 @@ export const ChequesPdcTrackerModal: React.FC<{
                     </div>
 
                     <div className="space-y-1">
-                      <label className="crm-label">
-                        Cheque Number <span className="text-slate-400 font-normal">(Optional)</span>
+                      <label className="crm-label font-medium text-slate-700">
+                        Cheque number <span className="text-slate-400 font-normal">(optional)</span>
                       </label>
                       <input
                         type="text"
                         value={formData.chequeNumber}
                         onChange={(e) => setFormData({ ...formData, chequeNumber: e.target.value })}
                         placeholder="Auto-generated if left blank"
-                        className="crm-control font-mono text-xs"
+                        className="crm-control font-mono text-xs bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="crm-label">
-                        Bank Name <span className="text-slate-400 font-normal">(Optional)</span>
+                      <label className="crm-label font-medium text-slate-700">
+                        Bank name <span className="text-slate-400 font-normal">(optional)</span>
                       </label>
                       <input
                         type="text"
                         value={formData.bankName}
                         onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
                         placeholder="e.g. HDFC Bank, Kothrud"
-                        className="crm-control text-xs"
+                        className="crm-control text-xs bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="crm-label">
-                        Amount (₹) <span className="text-slate-400 font-normal">(Optional)</span>
+                      <label className="crm-label font-medium text-slate-700">
+                        Amount (₹) <span className="text-slate-400 font-normal">(optional)</span>
                       </label>
                       <input
                         type="number"
                         value={formData.amount}
                         onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                         placeholder="Leave blank for Security Cheque"
-                        className="crm-control font-mono text-xs"
+                        className="crm-control font-mono text-xs bg-white"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="crm-label">Cheque Date</label>
+                      <label className="crm-label font-medium text-slate-700">Cheque date</label>
                       <input
                         type="date"
                         value={formData.chequeDate}
                         onChange={(e) => setFormData({ ...formData, chequeDate: e.target.value })}
-                        className="crm-control text-xs"
+                        className="crm-control text-xs bg-white"
                       />
                     </div>
                   </div>
@@ -831,23 +844,35 @@ export const ChequesPdcTrackerModal: React.FC<{
                     onChange={(e) =>
                       setFormData({ ...formData, isStampedAndSigned: e.target.checked })
                     }
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
-                  <span>Compulsory: Stamped & Signed with Company Seal</span>
+                  <span>Compulsory: Stamped & signed with company seal</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={isSubmitDisabled()}
-                  className="crm-btn-primary"
-                >
-                  {addChequeMutation.isPending
-                    ? 'Saving to Safe...'
-                    : entryMode === 'PHOTO'
-                    ? '📸 Save Cheque Photo to Safe'
-                    : '💾 Save Cheque Details to Safe'}
-                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddForm(false);
+                      removeUploadedFile();
+                    }}
+                    className="crm-btn-ghost text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={isSubmitDisabled()}
+                    className="crm-btn-primary text-xs"
+                  >
+                    {addChequeMutation.isPending
+                      ? 'Saving to safe...'
+                      : entryMode === 'PHOTO'
+                      ? 'Save cheque photo to safe'
+                      : 'Save cheque details to safe'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
