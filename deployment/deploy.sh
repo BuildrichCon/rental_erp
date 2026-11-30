@@ -24,9 +24,6 @@ mkdir -p nginx certs
 echo "2. Temporarily using HTTP initialization Nginx config for Certbot validation..."
 cp nginx/nginx-init.conf nginx/nginx-active.conf
 
-# Start services using HTTP config first
-docker compose run --rm --entrypoint "" nginx -v || true
-
 echo "3. Starting Postgres, Redis, Backend, Frontend, and Nginx (HTTP mode)..."
 # Mount the init configuration temporarily
 sed -i.bak 's|./nginx/nginx.conf:/etc/nginx/nginx.conf|./nginx/nginx-init.conf:/etc/nginx/nginx.conf|' docker-compose.yml
