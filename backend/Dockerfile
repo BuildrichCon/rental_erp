@@ -30,14 +30,15 @@ ENV NODE_ENV=production
 # Copy package files
 COPY package*.json ./
 
-# Install production dependencies only
+# Install production dependencies only (prisma is in dependencies so local prisma CLI 5.22.0 is used)
 RUN npm ci --omit=dev
 
 # Copy prisma schema & migrations
 COPY prisma ./prisma/
 
-# Generate Prisma client for runner image
-RUN npx prisma generate
+# Copy the generated Prisma client from builder
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
 
 # Copy compiled JavaScript code from builder
 COPY --from=builder /app/dist ./dist/
