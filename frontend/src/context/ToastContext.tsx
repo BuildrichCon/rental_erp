@@ -9,13 +9,15 @@ export interface ToastItem {
   type: ToastType;
 }
 
-interface ToastContextType {
-  toast: {
-    success: (message: string) => void;
-    error: (message: string) => void;
-    warning: (message: string) => void;
-    info: (message: string) => void;
-  };
+export interface ToastMethods {
+  success: (message: string) => void;
+  error: (message: string) => void;
+  warning: (message: string) => void;
+  info: (message: string) => void;
+}
+
+interface ToastContextType extends ToastMethods {
+  toast: ToastMethods;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -45,7 +47,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   return (
-    <ToastContext.Provider value={{ toast: toastMethods }}>
+    <ToastContext.Provider value={{ ...toastMethods, toast: toastMethods }}>
       {children}
       {/* Toast Notification Container matching CRM theme tokens */}
       <div className="fixed top-4 right-4 z-[9999] pointer-events-none flex flex-col space-y-2.5 max-w-sm sm:max-w-md w-full px-3">

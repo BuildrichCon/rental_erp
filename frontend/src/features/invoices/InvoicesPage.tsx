@@ -121,16 +121,25 @@ export const InvoicesPage: React.FC = () => {
       .finally(() => setLoading(false));
   };
 
-  const handleGenerateInvoiceForDeal = async (deal: any) => {
+  const handleGenerateInvoiceForDeal = async (deal: any, customCycle?: any) => {
     setGeneratingDealId(deal.id);
     try {
+      const payload: any = {
+        dealId: deal.id,
+      };
+
+      if (customCycle) {
+        payload.startDate = customCycle.startDate;
+        payload.endDate = customCycle.endDate;
+        payload.periodName = customCycle.periodName;
+      } else {
+        payload.year = billingPeriodData.year;
+        payload.month = billingPeriodData.month;
+      }
+
       const res = await apiRequest('/billing/run', {
         method: 'POST',
-        body: JSON.stringify({
-          dealId: deal.id,
-          year: billingPeriodData.year,
-          month: billingPeriodData.month,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res.result.generatedInvoices && res.result.generatedInvoices.length > 0) {
@@ -168,11 +177,15 @@ export const InvoicesPage: React.FC = () => {
     try {
       const res = await apiRequest('/billing/run', {
         method: 'POST',
-        body: JSON.stringify({ year: billingPeriodData.year, month: billingPeriodData.month }),
+        body: JSON.stringify({
+          year: billingPeriodData.year,
+          month: billingPeriodData.month,
+          mode: 'PROGRESSIVE_CYCLES', // Automated progressive calculation for ongoing rentals as per their dates
+        }),
       });
       const billedVal = Number(res?.result?.totalBilledValue || 0);
       toast.success(
-        `Draft Billing complete! Generated ${res.result.generatedCount} draft invoices. Total: ₹${billedVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+        `Monthly billing complete! Generated ${res.result.generatedCount} draft invoices according to ongoing rental dates. Total: ₹${billedVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
       );
       fetchInvoices();
       fetchHandoverQueue();
@@ -429,22 +442,22 @@ export const InvoicesPage: React.FC = () => {
             </div>
 
             {/* Metrics */}
-            <div className="flex items-center space-x-2 shrink-0">
-              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-right">
-                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending dues</div>
-                <div className="text-sm font-bold text-slate-900 tabular-nums">
-                  ₹ {totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            <div className="grid grid-cols-3 gap-2 w-full md:w-auto shrink-0">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:px-3 sm:py-1.5 text-center md:text-right">
+                <div className="text-[9px] sm:text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending dues</div>
+                <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                  ₹ {totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 0 })}
                 </div>
               </div>
-              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-center">
-                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending bills</div>
-                <div className="text-sm font-bold text-slate-900 tabular-nums">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:px-3 sm:py-1.5 text-center">
+                <div className="text-[9px] sm:text-[10px] font-medium text-slate-500 uppercase tracking-wider">Pending bills</div>
+                <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                   {pendingBills.length}
                 </div>
               </div>
-              <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5 text-center">
-                <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Overdue</div>
-                <div className="text-sm font-bold text-rose-700 tabular-nums">
+              <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:px-3 sm:py-1.5 text-center">
+                <div className="text-[9px] sm:text-[10px] font-medium text-slate-500 uppercase tracking-wider">Overdue</div>
+                <div className="text-xs sm:text-sm font-bold text-rose-700 tabular-nums">
                   {overdueBills.length}
                 </div>
               </div>
@@ -690,28 +703,45 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100">
-                      {latestInvoice ? (
-                        <button
-                          onClick={() => openInvoicePreview(latestInvoice.id)}
-                          className="w-full crm-btn-ghost text-xs flex items-center justify-center space-x-1"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>View invoice ({latestInvoice.invoiceNumber})</span>
-                        </button>
-                      ) : (
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                      {deal.nextCycle && (
+                        <div className="text-[10px] bg-blue-50/70 border border-blue-200/80 rounded px-2 py-1 text-blue-900 flex items-center justify-between">
+                          <span className="font-semibold">{deal.nextCycle.label}</span>
+                          <span className="font-mono text-[9px] text-blue-700 bg-white px-1 py-0.5 rounded border border-blue-200">
+                            {deal.nextCycle.isFullMonthCharged ? 'Full Month' : `${deal.nextCycle.rentalDays}d Pro-Rata`}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center space-x-1.5">
+                        {latestInvoice && (
+                          <button
+                            onClick={() => openInvoicePreview(latestInvoice.id)}
+                            className="flex-1 crm-btn-ghost text-xs flex items-center justify-center space-x-1"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View ({latestInvoice.invoiceNumber})</span>
+                          </button>
+                        )}
                         <button
                           onClick={() => {
                             setDealBillingModal(deal);
-                            setBillingPeriodData({ year: 2026, month: 10 });
+                            const next = deal.nextCycle;
+                            if (next) {
+                              const d = new Date(next.startDate);
+                              setBillingPeriodData({
+                                year: d.getUTCFullYear(),
+                                month: d.getUTCMonth() + 1,
+                              });
+                            }
                           }}
                           disabled={generatingDealId === deal.id}
-                          className="w-full crm-btn-primary text-xs flex items-center justify-center space-x-1"
+                          className={`${latestInvoice ? 'flex-1' : 'w-full'} crm-btn-primary text-xs flex items-center justify-center space-x-1`}
                         >
                           <Play className="w-3.5 h-3.5" />
-                          <span>Generate monthly invoice</span>
+                          <span>{latestInvoice ? 'Next invoice' : 'Generate invoice'}</span>
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -834,11 +864,11 @@ export const InvoicesPage: React.FC = () => {
                       </button>
                       <button
                         onClick={() => handleSendWhatsApp(inv)}
-                        className="crm-btn-ghost text-xs text-emerald-700"
+                        className="crm-btn-ghost text-xs text-emerald-700 font-medium inline-flex items-center space-x-1"
                         title="Share Invoice via WhatsApp or Email"
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Share</span>
+                        <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Share (WA/Email)</span>
                       </button>
                       {inv.status === 'DRAFT' && (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
                         <button
@@ -984,7 +1014,8 @@ export const InvoicesPage: React.FC = () => {
             </div>
 
             {/* Printable Tax Invoice Sheet */}
-            <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs relative">
+            <div className="printable-sheet-container">
+              <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-6 text-slate-900 bg-white font-sans text-xs relative">
               {/* Header Box */}
               <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3">
                 <div className="flex items-center space-x-3 text-left">
@@ -1186,6 +1217,7 @@ export const InvoicesPage: React.FC = () => {
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </div>
       )}
@@ -1326,8 +1358,39 @@ export const InvoicesPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Progressive Billing Cycle Highlight Banner */}
+            {dealBillingModal.nextCycle ? (
+              <div className="bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-blue-900 text-sm">
+                    {dealBillingModal.nextCycle.label}
+                  </span>
+                  <span className="font-semibold text-blue-700 bg-white border border-blue-300 px-2 py-0.5 rounded text-[11px]">
+                    {dealBillingModal.nextCycle.isFullMonthCharged ? 'Full Month Rate' : `${dealBillingModal.nextCycle.rentalDays} Days Pro-Rata`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-blue-800 pt-1 border-t border-blue-200/60">
+                  <div>
+                    <span className="text-blue-600 block">Period Start:</span>
+                    <span className="font-mono font-semibold">{dealBillingModal.nextCycle.startFormatted}</span>
+                  </div>
+                  <div>
+                    <span className="text-blue-600 block">Period End:</span>
+                    <span className="font-mono font-semibold">{dealBillingModal.nextCycle.endFormatted}</span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-blue-700 leading-normal">
+                  {dealBillingModal.nextCycle.cycleType === 'FIRST_FULL_MONTH'
+                    ? 'First invoice is billed as 1 full month advance from deal start date.'
+                    : dealBillingModal.nextCycle.cycleType === 'MONTH_END_STUB'
+                    ? 'Stub invoice from previous cycle end up to the month-end date.'
+                    : 'Standard calendar monthly invoice (1st to last day of month).'}
+                </p>
+              </div>
+            ) : null}
+
             <div className="space-y-3">
-              <label className="crm-section-title mb-0">Select Billing Month & Year</label>
+              <label className="crm-section-title mb-0">Billing Month & Year</label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="crm-label">Month</label>
@@ -1380,12 +1443,18 @@ export const InvoicesPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleGenerateInvoiceForDeal(dealBillingModal)}
+                onClick={() => handleGenerateInvoiceForDeal(dealBillingModal, dealBillingModal.nextCycle)}
                 disabled={generatingDealId === dealBillingModal.id}
                 className="crm-btn-primary"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
-                <span>{generatingDealId === dealBillingModal.id ? 'Generating...' : 'Confirm & Generate Draft Invoice'}</span>
+                <span>
+                  {generatingDealId === dealBillingModal.id
+                    ? 'Generating...'
+                    : dealBillingModal.nextCycle
+                    ? `Generate ${dealBillingModal.nextCycle.label.split(':')[0] || 'Invoice'}`
+                    : 'Confirm & Generate Draft Invoice'}
+                </span>
               </button>
             </div>
           </div>
@@ -1420,9 +1489,9 @@ export const InvoicesPage: React.FC = () => {
       {showMonthlyBillingModal && (
         <ConfirmModal
           isOpen={showMonthlyBillingModal}
-          title="Run Scheduled Monthly Draft Billing"
-          message="Run scheduled monthly draft billing for all active deals and dispatches for the previous calendar month (October 2026)?"
-          confirmLabel="Execute Draft Billing"
+          title="Run Scheduled Monthly Rental Billing"
+          message="Run scheduled monthly billing for all ongoing rental deals as per their contract dates (first 1-month full advance, month-end stub pro-rata, and standard calendar months)?"
+          confirmLabel="Execute Monthly Billing"
           variant="primary"
           onConfirm={confirmRunMonthlyBilling}
           onCancel={() => setShowMonthlyBillingModal(false)}

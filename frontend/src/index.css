@@ -173,6 +173,7 @@ textarea {
   overflow: hidden;
   background: var(--body-bg);
   color: var(--text-primary);
+  position: relative;
 }
 
 .crm-sidebar {
@@ -187,6 +188,25 @@ textarea {
   border-right: 1px solid var(--sidebar-rail-border);
   overflow-y: auto;
   user-select: none;
+  z-index: 40;
+}
+
+/* Responsive Mobile Sidebar adaptations */
+@media (max-width: 1023px) {
+  .crm-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+    transform: translateX(-100%);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .crm-sidebar.is-open {
+    transform: translateX(0);
+  }
 }
 
 .sidebar__brand {
@@ -325,13 +345,20 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.25rem;
-  padding: 0.75rem 1.5rem;
+  min-height: 3.75rem;
+  padding: 0.625rem 1rem;
   background: var(--primary-color);
   color: var(--navbar-text);
   border-bottom: 1px solid var(--card-border);
   flex-shrink: 0;
   z-index: 10;
+}
+
+@media (min-width: 640px) {
+  .crm-navbar {
+    min-height: 4.25rem;
+    padding: 0.75rem 1.5rem;
+  }
 }
 
 .navbar__brand-text {
@@ -1098,11 +1125,41 @@ textarea {
     margin: 0 !important;
     display: block !important;
   }
+/* ==========================================================================
+   PRINTABLE SHEET & DOCUMENT PREVIEW RESPONSIVENESS
+   Ensures quotation, invoice, and delivery challan previews are responsive
+   on mobile viewports with horizontal scroll instead of breaking out.
+   ========================================================================== */
+
+.printable-sheet-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 0.75rem;
+}
+
+.printable-sheet {
+  min-width: 680px;
+  width: 100%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+}
+
+@media (min-width: 768px) {
   .printable-sheet {
-    border: 2px solid #0f172a !important;
-    page-break-inside: avoid;
-    width: 100% !important;
-    max-width: 100% !important;
-    box-shadow: none !important;
+    min-width: 760px;
   }
+}
+
+@media print {
+  .printable-sheet-container {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .printable-sheet {
+    min-width: 100% !important;
+    box-shadow: none !important;
+    border-width: 2px !important;
+  }
+}
 }

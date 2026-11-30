@@ -535,6 +535,11 @@ model RentalDeal {
   billingFrequency          String                    @default("MONTHLY") // "MONTHLY"
   partialMonthPolicy        String                    @default("PRORATA_CALENDAR") // "PRORATA_CALENDAR"
   securityDeposit           Decimal                   @default(0) @db.Decimal(12, 2)
+  depositPaymentMethod      String?                   // NEFT, RTGS, IMPS, UPI, CASH, CHEQUE
+  depositUtrNumber          String?                   // Bank UTR or Transaction reference number
+  depositBankName           String?
+  depositPaymentDate        DateTime?
+  depositReceiptUrl         String?                   @db.Text // Payment screenshot or slip
   transportResponsibility   TransportResponsibility   @default(CUSTOMER_ARRANGED)
   transportMode             String?
   agreedTransportCharge     Decimal                   @default(0) @db.Decimal(12, 2)

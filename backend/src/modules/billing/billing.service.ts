@@ -6,10 +6,118 @@ import { recordAuditLog } from '../../common/audit.js';
 
 export interface BillingRunOptions {
   companyId: string;
-  year: number;
-  month: number; // 1 = Jan, 10 = Oct, 12 = Dec
+  year?: number;
+  month?: number; // 1 = Jan, 10 = Oct, 12 = Dec
   dealId?: string; // Optional single deal execution
   userId?: string;
+  startDate?: string | Date; // Optional custom/cycle start
+  endDate?: string | Date;   // Optional custom/cycle end
+  periodName?: string;
+  mode?: 'CALENDAR_MONTH' | 'PROGRESSIVE_CYCLES'; // If PROGRESSIVE_CYCLES, runs dynamic progressive cycles for all active ongoing deals
+}
+
+export function computeNextBillingCycle(dealStartDate: Date | string, existingInvoices: Array<{ billingPeriodStart: Date | string; billingPeriodEnd: Date | string }> = []) {
+  const sorted = [...existingInvoices].sort((a, b) => new Date(a.billingPeriodEnd).getTime() - new Date(b.billingPeriodEnd).getTime());
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  const formatDate = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+  if (sorted.length === 0) {
+    const d = new Date(dealStartDate);
+    const startY = d.getUTCFullYear();
+    const startM = d.getUTCMonth();
+    const startD = d.getUTCDate();
+    const startDate = new Date(Date.UTC(startY, startM, startD, 0, 0, 0));
+    const daysInStartMonth = new Date(Date.UTC(startY, startM + 1, 0)).getUTCDate();
+
+    // If deal starts exactly on 1st of month: 1st to last day of that month
+    if (startD === 1) {
+      const endDate = new Date(Date.UTC(startY, startM, daysInStartMonth, 23, 59, 59, 999));
+      return {
+        cycleIndex: 1,
+        cycleType: 'REGULAR_CALENDAR_MONTH',
+        startDate,
+        endDate,
+        startFormatted: formatDate(startDate),
+        endFormatted: formatDate(endDate),
+        daysInMonth: daysInStartMonth,
+        rentalDays: daysInStartMonth,
+        isFullMonthCharged: true,
+        periodName: `${monthNames[startM]} ${startY}`,
+        label: `Monthly Invoice: ${monthNames[startM]} ${startY} (1st to ${daysInStartMonth}th)`,
+      };
+    }
+
+    // 1st invoice (e.g. 20th Nov to 20th Dec): exactly 1 month forward, full monthly charge
+    const endDate = new Date(Date.UTC(startY, startM + 1, startD, 23, 59, 59, 999));
+    return {
+      cycleIndex: 1,
+      cycleType: 'FIRST_FULL_MONTH',
+      startDate,
+      endDate,
+      startFormatted: formatDate(startDate),
+      endFormatted: formatDate(endDate),
+      daysInMonth: daysInStartMonth,
+      rentalDays: daysInStartMonth,
+      isFullMonthCharged: true,
+      periodName: `Initial 1-Month (${formatDate(startDate)} to ${formatDate(endDate)})`,
+      label: `1st Invoice: 1 Full Month (${formatDate(startDate)} to ${formatDate(endDate)})`,
+    };
+  }
+
+  const lastInv = sorted[sorted.length - 1];
+  const lastEnd = new Date(lastInv.billingPeriodEnd);
+  const lastEndDay = lastEnd.getUTCDate();
+  const lastEndMonth = lastEnd.getUTCMonth();
+  const lastEndYear = lastEnd.getUTCFullYear();
+  const daysInMonth = new Date(Date.UTC(lastEndYear, lastEndMonth + 1, 0)).getUTCDate();
+
+  // If last invoice ended before the end of that calendar month (e.g. 20th Dec):
+  if (lastEndDay < daysInMonth) {
+    // 2nd invoice (first time): from 20th Dec to 31st Dec (month-end stub pro-rata)
+    const startDate = new Date(Date.UTC(lastEndYear, lastEndMonth, lastEndDay, 0, 0, 0));
+    const endDate = new Date(Date.UTC(lastEndYear, lastEndMonth, daysInMonth, 23, 59, 59, 999));
+    const activeDays = daysInMonth - lastEndDay;
+    return {
+      cycleIndex: 2,
+      cycleType: 'MONTH_END_STUB',
+      startDate,
+      endDate,
+      startFormatted: formatDate(startDate),
+      endFormatted: formatDate(endDate),
+      activeDays,
+      daysInMonth,
+      rentalDays: activeDays,
+      isFullMonthCharged: false,
+      periodName: `Month-End Stub (${formatDate(startDate)} to ${formatDate(endDate)})`,
+      label: `2nd Invoice: Month-End Stub (${formatDate(startDate)} to ${formatDate(endDate)} - ${activeDays} days pro-rata)`,
+    };
+  } else {
+    // 3rd invoice onwards: 1st to last day of next month (e.g. 1st Jan to 31st Jan)
+    const nextMonth = lastEndMonth + 1;
+    const year = nextMonth > 11 ? lastEndYear + 1 : lastEndYear;
+    const actualMonth = nextMonth % 12;
+    const daysInNextMonth = new Date(Date.UTC(year, actualMonth + 1, 0)).getUTCDate();
+    const startDate = new Date(Date.UTC(year, actualMonth, 1, 0, 0, 0));
+    const endDate = new Date(Date.UTC(year, actualMonth, daysInNextMonth, 23, 59, 59, 999));
+    return {
+      cycleIndex: sorted.length + 1,
+      cycleType: 'REGULAR_CALENDAR_MONTH',
+      startDate,
+      endDate,
+      startFormatted: formatDate(startDate),
+      endFormatted: formatDate(endDate),
+      daysInMonth: daysInNextMonth,
+      rentalDays: daysInNextMonth,
+      isFullMonthCharged: true,
+      periodName: `${monthNames[actualMonth]} ${year}`,
+      label: `Monthly Invoice: ${monthNames[actualMonth]} ${year} (1st to ${daysInNextMonth}th)`,
+    };
+  }
 }
 
 export class BillingService {
@@ -20,16 +128,20 @@ export class BillingService {
   static async runMonthlyBilling(options: BillingRunOptions) {
     const { companyId, year, month, dealId, userId } = options;
 
+    const now = new Date();
+    const effectiveYear = year ?? now.getFullYear();
+    const effectiveMonth = month ?? now.getMonth() + 1;
+
     // Determine calendar month start and end dates (Asia/Kolkata timezone aligned)
-    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0));
-    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-    const daysInMonth = new Date(year, month, 0).getDate();
+    const startDate = new Date(Date.UTC(effectiveYear, effectiveMonth - 1, 1, 0, 0, 0));
+    const endDate = new Date(Date.UTC(effectiveYear, effectiveMonth, 0, 23, 59, 59, 999));
+    const daysInMonth = new Date(effectiveYear, effectiveMonth, 0).getDate();
 
     const monthNames = [
       'January', 'February', 'March', 'April', 'May', 'June',
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
-    const periodName = `${monthNames[month - 1]} ${year}`;
+    const periodName = `${monthNames[effectiveMonth - 1]} ${effectiveYear}`;
 
     const company = await prisma.company.findUnique({ where: { id: companyId } });
     if (!company) throw new AppError('Company not found', 404);
@@ -87,13 +199,49 @@ export class BillingService {
     const skippedDeals = [];
 
     for (const deal of eligibleDeals) {
+      // Determine billing dates for this deal:
+      // If dealId was provided with explicit dates or if this deal has specific cycle needs:
+      let dealStartDate = startDate;
+      let dealEndDate = endDate;
+      let dealRentalDays = daysInMonth;
+      let dealIsFullMonth = deal.partialMonthPolicy === 'FULL_MONTH';
+      let dealPeriodName = periodName;
+
+      // When generating invoice for a specific deal or when in PROGRESSIVE_CYCLES mode:
+      // Cycle 1: 20th Nov -> 20th Dec (Full month rental)
+      // Cycle 2: 20th Dec -> 31st Dec (Month-end stub pro-rata)
+      // Cycle 3+: 1st Jan -> 31st Jan (Full regular calendar months)
+      if (dealId || options.mode === 'PROGRESSIVE_CYCLES') {
+        if (options.startDate && options.endDate && dealId) {
+          dealStartDate = new Date(options.startDate);
+          dealEndDate = new Date(options.endDate);
+          dealPeriodName = options.periodName || periodName;
+          const diffMs = dealEndDate.getTime() - dealStartDate.getTime();
+          dealRentalDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+        } else {
+          // Fetch existing invoices for this deal to determine progressive cycle
+          const pastInvoices = await prisma.invoice.findMany({
+            where: { companyId, dealId: deal.id },
+            select: { billingPeriodStart: true, billingPeriodEnd: true },
+            orderBy: { billingPeriodEnd: 'asc' },
+          });
+
+          const cycle = computeNextBillingCycle(deal.rentalStartDate, pastInvoices);
+          dealStartDate = cycle.startDate;
+          dealEndDate = cycle.endDate;
+          dealRentalDays = cycle.rentalDays;
+          dealIsFullMonth = cycle.isFullMonthCharged;
+          dealPeriodName = cycle.periodName;
+        }
+      }
+
       // Check if draft or issued invoice already exists for this deal & period (Idempotency enforcement)
       const existing = await prisma.invoice.findFirst({
         where: {
           companyId,
           dealId: deal.id,
-          billingPeriodStart: startDate,
-          billingPeriodEnd: endDate,
+          billingPeriodStart: dealStartDate,
+          billingPeriodEnd: dealEndDate,
         },
       });
 
@@ -120,14 +268,14 @@ export class BillingService {
 
         // Cumulative returns up to start and end of this billing month
         const returnedPrior = deal.inwardChallans
-          .filter((ic) => ic.returnDate < startDate)
+          .filter((ic) => ic.returnDate < dealStartDate)
           .reduce((sum, ic) => {
             const match = ic.items.find((i) => i.materialId === dealItem.materialId);
             return sum + (match ? match.receivedQty : 0);
           }, 0);
 
         const returnedInMonth = deal.inwardChallans
-          .filter((ic) => ic.returnDate >= startDate && ic.returnDate <= endDate)
+          .filter((ic) => ic.returnDate >= dealStartDate && ic.returnDate <= dealEndDate)
           .reduce((sum, ic) => {
             const match = ic.items.find((i) => i.materialId === dealItem.materialId);
             return sum + (match ? match.receivedQty : 0);
@@ -137,18 +285,18 @@ export class BillingService {
         if (billableQty === 0) continue;
 
         // Calculate active days in the month for this deal
-        const effectiveStart = deal.rentalStartDate > startDate ? deal.rentalStartDate : startDate;
-        const effectiveEnd = deal.actualEndDate && deal.actualEndDate < endDate ? deal.actualEndDate : endDate;
+        const effectiveStart = deal.rentalStartDate > dealStartDate ? deal.rentalStartDate : dealStartDate;
+        const effectiveEnd = deal.actualEndDate && deal.actualEndDate < dealEndDate ? deal.actualEndDate : dealEndDate;
 
         const activeDays = Math.min(
-          daysInMonth,
+          dealRentalDays,
           Math.max(1, Math.ceil((effectiveEnd.getTime() - effectiveStart.getTime()) / (1000 * 60 * 60 * 24)) + 1)
         );
 
         let lineAmount = 0;
         let perUnit = 'Month';
 
-        if (deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= daysInMonth) {
+        if (dealIsFullMonth || deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= dealRentalDays) {
           // Full monthly rental charged (SOP: monthly invoice rate per item)
           lineAmount = billableQty * Number(dealItem.agreedMonthlyRate);
           perUnit = 'Month';
@@ -162,9 +310,9 @@ export class BillingService {
         dealSubtotal += lineAmount;
 
         const tenureDescription =
-          deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= daysInMonth
-            ? `Rental Period: ${startDate.toLocaleDateString('en-GB')} to ${endDate.toLocaleDateString('en-GB')} (Full Month Rental)`
-            : `Rental Period: ${startDate.toLocaleDateString('en-GB')} to ${endDate.toLocaleDateString('en-GB')} (${activeDays} Days Pro-Rata)`;
+          dealIsFullMonth || deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= dealRentalDays
+            ? `Rental Period: ${dealStartDate.toLocaleDateString('en-GB')} to ${dealEndDate.toLocaleDateString('en-GB')} (Full Month Rental)`
+            : `Rental Period: ${dealStartDate.toLocaleDateString('en-GB')} to ${dealEndDate.toLocaleDateString('en-GB')} (${activeDays} Days Pro-Rata)`;
 
         invoiceLineItems.push({
           materialId: dealItem.materialId,
@@ -215,9 +363,9 @@ export class BillingService {
           invoiceNumber,
           invoiceDate: new Date(),
           dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15-day due date
-          billingPeriodStart: startDate,
-          billingPeriodEnd: endDate,
-          rentalDays: daysInMonth,
+          billingPeriodStart: dealStartDate,
+          billingPeriodEnd: dealEndDate,
+          rentalDays: dealRentalDays,
           status: InvoiceStatus.DRAFT, // RULE A & E: DRAFT ONLY! Accounts must explicitly review & approve
           subtotal: dealSubtotal - transportCharge,
           transportCharges: transportCharge,
@@ -234,7 +382,7 @@ export class BillingService {
           outstandingAmount: gst.totalAmount,
           amountInWords: numberToIndianWords(gst.totalAmount),
           termsAndConditions: company.termsAndConditions,
-          customerNotes: `Scaffolding rental charges for ${periodName} as per rental agreement ${deal.dealNumber}.`,
+          customerNotes: `Scaffolding rental charges for ${dealPeriodName} as per rental agreement ${deal.dealNumber}.`,
           items: {
             create: invoiceLineItems.map((li) => ({
               ...li,

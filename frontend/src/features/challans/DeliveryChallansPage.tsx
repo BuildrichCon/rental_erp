@@ -465,7 +465,8 @@ export const DeliveryChallansPage: React.FC = () => {
             </div>
 
             {/* Printable Document Sheet (Replicating Image 2 DC Layout) */}
-            <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs relative">
+            <div className="printable-sheet-container">
+              <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-6 text-slate-900 bg-white font-sans text-xs relative">
               {/* Header */}
               <div className="flex justify-between border-b-2 border-slate-900 pb-3">
                 <div className="flex items-center space-x-3">
@@ -629,6 +630,7 @@ export const DeliveryChallansPage: React.FC = () => {
                   <div>Authorised Signatory</div>
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </div>

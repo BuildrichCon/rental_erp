@@ -12,6 +12,9 @@ import {
   Eye,
   Download,
   Building,
+  CreditCard,
+  IndianRupee,
+  FileCheck2,
 } from 'lucide-react';
 
 interface ConfirmDealModalProps {
@@ -37,12 +40,24 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
   );
   const [previewDoc, setPreviewDoc] = useState<{ title: string; key: string } | null>(null);
 
+  // Security Deposit payment recording state
+  const [recordDepositNow, setRecordDepositNow] = useState(false);
+  const [depositPaymentMethod, setDepositPaymentMethod] = useState<'NEFT' | 'RTGS' | 'IMPS' | 'UPI' | 'CASH' | 'CHEQUE'>('NEFT');
+  const [depositUtrNumber, setDepositUtrNumber] = useState('');
+  const [depositBankName, setDepositBankName] = useState('');
+  const [depositPaymentDate, setDepositPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [depositScreenshot, setDepositScreenshot] = useState<{ name: string; key: string } | null>(null);
+
   if (!isOpen || !deal) return null;
 
   const securityDeposit = Number(deal.securityDeposit) || 0;
+  // If security deposit > 0, it means a security deposit is applied/added to this deal.
+  // In that case, Rent Agreement and Work Order are OPTIONAL.
+  // If security deposit is 0 (or not added/uploaded), then Rent Agreement and Work Order are COMPULSORY.
+  const hasSecurityDeposit = securityDeposit > 0;
   const isZeroDeposit = securityDeposit === 0;
 
-  const handleFileUpload = (type: 'RENT_AGREEMENT' | 'WORK_ORDER', file: File) => {
+  const handleFileUpload = (type: 'RENT_AGREEMENT' | 'WORK_ORDER' | 'DEPOSIT_SCREENSHOT', file: File) => {
     if (file.size > 10 * 1024 * 1024) {
       toast.error('File size exceeds the 10 MB limit!');
       return;
@@ -54,17 +69,36 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
       if (type === 'RENT_AGREEMENT') {
         setRentAgreement({ name: file.name, key: dataUri });
         toast.success('Rent Agreement file attached.');
-      } else {
+      } else if (type === 'WORK_ORDER') {
         setWorkOrder({ name: file.name, key: dataUri });
         toast.success('Work Order file attached.');
+      } else {
+        setDepositScreenshot({ name: file.name, key: dataUri });
+        toast.success('Deposit payment screenshot attached.');
       }
     };
     reader.readAsDataURL(file);
   };
 
+  const hasUtr = depositUtrNumber.trim().length > 0;
+  const hasDepositScreenshot = Boolean(depositScreenshot?.key);
+
+  // If recording deposit now:
+  // If UTR is provided, screenshot is optional.
+  // If UTR is NOT provided, screenshot is mandatory.
+  const isDepositValid = !recordDepositNow || (hasUtr || hasDepositScreenshot);
+
+  // When security deposit is added, agreements are optional. When deposit is 0, both are compulsory.
+  const canConfirm = (hasSecurityDeposit || Boolean(rentAgreement?.key && workOrder?.key)) && isDepositValid;
+
   const handleConfirm = async () => {
-    if (!rentAgreement?.key || !workOrder?.key) {
-      toast.error('Both Rent Agreement and Work Order are compulsory to confirm this deal!');
+    if (!hasSecurityDeposit && (!rentAgreement?.key || !workOrder?.key)) {
+      toast.error('Without a security deposit, both Rent Agreement and Work Order are compulsory to confirm this deal!');
+      return;
+    }
+
+    if (recordDepositNow && !hasUtr && !hasDepositScreenshot) {
+      toast.error('If Bank UTR / Reference number is not provided, Payment Screenshot is mandatory!');
       return;
     }
 
@@ -73,8 +107,13 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
       const res = await apiRequest(`/deals/${deal.id}/approve`, {
         method: 'POST',
         body: JSON.stringify({
-          rentAgreementKey: rentAgreement.key,
-          workOrderKey: workOrder.key,
+          rentAgreementKey: rentAgreement?.key || undefined,
+          workOrderKey: workOrder?.key || undefined,
+          depositPaymentMethod: recordDepositNow ? depositPaymentMethod : undefined,
+          depositUtrNumber: recordDepositNow && hasUtr ? depositUtrNumber.trim() : undefined,
+          depositBankName: recordDepositNow && depositBankName.trim() ? depositBankName.trim() : undefined,
+          depositPaymentDate: recordDepositNow ? depositPaymentDate : undefined,
+          depositReceiptUrl: recordDepositNow ? depositScreenshot?.key : undefined,
         }),
       });
 
@@ -87,8 +126,6 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
       setSubmitting(false);
     }
   };
-
-  const canConfirm = Boolean(rentAgreement?.key && workOrder?.key);
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
@@ -146,16 +183,25 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
             </div>
           </div>
 
-          {/* Compulsory Documents Upload Section */}
+          {/* Compulsory / Optional Documents Upload Section */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-900">
-                Required commercial documents
+                {hasSecurityDeposit ? 'Commercial documents (Optional with deposit)' : 'Required commercial documents'}
               </span>
               <span className="text-[11px] font-medium text-slate-500">
-                2 required
+                {hasSecurityDeposit ? 'Optional (Deposit added)' : '2 compulsory'}
               </span>
             </div>
+
+            {hasSecurityDeposit && (
+              <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-md p-2 flex items-center space-x-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  Security deposit of ₹{securityDeposit.toLocaleString('en-IN')} is added. Rent agreement and Work order are optional.
+                </span>
+              </div>
+            )}
 
             {/* Document 1: Rent Agreement */}
             <div className={`p-3.5 rounded-lg border transition-colors ${
@@ -169,9 +215,13 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                       <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center">
                         <CheckCircle2 className="w-2.5 h-2.5 mr-1" /> Attached
                       </span>
+                    ) : hasSecurityDeposit ? (
+                      <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                        Optional
+                      </span>
                     ) : (
                       <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
-                        Required
+                        Compulsory
                       </span>
                     )}
                   </div>
@@ -221,9 +271,13 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                       <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center">
                         <CheckCircle2 className="w-2.5 h-2.5 mr-1" /> Attached
                       </span>
+                    ) : hasSecurityDeposit ? (
+                      <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                        Optional
+                      </span>
                     ) : (
                       <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
-                        Required
+                        Compulsory
                       </span>
                     )}
                   </div>
@@ -260,6 +314,184 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                 </label>
               </div>
             </div>
+
+            {/* Optional Immediate Security Deposit Payment Section */}
+            {hasSecurityDeposit && (
+              <div className="pt-2 border-t border-slate-200/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <IndianRupee className="w-4 h-4 text-amber-600" />
+                    <span className="text-xs font-semibold text-slate-900">Security deposit payment details</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRecordDepositNow(!recordDepositNow)}
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 cursor-pointer underline"
+                  >
+                    {recordDepositNow ? 'Skip for now (Verify later)' : '+ Add payment details now'}
+                  </button>
+                </div>
+
+                {recordDepositNow ? (
+                  <div className="p-3.5 bg-slate-50/80 rounded-lg border border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-600">
+                        Total deposit amount:{' '}
+                        <span className="font-bold text-slate-900 font-mono">
+                          ₹{securityDeposit.toLocaleString('en-IN')}
+                        </span>
+                      </span>
+                      {hasUtr ? (
+                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          UTR provided • Screenshot optional
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                          No UTR • Screenshot mandatory
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Payment Mode
+                        </label>
+                        <select
+                          value={depositPaymentMethod}
+                          onChange={(e: any) => setDepositPaymentMethod(e.target.value)}
+                          className="w-full text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        >
+                          <option value="NEFT">NEFT Transfer</option>
+                          <option value="RTGS">RTGS Transfer</option>
+                          <option value="IMPS">IMPS Immediate</option>
+                          <option value="UPI">UPI / QR Code</option>
+                          <option value="CHEQUE">Bank Cheque</option>
+                          <option value="CASH">Cash Deposit</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Payment Date
+                        </label>
+                        <input
+                          type="date"
+                          value={depositPaymentDate}
+                          onChange={(e) => setDepositPaymentDate(e.target.value)}
+                          className="w-full text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Bank UTR / Ref No.
+                          <span className="font-normal text-slate-500 ml-1">
+                            {hasUtr ? '(Screenshot optional)' : '(Optional if receipt uploaded)'}
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={depositUtrNumber}
+                          onChange={(e) => setDepositUtrNumber(e.target.value)}
+                          placeholder="e.g. UTR0928374829"
+                          className="w-full text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          Client Bank / App
+                        </label>
+                        <input
+                          type="text"
+                          value={depositBankName}
+                          onChange={(e) => setDepositBankName(e.target.value)}
+                          placeholder="e.g. HDFC Bank, GPay"
+                          className="w-full text-xs rounded-md border border-slate-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Screenshot Upload with Conditional Badge */}
+                    <div className="pt-1">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-semibold text-slate-700">
+                          Payment Screenshot / Receipt
+                        </label>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                            hasUtr
+                              ? 'text-slate-600 bg-slate-100 border-slate-200'
+                              : 'text-rose-700 bg-rose-50 border-rose-200'
+                          }`}
+                        >
+                          {hasUtr ? 'Optional (UTR added)' : 'Compulsory (No UTR)'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-md">
+                        {depositScreenshot ? (
+                          <div className="flex items-center space-x-2 truncate flex-1 mr-2">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span className="text-xs text-slate-800 font-medium truncate">
+                              {depositScreenshot.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  title: 'Security Deposit Receipt',
+                                  key: depositScreenshot.key,
+                                })
+                              }
+                              className="text-[11px] text-blue-600 underline font-medium cursor-pointer ml-1 inline-flex items-center shrink-0"
+                            >
+                              <Eye className="w-3 h-3 mr-0.5" /> View
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-500">
+                            {hasUtr
+                              ? 'Optional proof attachment'
+                              : 'Upload payment screenshot / receipt image'}
+                          </div>
+                        )}
+
+                        <label className="shrink-0 px-2.5 py-1 text-xs font-medium rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors inline-flex items-center space-x-1">
+                          <Upload className="w-3.5 h-3.5 text-slate-500" />
+                          <span>{depositScreenshot ? 'Change' : 'Upload proof'}</span>
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept="image/*,.pdf"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleFileUpload('DEPOSIT_SCREENSHOT', file);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded border border-slate-200 flex items-center justify-between">
+                    <span>
+                      You can confirm now and verify the deposit payment later, or attach UTR/screenshot now.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRecordDepositNow(true)}
+                      className="text-xs font-semibold text-slate-800 hover:text-black underline ml-2 shrink-0 cursor-pointer"
+                    >
+                      Enter details
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

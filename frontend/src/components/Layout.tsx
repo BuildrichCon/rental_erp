@@ -27,6 +27,8 @@ import {
   FileSignature,
   BookOpen,
   Palette,
+  Menu,
+  X,
 } from 'lucide-react';
 
 export const Layout: React.FC = () => {
@@ -35,6 +37,7 @@ export const Layout: React.FC = () => {
   const [createPickerOpen, setCreatePickerOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [createCompanyModalOpen, setCreateCompanyModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -104,43 +107,67 @@ export const Layout: React.FC = () => {
 
   return (
     <div className="crm-shell">
-      {/* Sidebar Rail */}
-      <aside className="crm-sidebar no-print flex flex-col justify-between">
+      {/* Mobile Backdrop Overlay */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 animate-in fade-in duration-200"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sidebar Rail (Responsive slide-out on mobile, fixed rail on desktop) */}
+      <aside className={`crm-sidebar no-print flex flex-col justify-between ${mobileMenuOpen ? 'is-open' : ''}`}>
         <div className="flex flex-col min-h-0 flex-1">
           {/* Brand Header */}
-          <div className="sidebar__brand">
-            {user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? (
-              <img
-                src={user.currentCompany.iconUrl || user.currentCompany.logoUrl!}
-                alt="Logo"
-                className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 shadow-2xs p-0.5"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                  const fallback = (e.currentTarget.nextElementSibling as HTMLElement);
-                  if (fallback) fallback.style.display = 'flex';
-                }}
-              />
-            ) : null}
-            <div
-              className={`w-8 h-8 rounded-lg crm-theme-badge font-semibold items-center justify-center text-xs shadow-2xs ${
-                user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? 'hidden' : 'flex'
-              }`}
+          <div className="sidebar__brand justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? (
+                <img
+                  src={user.currentCompany.iconUrl || user.currentCompany.logoUrl!}
+                  alt="Logo"
+                  className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 shadow-2xs p-0.5"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLElement).style.display = 'none';
+                    const fallback = (e.currentTarget.nextElementSibling as HTMLElement);
+                    if (fallback) fallback.style.display = 'flex';
+                  }}
+                />
+              ) : null}
+              <div
+                className={`w-8 h-8 rounded-lg crm-theme-badge font-semibold items-center justify-center text-xs shadow-2xs ${
+                  user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? 'hidden' : 'flex'
+                }`}
+              >
+                {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
+              </div>
+              <div className="flex items-baseline space-x-1.5 min-w-0">
+                <span className="sidebar__logo truncate max-w-[130px]" title={user?.currentCompany?.legalName || 'Buildrich'}>
+                  {user?.currentCompany?.code ? user.currentCompany.code : (user?.currentCompany?.legalName?.split(' ')[0] || 'Buildrich')}
+                </span>
+                <span className="sidebar__tag">ERP</span>
+              </div>
+            </div>
+
+            {/* Mobile Close Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+              aria-label="Close menu"
             >
-              {user?.currentCompany?.code?.substring(0, 2).toUpperCase() || 'BS'}
-            </div>
-            <div className="flex items-baseline space-x-1.5 min-w-0">
-              <span className="sidebar__logo truncate max-w-[130px]" title={user?.currentCompany?.legalName || 'Buildrich'}>
-                {user?.currentCompany?.code ? user.currentCompany.code : (user?.currentCompany?.legalName?.split(' ')[0] || 'Buildrich')}
-              </span>
-              <span className="sidebar__tag">ERP</span>
-            </div>
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           {/* Quick Create Action */}
           <div className="sidebar__create-wrap">
             <button
               type="button"
-              onClick={() => setCreatePickerOpen(true)}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setCreatePickerOpen(true);
+              }}
               className="sidebar__create"
               aria-label="Create new record"
             >
@@ -202,6 +229,7 @@ export const Layout: React.FC = () => {
                           key={item.to}
                           to={item.to}
                           end={item.to === '/'}
+                          onClick={() => setMobileMenuOpen(false)}
                           className={({ isActive }) =>
                             `nav-item ${isActive ? 'is-active' : ''}`
                           }
@@ -259,23 +287,33 @@ export const Layout: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Top Navbar */}
         <header className="crm-navbar no-print">
-          <div className="flex items-center space-x-3">
-            <span className="navbar__brand-text">
+          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors -ml-1 cursor-pointer"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <span className="navbar__brand-text truncate max-w-[150px] sm:max-w-none">
               {user?.currentCompany?.legalName || 'Buildrich Scaffolding'}
             </span>
-            <span className="text-slate-300">/</span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
+            <span className="text-slate-300 hidden sm:inline">/</span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
               Asia/Kolkata
             </span>
           </div>
 
-          <div className="navbar__right">
+          <div className="navbar__right gap-1.5 sm:gap-3">
             {/* Admin Theme Quick Shortcut with Color Picker Popover */}
             {user?.role === 'ADMIN' && <ThemeColorPickerPopover />}
 
-            {/* Role Badge */}
-            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+            {/* Role Badge (Hidden on extra small screens for clean spacing) */}
+            <span className="hidden sm:inline-block text-xs font-medium text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
               {user?.role ? roleLabels[user.role] || user.role : 'Staff'}
             </span>
 
@@ -286,7 +324,7 @@ export const Layout: React.FC = () => {
             <button
               type="button"
               onClick={() => setProfileModalOpen(true)}
-              className="w-8 h-8 rounded-full bg-slate-900 text-white font-semibold flex items-center justify-center text-xs overflow-hidden cursor-pointer hover:ring-2 hover:ring-slate-400 transition-all p-0 border-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-900 text-white font-semibold flex items-center justify-center text-xs overflow-hidden cursor-pointer hover:ring-2 hover:ring-slate-400 transition-all p-0 border-0"
               title={`${user?.name || 'User Profile'} - Edit settings`}
             >
               {user?.avatarUrl ? (
@@ -298,8 +336,8 @@ export const Layout: React.FC = () => {
           </div>
         </header>
 
-        {/* Scrollable Content Body */}
-        <main className="flex-1 overflow-y-auto p-6 bg-[#f1f5f9]">
+        {/* Scrollable Content Body with adaptive mobile padding */}
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#f1f5f9]">
           <div className="crm-page">
             <Outlet />
           </div>

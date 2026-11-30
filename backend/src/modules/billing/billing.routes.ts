@@ -4,7 +4,7 @@ import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, InvoiceStatus } from '@prisma/client';
-import { BillingService } from './billing.service.js';
+import { BillingService, computeNextBillingCycle } from './billing.service.js';
 import { dispatchBillingJob } from '../../common/queue.js';
 import { AppError } from '../../common/errors.js';
 
@@ -118,10 +118,14 @@ billingRouter.get('/handover-queue', authenticate, authorizeRoles(Role.ADMIN, Ro
           },
           orderBy: { createdAt: 'desc' },
         });
+
+        const nextCycle = computeNextBillingCycle(deal.rentalStartDate, deal.invoices || []);
+
         return {
           ...deal,
           isCommercialsReviewed: Boolean(commercialAudit),
           commercialsReviewedAt: commercialAudit?.createdAt || null,
+          nextCycle,
         };
       })
     );
@@ -163,9 +167,13 @@ billingRouter.get('/:id', authenticate, async (req, res, next) => {
 
 // POST /api/v1/billing/run (Trigger Monthly Draft Billing - Rule A)
 const runBillingSchema = z.object({
-  year: z.number().int().min(2020).max(2040),
-  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2020).max(2040).optional(),
+  month: z.number().int().min(1).max(12).optional(),
   dealId: z.string().uuid().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  periodName: z.string().optional(),
+  mode: z.enum(['CALENDAR_MONTH', 'PROGRESSIVE_CYCLES']).optional(),
 });
 
 billingRouter.post('/run', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
@@ -178,6 +186,10 @@ billingRouter.post('/run', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNT
       month: data.month,
       dealId: data.dealId,
       userId: req.user!.id,
+      startDate: data.startDate,
+      endDate: data.endDate,
+      periodName: data.periodName,
+      mode: data.mode,
     });
 
     return res.json({
@@ -185,7 +197,7 @@ billingRouter.post('/run', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNT
       mode: dispatch.mode,
       jobId: dispatch.jobId,
       result: dispatch.result || {
-        periodName: `${data.month}/${data.year}`,
+        periodName: data.periodName || `${data.month}/${data.year}`,
         message: 'Monthly billing job enqueued to background queue.',
       },
     });

@@ -689,7 +689,8 @@ export const InwardChallansPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="printable-sheet border-2 border-slate-900 p-6 text-slate-900 bg-white font-sans text-xs mt-4">
+            <div className="printable-sheet-container mt-4">
+              <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-6 text-slate-900 bg-white font-sans text-xs">
               <div className="flex justify-between border-b-2 border-slate-900 pb-3">
                 <div className="flex items-center space-x-3">
                   <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
@@ -774,6 +775,7 @@ export const InwardChallansPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+            </div>
             </div>
           </div>
         </div>

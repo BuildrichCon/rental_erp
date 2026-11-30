@@ -814,13 +814,13 @@ export const QuotationsPage: React.FC = () => {
 
       {/* TAB 3: OFFICIAL PRINT & PREVIEW VIEW */}
       {activeTab === 'PREVIEW' && selectedQuotation && (
-        <div className="crm-card p-8 max-w-4xl mx-auto shadow-sm print:border-none print:shadow-none print:p-0">
+        <div className="crm-card p-3 sm:p-6 lg:p-8 max-w-4xl mx-auto shadow-sm print:border-none print:shadow-none print:p-0">
           {/* Action Bar on Preview */}
-          <div className="flex justify-between items-center pb-4 mb-6 border-b border-slate-200 no-print">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 sm:mb-6 border-b border-slate-200 no-print">
             <span className="text-xs font-bold text-slate-500 uppercase">
               Preview Mode: {selectedQuotation.quotationNumber}
             </span>
-            <div className="flex space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selectedQuotation.status !== 'ACCEPTED' && (
                 <button
                   onClick={() => acceptMutation.mutate(selectedQuotation.id)}
@@ -828,7 +828,7 @@ export const QuotationsPage: React.FC = () => {
                   className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 text-xs"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Convert to Rental Deal</span>
+                  <span>Convert to Deal</span>
                 </button>
               )}
               <button
@@ -844,7 +844,7 @@ export const QuotationsPage: React.FC = () => {
                 className="crm-btn-primary flex items-center space-x-1.5 text-xs bg-slate-900"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Print Quotation</span>
+                <span>Print</span>
               </button>
               <button
                 onClick={() => setActiveTab('LIST')}
@@ -855,8 +855,13 @@ export const QuotationsPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="block sm:hidden text-[11px] text-slate-500 mb-2 italic no-print text-center">
+            👉 Swipe left/right on document to view full sheet
+          </div>
+
           {/* Printable Proposal Document */}
-          <div className="printable-sheet border-2 border-slate-900 p-8 text-slate-800 bg-white">
+          <div className="printable-sheet-container">
+            <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-8 text-slate-800 bg-white">
             {/* Header */}
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
               <div className="flex items-center space-x-3">
@@ -1019,6 +1024,7 @@ export const QuotationsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
       )}
 
       {/* Share / WhatsApp Modal */}

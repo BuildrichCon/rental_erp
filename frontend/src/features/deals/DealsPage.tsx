@@ -27,6 +27,7 @@ import { ConfirmModal } from '../../components/ConfirmModal';
 import { UploadStampedChallanModal } from '../challans/UploadStampedChallanModal';
 import { AccountsCommercialReviewModal } from './AccountsCommercialReviewModal';
 import { ConfirmDealModal } from './ConfirmDealModal';
+import { RecordSecurityDepositModal } from './RecordSecurityDepositModal';
 
 export const DealsPage: React.FC = () => {
   const { user } = useAuth();
@@ -61,6 +62,9 @@ export const DealsPage: React.FC = () => {
   // Confirm Deal Modal State (Compulsory Rent Agreement & Work Order)
   const [confirmingDeal, setConfirmingDeal] = useState<any | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+  // Security Deposit / Advance Verification Modal State
+  const [verifyAdvanceDeal, setVerifyAdvanceDeal] = useState<any | null>(null);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -369,9 +373,9 @@ export const DealsPage: React.FC = () => {
                       </button>
                       {isAccountsUser && !d.isAdvanceVerified && Number(d.securityDeposit) > 0 && (
                         <button
-                          onClick={() => handleVerifyAdvance(d.id)}
+                          onClick={() => setVerifyAdvanceDeal(d)}
                           className="px-2 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 shadow-sm transition-colors"
-                          title="SOP Step 8: Confirm 1-month advance deposit payment"
+                          title="SOP Step 8: Record & verify security deposit payment"
                         >
                           Verify Advance
                         </button>
@@ -873,6 +877,21 @@ export const DealsPage: React.FC = () => {
           }}
           onConfirmed={() => {
             fetchDeals();
+          }}
+        />
+      )}
+
+      {/* Record & Verify Security Deposit Payment Modal */}
+      {verifyAdvanceDeal && (
+        <RecordSecurityDepositModal
+          isOpen={Boolean(verifyAdvanceDeal)}
+          deal={verifyAdvanceDeal}
+          onClose={() => setVerifyAdvanceDeal(null)}
+          onSuccess={() => {
+            fetchDeals();
+            if (selectedDeal?.id === verifyAdvanceDeal.id) {
+              openDeal(verifyAdvanceDeal.id);
+            }
           }}
         />
       )}

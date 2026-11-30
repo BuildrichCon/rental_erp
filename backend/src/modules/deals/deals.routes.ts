@@ -328,6 +328,11 @@ dealsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
 const approveDealSchema = z.object({
   rentAgreementKey: z.string().optional(),
   workOrderKey: z.string().optional(),
+  depositPaymentMethod: z.string().optional(),
+  depositUtrNumber: z.string().optional(),
+  depositBankName: z.string().optional(),
+  depositPaymentDate: z.string().optional(),
+  depositReceiptUrl: z.string().optional(),
 });
 
 dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE), async (req, res, next) => {
@@ -336,6 +341,11 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
     const body = approveDealSchema.safeParse(req.body);
     const rentAgreementKey = body.success ? body.data.rentAgreementKey : undefined;
     const workOrderKey = body.success ? body.data.workOrderKey : undefined;
+    const depositPaymentMethod = body.success ? body.data.depositPaymentMethod : undefined;
+    const depositUtrNumber = body.success ? body.data.depositUtrNumber?.trim() : undefined;
+    const depositBankName = body.success ? body.data.depositBankName?.trim() : undefined;
+    const depositPaymentDate = body.success ? body.data.depositPaymentDate : undefined;
+    const depositReceiptUrl = body.success ? body.data.depositReceiptUrl : undefined;
 
     const deal = await prisma.rentalDeal.findFirst({
       where: { id, companyId: req.user!.companyId },
@@ -362,34 +372,50 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
       );
     }
 
-    // Compulsory Deal Documents at Confirmation: Rent Agreement & Work Order
+    // Deal Documents Policy:
+    // If security deposit > 0 is added, Rent Agreement & Work Order are OPTIONAL.
+    // If security deposit is 0 / not provided, both Rent Agreement and Work Order are COMPULSORY.
+    const hasZeroDeposit = Number(deal.securityDeposit) === 0;
     const finalRentAgreement = rentAgreementKey || deal.rentAgreementKey;
     const finalWorkOrder = workOrderKey || deal.workOrderKey;
 
-    if (!finalRentAgreement || !finalWorkOrder) {
+    if (hasZeroDeposit && (!finalRentAgreement || !finalWorkOrder)) {
       const missingDealDocs: string[] = [];
       if (!finalRentAgreement) missingDealDocs.push('Rent Agreement');
       if (!finalWorkOrder) missingDealDocs.push('Work Order');
 
       throw new AppError(
-        `Confirmation BLOCKED: Compulsory deal documents missing: ${missingDealDocs.join(', ')}. Both signed Rent Agreement and Work Order must be uploaded to confirm the deal.`,
+        `Confirmation BLOCKED: No security deposit is added for this deal. Both signed Rent Agreement and Work Order are compulsory when security deposit is zero. Missing: ${missingDealDocs.join(', ')}`,
         400,
         { missingDealDocs }
       );
     }
 
     // Security deposit condition:
-    // If security deposit is 0 or already verified, deal is immediately ready and forwarded to Store.
-    // If security deposit > 0, isAdvanceVerified stays false until verified by Accounts.
-    const hasZeroDeposit = Number(deal.securityDeposit) === 0;
+    // If security deposit payment details are submitted during confirmation:
+    // Validate: if depositUtrNumber is provided, screenshot is optional; otherwise screenshot is mandatory.
+    let depositVerified = hasZeroDeposit;
+    let depositUpdateData: any = {};
+
+    if (!hasZeroDeposit && (depositUtrNumber || depositReceiptUrl)) {
+      depositVerified = true;
+      depositUpdateData = {
+        depositPaymentMethod: depositPaymentMethod || 'NEFT',
+        depositUtrNumber: depositUtrNumber || null,
+        depositBankName: depositBankName || null,
+        depositPaymentDate: depositPaymentDate ? new Date(depositPaymentDate) : new Date(),
+        depositReceiptUrl: depositReceiptUrl || null,
+      };
+    }
 
     const updated = await prisma.rentalDeal.update({
       where: { id: deal.id },
       data: {
         status: DealStatus.APPROVED,
-        rentAgreementKey: finalRentAgreement,
-        workOrderKey: finalWorkOrder,
-        isAdvanceVerified: hasZeroDeposit ? true : deal.isAdvanceVerified,
+        rentAgreementKey: finalRentAgreement || null,
+        workOrderKey: finalWorkOrder || null,
+        isAdvanceVerified: depositVerified ? true : deal.isAdvanceVerified,
+        ...depositUpdateData,
         approvedByUserId: req.user!.id,
         approvedAt: new Date(),
       },
@@ -402,31 +428,57 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
       entityId: deal.id,
       action: 'APPROVE',
       afterState: updated,
-      reason: `Deal ${deal.dealNumber} confirmed with Rent Agreement & Work Order. Security deposit: ₹${deal.securityDeposit}. Forwarded to Store: ${hasZeroDeposit}`,
+      reason: `Deal ${deal.dealNumber} confirmed. Security deposit: ₹${deal.securityDeposit}. Agreements attached: ${Boolean(finalRentAgreement && finalWorkOrder)}. Deposit recorded: ${depositVerified}. Forwarded to Store: ${hasZeroDeposit || depositVerified}`,
     });
 
     return res.json({
       success: true,
       deal: updated,
-      forwardedToStore: hasZeroDeposit || deal.isAdvanceVerified,
+      forwardedToStore: hasZeroDeposit || depositVerified || deal.isAdvanceVerified,
       message: hasZeroDeposit
-        ? 'Deal confirmed! No security deposit required — deal forwarded directly to Store for material dispatch.'
-        : 'Deal confirmed with Rent Agreement & Work Order. Awaiting security deposit verification before material dispatch.',
+        ? 'Deal confirmed with Rent Agreement & Work Order! Forwarded directly to Store for material dispatch.'
+        : depositVerified
+        ? 'Deal confirmed and Security Deposit verified! Forwarded to Store for material dispatch.'
+        : 'Deal confirmed! Awaiting security deposit verification by Accounts before material dispatch.',
     });
   } catch (error) {
     next(error);
   }
 });
 
-// POST /api/v1/deals/:id/verify-advance (SOP Step 8: Accounts confirms 1-month advance deposit)
+// POST /api/v1/deals/:id/verify-advance (SOP Step 8: Accounts confirms advance security deposit)
+const verifyAdvanceSchema = z.object({
+  depositPaymentMethod: z.string().default('NEFT'),
+  depositUtrNumber: z.string().optional(),
+  depositBankName: z.string().optional(),
+  depositPaymentDate: z.string().optional(),
+  depositReceiptUrl: z.string().optional(),
+});
+
 dealsRouter.post('/:id/verify-advance', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
   try {
     const id = String(req.params.id);
+    const body = verifyAdvanceSchema.safeParse(req.body);
+    const { depositPaymentMethod, depositUtrNumber, depositBankName, depositPaymentDate, depositReceiptUrl } = body.success
+      ? body.data
+      : { depositPaymentMethod: 'NEFT', depositUtrNumber: undefined, depositBankName: undefined, depositPaymentDate: undefined, depositReceiptUrl: undefined };
+
     const deal = await prisma.rentalDeal.findFirst({
       where: { id, companyId: req.user!.companyId },
     });
 
     if (!deal) throw new AppError('Rental deal not found', 404);
+
+    // If UTR is not provided, screenshot/receipt is compulsory
+    const hasUtr = Boolean(depositUtrNumber && depositUtrNumber.trim().length > 0);
+    const hasScreenshot = Boolean(depositReceiptUrl && depositReceiptUrl.trim().length > 0);
+
+    if (!hasUtr && !hasScreenshot) {
+      throw new AppError(
+        'Validation failed: If UTR / Transaction Reference is not provided, Payment Screenshot / Receipt is mandatory.',
+        400
+      );
+    }
 
     const updated = await prisma.rentalDeal.update({
       where: { id: deal.id },
@@ -434,6 +486,11 @@ dealsRouter.post('/:id/verify-advance', authenticate, authorizeRoles(Role.ADMIN,
         isAdvanceVerified: true,
         advanceVerifiedByUserId: req.user!.id,
         advanceVerifiedAt: new Date(),
+        depositPaymentMethod: depositPaymentMethod || 'NEFT',
+        depositUtrNumber: depositUtrNumber?.trim() || null,
+        depositBankName: depositBankName?.trim() || null,
+        depositPaymentDate: depositPaymentDate ? new Date(depositPaymentDate) : new Date(),
+        depositReceiptUrl: depositReceiptUrl?.trim() || null,
       },
     });
 
@@ -444,10 +501,14 @@ dealsRouter.post('/:id/verify-advance', authenticate, authorizeRoles(Role.ADMIN,
       entityId: deal.id,
       action: 'VERIFY_ADVANCE',
       afterState: updated,
-      reason: `Advance payment verified for deal ${deal.dealNumber}`,
+      reason: `Advance security deposit of ₹${deal.securityDeposit} verified for deal ${deal.dealNumber}. UTR: ${depositUtrNumber || 'None (Screenshot Attached)'}`,
     });
 
-    return res.json({ success: true, deal: updated, message: '1-Month advance payment confirmed.' });
+    return res.json({
+      success: true,
+      deal: updated,
+      message: `Security deposit of ₹${Number(deal.securityDeposit).toLocaleString('en-IN')} confirmed and verified! Deal is ready for store dispatch.`,
+    });
   } catch (error) {
     next(error);
   }

@@ -22,7 +22,10 @@ paymentsRouter.get('/', authenticate, async (req, res, next) => {
         customer: true,
         allocations: { include: { invoice: true } },
       },
-      orderBy: { paymentDate: 'desc' },
+      orderBy: [
+        { paymentDate: 'desc' },
+        { createdAt: 'desc' },
+      ],
     });
 
     return res.json({ success: true, payments });
