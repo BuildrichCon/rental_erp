@@ -28,6 +28,15 @@ export async function apiRequest<T = any>(
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    // If the token is invalid or expired (401 Unauthorized), clear stored auth and redirect to login
+    if (response.status === 401 && !endpoint.includes('/auth/login')) {
+      localStorage.removeItem('buildrich_token');
+      localStorage.removeItem('buildrich_company_id');
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/home') && window.location.pathname !== '/') {
+        window.location.href = '/login?expired=1';
+      }
+    }
+
     let errorMsg = data.message || `Request failed with status ${response.status}`;
     if (data.errors && Array.isArray(data.errors) && data.errors.length > 0) {
       const details = data.errors.map((e: any) => `${e.field ? `${e.field}: ` : ''}${e.message}`).join(', ');

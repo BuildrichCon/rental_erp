@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { CreatePickerModal } from './CreatePickerModal';
 import { NotificationsPopover } from './NotificationsPopover';
@@ -48,7 +48,7 @@ export const Layout: React.FC = () => {
     {
       group: 'Overview',
       items: [
-        { label: 'Dashboard', to: '/', icon: LayoutDashboard, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
+        { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
       ],
     },
     {
@@ -121,7 +121,7 @@ export const Layout: React.FC = () => {
         <div className="flex flex-col min-h-0 flex-1">
           {/* Brand Header */}
           <div className="sidebar__brand justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <Link to="/home" className="flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity">
               {user?.currentCompany?.iconUrl || user?.currentCompany?.logoUrl ? (
                 <img
                   src={user.currentCompany.iconUrl || user.currentCompany.logoUrl!}
@@ -147,7 +147,7 @@ export const Layout: React.FC = () => {
                 </span>
                 <span className="sidebar__tag">ERP</span>
               </div>
-            </div>
+            </Link>
 
             {/* Mobile Close Button */}
             <button

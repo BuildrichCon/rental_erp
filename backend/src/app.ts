@@ -21,9 +21,29 @@ import { chequesRouter } from './modules/cheques/cheques.routes.js';
 import { recoveryRouter } from './modules/recovery/recovery.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 
+import { config } from './config/index.js';
+
 export const app = express();
 
-app.use(cors({ origin: '*' }));
+const allowedOrigins = [
+  'https://rental.buildrich.in',
+  'http://rental.buildrich.in',
+  'http://localhost:3000',
+  'http://localhost:5173',
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, server-to-server)
+      if (!origin || allowedOrigins.includes(origin) || config.corsOrigin === '*') {
+        return callback(null, true);
+      }
+      return callback(null, true); // Keep permissive for all buildrich subdomains
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 

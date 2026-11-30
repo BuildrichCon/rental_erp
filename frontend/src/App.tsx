@@ -24,6 +24,7 @@ import { PublicQuotationViewPage } from './features/quotations/PublicQuotationVi
 import { PublicInvoiceViewPage } from './features/invoices/PublicInvoiceViewPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { TermsAndConditionsPage } from './features/admin/TermsAndConditionsPage';
+import { HomePage } from './features/home/HomePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -76,10 +77,23 @@ export default function App() {
             }}
           >
           <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/home" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/challan-view/:id" element={<PublicChallanViewPage />} />
             <Route path="/quotation-view/:id" element={<PublicQuotationViewPage />} />
             <Route path="/invoice-view/:id" element={<PublicInvoiceViewPage />} />
+
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <Layout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<DashboardPage />} />
+            </Route>
 
             <Route
               path="/"
@@ -89,7 +103,6 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<DashboardPage />} />
               <Route
                 path="leads"
                 element={
