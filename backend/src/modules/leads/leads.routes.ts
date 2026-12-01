@@ -296,14 +296,22 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
     });
     if (!lead) throw new AppError('Lead not found', 404);
 
-    if (lead.convertedCustomerId) {
+    if (lead.status === LeadStatus.WON) {
       throw new AppError('Lead has already been converted', 400);
     }
 
-    // Check if customer already exists by phone
-    let customer = await prisma.customer.findFirst({
-      where: { companyId: req.user!.companyId, contactPhone: lead.contactPhone },
-    });
+    // Check if customer already exists by convertedCustomerId or phone
+    let customer = lead.convertedCustomerId
+      ? await prisma.customer.findFirst({
+          where: { id: lead.convertedCustomerId, companyId: req.user!.companyId },
+        })
+      : null;
+
+    if (!customer) {
+      customer = await prisma.customer.findFirst({
+        where: { companyId: req.user!.companyId, contactPhone: lead.contactPhone },
+      });
+    }
 
     if (!customer) {
       const cCount = await prisma.customer.count({ where: { companyId: req.user!.companyId } });

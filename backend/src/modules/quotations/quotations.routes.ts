@@ -197,37 +197,100 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
       return;
     }
 
-    if (!quotation.customerId) {
-      res.status(400).json({
-        success: false,
-        message: 'Quotation must have an associated registered Customer to convert to a Rental Deal.',
-      });
-      return;
-    }
-
     // Execute acceptance and Deal creation in transaction
     const deal = await prisma.$transaction(async (tx) => {
-      // 1. Mark Quotation as ACCEPTED
+      // 1. Resolve or auto-create Customer if quotation was created individually without customerId
+      let resolvedCustomerId = quotation.customerId;
+      let customer = quotation.customer;
+
+      if (!resolvedCustomerId && quotation.lead) {
+        if (quotation.lead.convertedCustomerId) {
+          resolvedCustomerId = quotation.lead.convertedCustomerId;
+          customer = await tx.customer.findUnique({ where: { id: resolvedCustomerId } });
+        } else {
+          // Auto-create/find customer from Lead
+          customer = await tx.customer.findFirst({
+            where: { companyId: req.user!.companyId, contactPhone: quotation.lead.contactPhone },
+          });
+          if (!customer) {
+            const cCount = await tx.customer.count({ where: { companyId: req.user!.companyId } });
+            const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+            customer = await tx.customer.create({
+              data: {
+                companyId: req.user!.companyId,
+                customerCode,
+                customerType: 'PROPRIETORSHIP',
+                legalName: quotation.lead.customerName,
+                billingAddress: quotation.lead.siteAddress,
+                billingCity: quotation.lead.siteCity,
+                billingState: quotation.lead.siteState,
+                billingStateCode: quotation.lead.siteStateCode,
+                billingPincode: '411057',
+                shippingAddress: quotation.lead.siteAddress,
+                shippingCity: quotation.lead.siteCity,
+                shippingState: quotation.lead.siteState,
+                shippingStateCode: quotation.lead.siteStateCode,
+                shippingPincode: '411057',
+                contactPerson: quotation.lead.contactPerson,
+                contactPhone: quotation.lead.contactPhone,
+                contactEmail: quotation.lead.contactEmail,
+              },
+            });
+          }
+          resolvedCustomerId = customer.id;
+          await tx.lead.update({
+            where: { id: quotation.lead.id },
+            data: { status: 'WON', convertedCustomerId: customer.id },
+          });
+        }
+      }
+
+      if (!resolvedCustomerId || !customer) {
+        const cCount = await tx.customer.count({ where: { companyId: req.user!.companyId } });
+        const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+        customer = await tx.customer.create({
+          data: {
+            companyId: req.user!.companyId,
+            customerCode,
+            customerType: 'INDIVIDUAL',
+            legalName: `Direct Client (${quotation.quotationNumber})`,
+            billingAddress: quotation.siteAddress || 'Site Address',
+            billingCity: 'Pune',
+            billingState: 'Maharashtra',
+            billingStateCode: '27',
+            billingPincode: '411057',
+            shippingAddress: quotation.siteAddress || 'Site Address',
+            shippingCity: 'Pune',
+            shippingState: 'Maharashtra',
+            shippingStateCode: '27',
+            shippingPincode: '411057',
+            contactPerson: 'Client',
+            contactPhone: '0000000000',
+          },
+        });
+        resolvedCustomerId = customer.id;
+      }
+
+      // 2. Mark Quotation as ACCEPTED and link customerId
       await tx.quotation.update({
         where: { id: quotation.id },
-        data: { status: 'ACCEPTED' },
+        data: { status: 'ACCEPTED', customerId: resolvedCustomerId },
       });
 
-      // 2. Generate unique Deal Number (e.g., DEAL/003/26-27)
+      // 3. Generate unique Deal Number (e.g., DEAL/003/26-27)
       const dealsCount = await tx.rentalDeal.count({ where: { companyId: req.user!.companyId } });
       const dealNumber = `DEAL/${String(dealsCount + 1).padStart(3, '0')}/26-27`;
 
-      const customer = quotation.customer!;
       const siteAddress = quotation.siteAddress || customer.shippingAddress || customer.billingAddress || 'Site Address';
       const siteCity = customer.shippingCity || customer.billingCity || 'Pune';
       const siteState = customer.shippingState || customer.billingState || 'Maharashtra';
       const siteStateCode = customer.shippingStateCode || customer.billingStateCode || '27';
 
-      // 3. Create Rental Deal
+      // 4. Create Rental Deal
       const newDeal = await tx.rentalDeal.create({
         data: {
           companyId: req.user!.companyId,
-          customerId: quotation.customerId!,
+          customerId: resolvedCustomerId,
           dealNumber,
           status: 'DRAFT',
           siteAddress,

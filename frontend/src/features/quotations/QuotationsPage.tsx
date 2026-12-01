@@ -92,12 +92,21 @@ export const QuotationsPage: React.FC = () => {
   // New Quotation Form State
   const [customerId, setCustomerId] = useState('');
   const [leadId, setLeadId] = useState('');
+  const [clientNameInput, setClientNameInput] = useState('');
+  const [showClientSuggestions, setShowClientSuggestions] = useState(false);
   const [siteAddress, setSiteAddress] = useState('');
   const [tenureDays, setTenureDays] = useState('30');
   const [validDays, setValidDays] = useState('15');
   const [estimatedTransport, setEstimatedTransport] = useState('0');
   const [advanceDeposit, setAdvanceDeposit] = useState('0');
-  const [notes, setNotes] = useState('Prices exclusive of GST. Returnable scaffolding material rental.');
+  const DEFAULT_QUOTATION_TERMS = [
+    'Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.',
+    'Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.',
+    'Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.',
+    'Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.',
+  ].join('\n');
+
+  const [notes, setNotes] = useState(DEFAULT_QUOTATION_TERMS);
   const [quoteItems, setQuoteItems] = useState<
     { materialId: string; quantity: number; proposedMonthlyRate: number; proposedDailyRate: number }[]
   >([]);
@@ -189,6 +198,8 @@ export const QuotationsPage: React.FC = () => {
   const resetForm = () => {
     setCustomerId('');
     setLeadId('');
+    setClientNameInput('');
+    setShowClientSuggestions(false);
     setSiteAddress('');
     setTenureDays('30');
     setValidDays('15');
@@ -533,74 +544,145 @@ export const QuotationsPage: React.FC = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Customer & Lead Selection */}
+            {/* Unified Client / Customer Autocomplete + Site Address */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+              <div className="relative">
                 <label className="crm-label font-medium text-slate-700 flex items-center justify-between mb-1">
-                  <span>Customer / registered party</span>
-                  {!customerId && !leadId && (
-                    <span className="text-[10px] text-slate-400 font-normal">Select customer or lead *</span>
-                  )}
+                  <span>Client / Customer <span className="text-rose-500">*</span></span>
+                  {customerId ? (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Registered Customer
+                    </span>
+                  ) : leadId ? (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                      Existing Lead
+                    </span>
+                  ) : clientNameInput.trim() ? (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                      Direct / New Client
+                    </span>
+                  ) : null}
                 </label>
-                <select
-                  value={customerId}
+                <input
+                  type="text"
+                  value={clientNameInput}
+                  onFocus={() => setShowClientSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowClientSuggestions(false), 180)}
                   onChange={(e) => {
-                    setCustomerId(e.target.value);
-                    const cust = customers.find((c) => c.id === e.target.value);
-                    if (cust && !siteAddress) {
-                      setSiteAddress(cust.shippingAddress || cust.billingAddress || '');
-                    }
+                    setClientNameInput(e.target.value);
+                    setCustomerId('');
+                    setLeadId('');
+                    setShowClientSuggestions(true);
                   }}
+                  placeholder="Type client name or select existing customer / lead..."
                   className="crm-control text-xs bg-white"
-                >
-                  <option value="">-- Select Registered Customer --</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.legalName} ({c.customerCode})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Select customer to enable 1-click conversion into an active Rental Deal.
-                </p>
+                  required={!customerId && !leadId && !clientNameInput.trim()}
+                />
+
+                {showClientSuggestions && (
+                  <div className="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-y-auto divide-y divide-slate-100">
+                    {(() => {
+                      const q = clientNameInput.toLowerCase().trim();
+                      const matchedCustomers = customers
+                        .filter(
+                          (c: any) =>
+                            !q ||
+                            c.legalName?.toLowerCase().includes(q) ||
+                            c.customerCode?.toLowerCase().includes(q) ||
+                            c.contactPhone?.includes(q)
+                        )
+                        .slice(0, 6);
+                      const matchedLeads = leads
+                        .filter(
+                          (l: any) =>
+                            !q ||
+                            l.customerName?.toLowerCase().includes(q) ||
+                            l.leadNumber?.toLowerCase().includes(q) ||
+                            l.contactPhone?.includes(q)
+                        )
+                        .slice(0, 6);
+
+                      if (matchedCustomers.length === 0 && matchedLeads.length === 0) {
+                        return (
+                          <div className="p-2.5 text-[11px] text-slate-500">
+                            No existing match — will create quotation for{' '}
+                            <strong className="text-slate-900">"{clientNameInput || 'New Client'}"</strong>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <>
+                          {matchedCustomers.map((c: any) => (
+                            <button
+                              key={`cust-${c.id}`}
+                              type="button"
+                              onMouseDown={() => {
+                                setCustomerId(c.id);
+                                setLeadId('');
+                                setClientNameInput(`${c.legalName} (${c.customerCode})`);
+                                if (!siteAddress) {
+                                  setSiteAddress(c.shippingAddress || c.billingAddress || '');
+                                }
+                                setShowClientSuggestions(false);
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-xs"
+                            >
+                              <div>
+                                <div className="font-semibold text-slate-900">{c.legalName}</div>
+                                <div className="text-[10px] text-slate-500">
+                                  {c.customerCode} {c.contactPhone ? `• ${c.contactPhone}` : ''}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Customer
+                              </span>
+                            </button>
+                          ))}
+                          {matchedLeads.map((l: any) => (
+                            <button
+                              key={`lead-${l.id}`}
+                              type="button"
+                              onMouseDown={() => {
+                                setLeadId(l.id);
+                                setCustomerId('');
+                                setClientNameInput(`${l.customerName} (${l.leadNumber})`);
+                                if (!siteAddress) {
+                                  setSiteAddress(l.siteAddress || '');
+                                }
+                                setShowClientSuggestions(false);
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-xs"
+                            >
+                              <div>
+                                <div className="font-semibold text-slate-900">{l.customerName}</div>
+                                <div className="text-[10px] text-slate-500">
+                                  {l.leadNumber} {l.contactPhone ? `• ${l.contactPhone}` : ''}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                Lead
+                              </span>
+                            </button>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
+              {/* Site Address */}
               <div>
-                <label className="crm-label font-medium text-slate-700 mb-1 block">Originating inbound lead</label>
-                <select
-                  value={leadId}
-                  onChange={(e) => {
-                    setLeadId(e.target.value);
-                    const ld = leads.find((l) => l.id === e.target.value);
-                    if (ld && !siteAddress) {
-                      setSiteAddress(ld.siteAddress || '');
-                    }
-                  }}
+                <label className="crm-label font-medium text-slate-700 mb-1 block">Site / delivery address</label>
+                <input
+                  type="text"
+                  value={siteAddress}
+                  onChange={(e) => setSiteAddress(e.target.value)}
+                  placeholder="e.g. Phase 2, Near Metro Station, Wakad, Pune"
                   className="crm-control text-xs bg-white"
-                >
-                  <option value="">-- Direct Proposal (No Lead Link) --</option>
-                  {leads.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.customerName} ({l.leadNumber})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Select lead if this quotation is for an ongoing lead inquiry.
-                </p>
+                />
               </div>
-            </div>
-
-            {/* Site Address */}
-            <div>
-              <label className="crm-label font-medium text-slate-700 mb-1 block">Site / delivery address</label>
-              <input
-                type="text"
-                value={siteAddress}
-                onChange={(e) => setSiteAddress(e.target.value)}
-                placeholder="e.g. Phase 2, Near Metro Station, Wakad, Pune"
-                className="crm-control text-xs bg-white"
-              />
             </div>
 
             {/* Tenure & Terms */}
@@ -672,12 +754,41 @@ export const QuotationsPage: React.FC = () => {
                     className="crm-control text-xs bg-white"
                   >
                     <option value="">-- Choose Scaffolding Item --</option>
-                    {materials.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} {m.size ? `(${m.size})` : ''} [{m.code}]
-                      </option>
-                    ))}
+                    {materials.map((m) => {
+                      const avail = Number(m.ownedAvailable ?? 0);
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {m.name} {m.size ? `(${m.size})` : ''} [{m.code}] — {avail > 0 ? `${avail} in stock` : 'Out of stock'}
+                        </option>
+                      );
+                    })}
                   </select>
+                  {selectedMatId && (() => {
+                    const selMat = materials.find((m) => m.id === selectedMatId);
+                    const avail = Number(selMat?.ownedAvailable ?? 0);
+                    const reqQty = parseInt(inputQty, 10) || 0;
+                    const isOut = avail <= 0;
+                    const isLow = reqQty > 0 && reqQty > avail;
+                    return (
+                      <div className="mt-1.5 flex items-center space-x-2 text-[11px]">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded font-medium border ${
+                            isOut
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : isLow
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {isOut
+                            ? 'Out of Stock (0 Nos available)'
+                            : isLow
+                            ? `Low Stock: ${avail} Nos available (Need ${reqQty})`
+                            : `In Stock: ${avail} Nos available`}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div>
@@ -731,10 +842,41 @@ export const QuotationsPage: React.FC = () => {
                         return (
                           <tr key={index} className="hover:bg-slate-50/70 transition-colors">
                             <td className="p-2.5 font-medium text-slate-900">
-                              {mat?.name} {mat?.size ? `(${mat.size})` : ''}
+                              <div>{mat?.name} {mat?.size ? `(${mat.size})` : ''}</div>
+                              <div className="mt-0.5">
+                                {Number(mat?.ownedAvailable ?? 0) >= item.quantity ? (
+                                  <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                    In Stock ({mat?.ownedAvailable ?? 0} avail)
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">
+                                    {Number(mat?.ownedAvailable ?? 0) > 0
+                                      ? `Shortage (${mat?.ownedAvailable} avail)`
+                                      : 'Out of Stock'}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="p-2.5 text-center font-mono font-medium tabular-nums">{item.quantity} Nos</td>
-                            <td className="p-2.5 text-right font-mono tabular-nums">₹ {item.proposedMonthlyRate.toFixed(2)}</td>
+                            <td className="p-2.5 text-right font-mono tabular-nums">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={item.proposedMonthlyRate}
+                                onChange={(e) => {
+                                  const newRate = Math.max(0, parseFloat(e.target.value) || 0);
+                                  setQuoteItems((prev) =>
+                                    prev.map((it, idx) =>
+                                      idx === index
+                                        ? { ...it, proposedMonthlyRate: newRate, proposedDailyRate: Number((newRate / 30).toFixed(2)) }
+                                        : it
+                                    )
+                                  );
+                                }}
+                                className="w-24 text-right font-mono text-xs border border-slate-300 rounded px-2 py-1 bg-white focus:outline-none focus:border-slate-900"
+                              />
+                            </td>
                             <td className="p-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                               ₹ {(item.quantity * item.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </td>
@@ -779,14 +921,17 @@ export const QuotationsPage: React.FC = () => {
               )}
             </div>
 
-            {/* Notes */}
+            {/* Terms & Conditions (Pre-filled with existing terms, editable per customer) */}
             <div>
-              <label className="crm-label font-medium text-slate-700 mb-1 block">Quotation terms & remarks</label>
+              <label className="crm-label font-medium text-slate-700 mb-1 block">
+                Commercial Terms & Conditions <span className="text-[10px] text-slate-400 font-normal">(Edit or add terms for this customer only — one per line)</span>
+              </label>
               <textarea
-                rows={2}
+                rows={5}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="crm-control text-xs bg-white"
+                className="crm-control text-xs bg-white leading-relaxed"
+                placeholder="Enter terms and conditions (one per line)..."
               />
             </div>
 
@@ -856,7 +1001,7 @@ export const QuotationsPage: React.FC = () => {
           </div>
 
           <div className="block sm:hidden text-[11px] text-slate-500 mb-2 italic no-print text-center">
-            👉 Swipe left/right on document to view full sheet
+            Swipe left/right on document to view full sheet
           </div>
 
           {/* Printable Proposal Document */}
@@ -1005,10 +1150,20 @@ export const QuotationsPage: React.FC = () => {
             <div className="border-t border-slate-300 pt-3 text-[11px] text-slate-600 space-y-2">
               <div className="font-bold text-slate-900">Commercial Terms & Conditions:</div>
               <ol className="list-decimal pl-4 space-y-0.5 text-[10px]">
-                <li>Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.</li>
-                <li>Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.</li>
-                <li>Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.</li>
-                <li>Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.</li>
+                {(selectedQuotation.notes
+                  ? String(selectedQuotation.notes)
+                      .split('\n')
+                      .map((line: string) => line.replace(/^\d+\.\s*/, '').trim())
+                      .filter(Boolean)
+                  : [
+                      'Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.',
+                      'Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.',
+                      'Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.',
+                      'Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.',
+                    ]
+                ).map((term: string, idx: number) => (
+                  <li key={idx}>{term}</li>
+                ))}
               </ol>
 
               <div className="grid grid-cols-2 gap-8 pt-8 text-center text-xs">

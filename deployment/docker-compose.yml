@@ -41,8 +41,6 @@ services:
       dockerfile: Dockerfile
     container_name: buildrich_backend
     restart: always
-    ports:
-      - "127.0.0.1:4005:4000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -70,8 +68,6 @@ services:
         VITE_API_URL: https://apirental.buildrich.in/api/v1
     container_name: buildrich_frontend
     restart: always
-    ports:
-      - "127.0.0.1:3005:80"
     depends_on:
       - backend
     networks:
