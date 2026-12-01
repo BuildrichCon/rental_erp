@@ -26,7 +26,8 @@ export const PublicChallanViewPage: React.FC = () => {
   const fetchChallan = async (challanId: string) => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/delivery-challans/public/${challanId}`);
+      const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
+      const res = await fetch(`${apiBase}/delivery-challans/public/${challanId}`);
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Challan not found');
