@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Plus,
   Edit2,
+  Trash2,
   Package,
   Layers,
   X,
@@ -603,6 +604,24 @@ export const InventoryPage: React.FC = () => {
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
+                              {user?.role === 'ADMIN' && (
+                                <button
+                                  onClick={async () => {
+                                    if (!window.confirm(`Are you sure you want to delete "${m.name}" (${m.code})?`)) return;
+                                    try {
+                                      await apiRequest(`/materials/${m.id}`, { method: 'DELETE' });
+                                      toast.success(`Material ${m.code} deleted.`);
+                                      fetchData();
+                                    } catch (err: any) {
+                                      toast.error(err.message || 'Failed to delete material');
+                                    }
+                                  }}
+                                  className="inline-flex items-center p-1.5 text-xs font-medium rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
+                                  title="Delete Material (Admin Only)"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           ) : (
                             <span className="text-[11px] text-slate-400">Read-only</span>

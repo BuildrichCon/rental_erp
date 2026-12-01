@@ -514,3 +514,50 @@ materialsRouter.patch('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.STOR
   }
 });
 
+// DELETE /api/v1/materials/:id (Admin only)
+materialsRouter.delete('/:id', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+
+    const existing = await prisma.material.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!existing) throw new AppError('Material not found', 404);
+
+    // Prevent deleting materials referenced in quotations, deals, or challans
+    const [dealCount, quoteCount, dcCount, inwardCount] = await Promise.all([
+      prisma.rentalDealItem.count({ where: { materialId: id } }),
+      prisma.quotationItem.count({ where: { materialId: id } }),
+      prisma.deliveryChallanItem.count({ where: { materialId: id } }),
+      prisma.inwardChallanItem.count({ where: { materialId: id } }),
+    ]);
+
+    if (dealCount > 0 || quoteCount > 0 || dcCount > 0 || inwardCount > 0) {
+      throw new AppError(
+        'Cannot delete material because it is referenced in existing quotations, deals, or challans.',
+        400
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.stockMovement.deleteMany({ where: { materialId: id, companyId: req.user!.companyId } });
+      await tx.stockBalance.deleteMany({ where: { materialId: id, companyId: req.user!.companyId } });
+      await tx.material.delete({ where: { id } });
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'MATERIAL',
+      entityId: id,
+      action: 'DELETE',
+      beforeState: existing,
+      reason: `Deleted material ${existing.code} (${existing.name})`,
+    });
+
+    return res.json({ success: true, message: `Material ${existing.code} deleted successfully.` });
+  } catch (error) {
+    next(error);
+  }
+});
+
