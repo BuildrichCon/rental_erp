@@ -42,7 +42,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const navigate = useNavigate();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'rentals' | 'documents' | 'invoices'>('rentals');
+  const [activeTab, setActiveTab] = useState<'rentals' | 'documents' | 'invoices' | 'statement'>('rentals');
   
   // Inline Preview States (Preview documents and invoices on the same page without redirect)
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
@@ -131,6 +131,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
       deliveryChallans.push({
         ...dc,
         dealNumber: deal.dealNumber,
+        dealSite: deal.siteAddress,
       });
     });
 
@@ -139,6 +140,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
       inwardChallans.push({
         ...ic,
         dealNumber: deal.dealNumber,
+        dealSite: deal.siteAddress,
       });
     });
   });
@@ -291,6 +293,18 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
           >
             <Receipt className="w-3.5 h-3.5" />
             <span>Invoices & billing ({invoices.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('statement')}
+            className={`py-3 px-3 text-xs font-medium border-b-2 transition-colors cursor-pointer flex items-center space-x-1.5 ${
+              activeTab === 'statement'
+                ? 'border-slate-900 text-slate-900 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Stock Statement</span>
           </button>
         </div>
 
@@ -804,6 +818,329 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* TAB 4: Client Stock Statement Report (Outward / Inward Matrix + Excel Export) */}
+              {activeTab === 'statement' && (() => {
+                const matMap = new Map<string, { id: string; name: string }>();
+                deliveryChallans.forEach((dc: any) => {
+                  (dc.items || []).forEach((it: any) => {
+                    if (it.materialId && !matMap.has(it.materialId)) {
+                      matMap.set(it.materialId, {
+                        id: it.materialId,
+                        name: it.material?.name || 'Material',
+                      });
+                    }
+                  });
+                });
+                inwardChallans.forEach((ic: any) => {
+                  (ic.items || []).forEach((it: any) => {
+                    if (it.materialId && !matMap.has(it.materialId)) {
+                      matMap.set(it.materialId, {
+                        id: it.materialId,
+                        name: it.material?.name || 'Material',
+                      });
+                    }
+                  });
+                });
+                deals.forEach((d: any) => {
+                  (d.items || []).forEach((it: any) => {
+                    if (it.materialId && !matMap.has(it.materialId)) {
+                      matMap.set(it.materialId, {
+                        id: it.materialId,
+                        name: it.material?.name || 'Material',
+                      });
+                    }
+                  });
+                });
+                const matCols = Array.from(matMap.values());
+
+                const outwardTotals: Record<string, number> = {};
+                const inwardTotals: Record<string, number> = {};
+                matCols.forEach((m) => {
+                  outwardTotals[m.id] = 0;
+                  inwardTotals[m.id] = 0;
+                });
+
+                const outwardRows: Array<{
+                  id: string;
+                  date: string;
+                  srNo: string;
+                  location: string;
+                  qtyByMat: Record<string, number>;
+                }> = [];
+
+                deliveryChallans.forEach((dc: any) => {
+                  const qtyByMat: Record<string, number> = {};
+                  (dc.items || []).forEach((it: any) => {
+                    if (it.materialId) {
+                      const q = Number(it.dispatchedQty ?? it.quantity ?? 0);
+                      qtyByMat[it.materialId] = (qtyByMat[it.materialId] || 0) + q;
+                      outwardTotals[it.materialId] = (outwardTotals[it.materialId] || 0) + q;
+                    }
+                  });
+                  outwardRows.push({
+                    id: dc.id,
+                    date: new Date(dc.challanDate || dc.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-'),
+                    srNo: dc.challanNumber,
+                    location: dc.dealSite || customer?.shippingAddress || '',
+                    qtyByMat,
+                  });
+                });
+
+                // Include Deals that have no Delivery Challans yet so Stock Statement always matches Rented Materials & Deals
+                deals.forEach((d: any) => {
+                  if ((d.deliveryChallans || []).length === 0 && (d.items || []).length > 0) {
+                    const qtyByMat: Record<string, number> = {};
+                    (d.items || []).forEach((it: any) => {
+                      if (it.materialId) {
+                        const q = Number(it.dispatchedQty || it.approvedQty || it.requestedQty || 0);
+                        qtyByMat[it.materialId] = (qtyByMat[it.materialId] || 0) + q;
+                        outwardTotals[it.materialId] = (outwardTotals[it.materialId] || 0) + q;
+                      }
+                    });
+                    outwardRows.push({
+                      id: `deal-${d.id}`,
+                      date: new Date(d.rentalStartDate || d.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-'),
+                      srNo: `${d.dealNumber} (${d.status})`,
+                      location: d.siteAddress || customer?.shippingAddress || '',
+                      qtyByMat,
+                    });
+                  }
+                });
+
+                inwardChallans.forEach((ic: any) => {
+                  (ic.items || []).forEach((it: any) => {
+                    if (it.materialId) {
+                      inwardTotals[it.materialId] = (inwardTotals[it.materialId] || 0) + Number(it.receivedQty || it.acceptedQty || 0);
+                    }
+                  });
+                });
+
+                const reportDateStr = new Date().toLocaleDateString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                });
+
+                const handleExportExcel = () => {
+                  const headerCells = matCols
+                    .map((m) => `<th style="background:#e8eef5;border:1px solid #334155;padding:6px;font-weight:bold;">${m.name}</th>`)
+                    .join('');
+                  const dcRowsHtml = outwardRows
+                    .map((row) => {
+                      const cells = matCols
+                        .map((m) => {
+                          const qty = row.qtyByMat[m.id] || '';
+                          return `<td style="border:1px solid #334155;text-align:center;padding:4px;">${qty}</td>`;
+                        })
+                        .join('');
+                      return `<tr>
+                        <td style="border:1px solid #334155;padding:4px;">${row.date}</td>
+                        <td style="border:1px solid #334155;background:#d9ead3;padding:4px;font-weight:bold;">${row.srNo}</td>
+                        <td style="border:1px solid #334155;padding:4px;">${customer?.legalName || ''}</td>
+                        <td style="border:1px solid #334155;padding:4px;">${row.location}</td>
+                        ${cells}
+                      </tr>`;
+                    })
+                    .join('');
+                  const outTotalCells = matCols
+                    .map((m) => `<td style="border:1px solid #334155;background:#f4cccc;text-align:center;font-weight:bold;padding:4px;">${outwardTotals[m.id] || 0}</td>`)
+                    .join('');
+                  const inRowsHtml = inwardChallans
+                    .map((ic: any) => {
+                      const dStr = new Date(ic.challanDate || ic.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-');
+                      const cells = matCols
+                        .map((m) => {
+                          const found = (ic.items || []).find((it: any) => it.materialId === m.id);
+                          const qty = found ? (found.receivedQty || found.acceptedQty || 0) : '';
+                          return `<td style="border:1px solid #334155;text-align:center;padding:4px;">${qty}</td>`;
+                        })
+                        .join('');
+                      return `<tr>
+                        <td style="border:1px solid #334155;padding:4px;">${dStr}</td>
+                        <td style="border:1px solid #334155;background:#fce5cd;padding:4px;font-weight:bold;">${ic.challanNumber}</td>
+                        <td style="border:1px solid #334155;padding:4px;">${customer?.legalName || ''}</td>
+                        <td style="border:1px solid #334155;padding:4px;">${ic.dealSite || customer?.shippingAddress || ''}</td>
+                        ${cells}
+                      </tr>`;
+                    })
+                    .join('');
+                  const inTotalCells = matCols
+                    .map((m) => `<td style="border:1px solid #334155;background:#f4cccc;text-align:center;font-weight:bold;padding:4px;">${inwardTotals[m.id] || 0}</td>`)
+                    .join('');
+                  const netCells = matCols
+                    .map((m) => `<td style="border:1px solid #334155;background:#ffff00;text-align:center;font-weight:bold;padding:4px;">${(outwardTotals[m.id] || 0) - (inwardTotals[m.id] || 0)}</td>`)
+                    .join('');
+
+                  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+                    <head><meta charset="utf-8" /></head>
+                    <body style="font-family:Arial,sans-serif;font-size:11px;">
+                      <table>
+                        <tr><td colspan="${4 + matCols.length}" style="text-align:center;font-weight:bold;font-size:14px;">Buildrich Scaffolding</td></tr>
+                        <tr><td colspan="${4 + matCols.length}" style="text-align:center;font-weight:bold;">Client Stock Statement Report Date:- ${reportDateStr}</td></tr>
+                        <tr>
+                          <th style="background:#e8eef5;border:1px solid #334155;padding:6px;">Date</th>
+                          <th style="background:#e8eef5;border:1px solid #334155;padding:6px;">Sr. No.</th>
+                          <th style="background:#e8eef5;border:1px solid #334155;padding:6px;">Client's Name</th>
+                          <th style="background:#e8eef5;border:1px solid #334155;padding:6px;">Location</th>
+                          ${headerCells}
+                        </tr>
+                        ${dcRowsHtml}
+                        <tr>
+                          <td colspan="4" style="border:1px solid #334155;background:#f4cccc;text-align:center;font-weight:bold;padding:4px;">Outward Total</td>
+                          ${outTotalCells}
+                        </tr>
+                        ${inRowsHtml}
+                        <tr>
+                          <td colspan="4" style="border:1px solid #334155;background:#f4cccc;text-align:center;font-weight:bold;padding:4px;">Inward Total</td>
+                          ${inTotalCells}
+                        </tr>
+                        <tr>
+                          <td colspan="4" style="border:1px solid #334155;background:#ffff00;text-align:center;font-weight:bold;padding:4px;">Net Balance On Site</td>
+                          ${netCells}
+                        </tr>
+                        <tr><td colspan="${4 + matCols.length}"></td></tr>
+                        <tr><td colspan="${4 + matCols.length}" style="text-align:center;font-weight:bold;text-decoration:underline;">Stock Reconciliation Approval</td></tr>
+                        <tr><td colspan="${4 + matCols.length}" style="text-align:center;">As per record material Inward &amp; Outward checked. We mutually done the Reconciliation. It's verified &amp; certified with above statement for further Process.</td></tr>
+                        <tr><td colspan="2" style="font-weight:bold;">For : ${customer?.legalName || ''}</td><td colspan="2" style="font-weight:bold;">For :- Buildrich Scaffolding</td></tr>
+                        <tr><td colspan="2">Name of the Authority:-</td><td colspan="2">Executive Name:-</td></tr>
+                        <tr><td colspan="2">Designation:-</td><td colspan="2">Designation:- Rental Manager</td></tr>
+                        <tr><td colspan="2">Contact No.:-</td><td colspan="2">Contact No:-</td></tr>
+                        <tr><td colspan="2">Reconciliation Date:-</td><td colspan="2">Reconciliation Date:-</td></tr>
+                        <tr><td colspan="2">Signature:-</td><td colspan="2">Signature:-</td></tr>
+                        <tr><td colspan="2">Company Seal:-</td><td colspan="2">Company Seal:-</td></tr>
+                      </table>
+                    </body></html>`;
+
+                  const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `Stock_Statement_${(customer?.legalName || 'Client').replace(/\s+/g, '_')}.xls`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                };
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-semibold text-slate-900 text-sm">
+                          Client stock statement
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                          Outward vs. inward challan matrix &amp; site balance reconciliation
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleExportExcel}
+                        className="crm-btn-primary text-xs inline-flex items-center space-x-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Excel (.xls)</span>
+                      </button>
+                    </div>
+
+                    {matCols.length === 0 ? (
+                      <div className="text-center py-8 border border-dashed border-slate-200 rounded-xl text-slate-400">
+                        No outward or inward challans recorded for this account yet.
+                      </div>
+                    ) : (
+                      <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white text-xs shadow-2xs">
+                        <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">Buildrich Scaffolding</span>
+                          <span className="text-[11px] text-slate-500">
+                            Report Date: <strong className="text-slate-700">{reportDateStr}</strong>
+                          </span>
+                        </div>
+                        <table className="w-full border-collapse text-left">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
+                              <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Date</th>
+                              <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Sr. No.</th>
+                              <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Client&apos;s Name</th>
+                              <th className="py-2 px-3 border-r border-slate-200 whitespace-nowrap">Location</th>
+                              {matCols.map((m) => (
+                                <th key={m.id} className="py-2 px-3 border-r border-slate-200 last:border-r-0 text-center min-w-[90px]">
+                                  {m.name}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {outwardRows.map((row) => (
+                              <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
+                                  {row.date}
+                                </td>
+                                <td className="py-2 px-3 border-r border-slate-200 font-mono font-medium text-emerald-700 bg-emerald-50/40 whitespace-nowrap">
+                                  {row.srNo}
+                                </td>
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-900">{customer?.legalName}</td>
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">{row.location}</td>
+                                {matCols.map((m) => {
+                                  const qty = row.qtyByMat[m.id] || '';
+                                  return (
+                                    <td key={m.id} className="py-2 px-3 border-r border-slate-200 last:border-r-0 text-center font-mono tabular-nums text-slate-800">
+                                      {qty}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                            <tr className="bg-slate-50/90 border-t border-slate-200 font-semibold text-slate-800">
+                              <td colSpan={4} className="py-2 px-3 border-r border-slate-200 text-right">Outward Total</td>
+                              {matCols.map((m) => (
+                                <td key={m.id} className="py-2 px-3 border-r border-slate-200 last:border-r-0 text-center font-mono tabular-nums">
+                                  {outwardTotals[m.id] || 0}
+                                </td>
+                              ))}
+                            </tr>
+                            {inwardChallans.map((ic: any) => (
+                              <tr key={ic.id} className="hover:bg-slate-50/60 transition-colors">
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">
+                                  {new Date(ic.challanDate || ic.createdAt).toLocaleDateString('en-GB')}
+                                </td>
+                                <td className="py-2 px-3 border-r border-slate-200 font-mono font-medium text-amber-800 bg-amber-50/50 whitespace-nowrap">
+                                  {ic.challanNumber}
+                                </td>
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap font-medium text-slate-900">{customer?.legalName}</td>
+                                <td className="py-2 px-3 border-r border-slate-200 whitespace-nowrap text-slate-600">{ic.dealSite || customer?.shippingAddress}</td>
+                                {matCols.map((m) => {
+                                  const found = (ic.items || []).find((it: any) => it.materialId === m.id);
+                                  const qty = found ? (found.receivedQty || found.acceptedQty || 0) : '';
+                                  return (
+                                    <td key={m.id} className="py-2 px-3 border-r border-slate-200 last:border-r-0 text-center font-mono tabular-nums text-slate-800">
+                                      {qty}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                            <tr className="bg-slate-50/90 border-t border-slate-200 font-semibold text-slate-700">
+                              <td colSpan={4} className="py-2 px-3 border-r border-slate-200 text-right">Inward Total</td>
+                              {matCols.map((m) => (
+                                <td key={m.id} className="py-2 px-3 border-r border-slate-200 last:border-r-0 text-center font-mono tabular-nums">
+                                  {inwardTotals[m.id] || 0}
+                                </td>
+                              ))}
+                            </tr>
+                            <tr className="bg-amber-50/90 border-t-2 border-amber-300 font-bold text-slate-900">
+                              <td colSpan={4} className="py-2.5 px-3 border-r border-amber-200 text-right">Net Balance On Site</td>
+                              {matCols.map((m) => (
+                                <td key={m.id} className="py-2.5 px-3 border-r border-amber-200 last:border-r-0 text-center font-mono tabular-nums">
+                                  {(outwardTotals[m.id] || 0) - (inwardTotals[m.id] || 0)}
+                                </td>
+                              ))}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </>
           )}
         </div>

@@ -1165,9 +1165,9 @@ export const InvoicesPage: React.FC = () => {
                           </td>
                           <td className="p-1.5 border-r border-slate-800 text-center">{item.hsnCode || item.material?.hsnCode || '995457'}</td>
                           <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.quantity} Nos</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right">{Number(item.unitRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right">{Number(item.unitRate ?? item.monthlyRate ?? item.rate ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                           <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.uom || 'Nos'}</td>
-                          <td className="p-1.5 text-right font-bold">{Number(item.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1.5 text-right font-bold">{Number(item.amount ?? item.totalAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       ))}
                       {Number(selectedInvoice.cgstAmount) > 0 && (
