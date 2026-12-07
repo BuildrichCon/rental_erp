@@ -41,7 +41,7 @@ services:
       dockerfile: Dockerfile
     container_name: buildrich_backend
     restart: always
-     ports:
+    ports:
       - "127.0.0.1:4005:4000"
     depends_on:
       postgres:
