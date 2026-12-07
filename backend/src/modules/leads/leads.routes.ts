@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, LeadSource, LeadStatus, TransportResponsibility, CustomerType, MaterialOwnership, DealStatus } from '@prisma/client';
@@ -30,11 +31,6 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
         },
       },
       orderBy: { createdAt: 'desc' },
-    });
-
-    // Fetch mandatory policies for this company to check document compliance
-    const policies = await prisma.customerDocumentPolicy.findMany({
-      where: { companyId: req.user!.companyId, isMandatory: true },
     });
 
     const enrichedLeads = leads.map((lead) => {
@@ -88,8 +84,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
   try {
     const data = createLeadSchema.parse(req.body);
 
-    const count = await prisma.lead.count({ where: { companyId: req.user!.companyId } });
-    const leadNumber = `LEAD-${(count + 1).toString().padStart(4, '0')}`;
+    const leadNumber = await DocumentNumbers.leadNumber(req.user!.companyId);
 
     // Automatically check or create Customer Master Account so the client's information,
     // rentals, collected documents, and invoices are instantly centralized from the first touchpoint.
@@ -101,8 +96,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
     });
 
     if (!customer) {
-      const cCount = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
-      const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+      const customerCode = await DocumentNumbers.customerCode(req.user!.companyId);
       customer = await prisma.customer.create({
         data: {
           companyId: req.user!.companyId,
@@ -314,8 +308,7 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
     }
 
     if (!customer) {
-      const cCount = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
-      const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+      const customerCode = await DocumentNumbers.customerCode(req.user!.companyId);
 
       customer = await prisma.customer.create({
         data: {
@@ -349,11 +342,13 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
     });
 
     if (!deal) {
-      const dealCount = await prisma.rentalDeal.count({ where: { companyId: req.user!.companyId } });
       const currentYear = new Date().getFullYear();
       const nextYearShort = (currentYear + 1).toString().slice(-2);
       const yearPrefix = `${currentYear.toString().slice(-2)}-${nextYearShort}`;
-      const dealNumber = `DEAL/${(dealCount + 1).toString().padStart(3, '0')}/${yearPrefix}`;
+      const dealNumber = await DocumentNumbers.dealNumber(
+        req.user!.companyId,
+        (n) => `DEAL/${n.toString().padStart(3, '0')}/${yearPrefix}`
+      );
 
       // Parse material requirements from lead if present
       let itemsToCreate: any[] = [];
@@ -361,8 +356,16 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
         try {
           const reqs = JSON.parse(lead.requestedMaterialsJson);
           if (Array.isArray(reqs)) {
+            // One query for all requested materials (scoped to this company) instead of one per line
+            const materialIds = reqs.map((r: any) => r?.materialId).filter((id: any) => typeof id === 'string');
+            const mats = materialIds.length
+              ? await prisma.material.findMany({
+                  where: { id: { in: materialIds }, companyId: req.user!.companyId },
+                })
+              : [];
+            const matById = new Map(mats.map((m) => [m.id, m]));
             for (const r of reqs) {
-              const mat = await prisma.material.findUnique({ where: { id: r.materialId } });
+              const mat = matById.get(r?.materialId);
               if (mat) {
                 itemsToCreate.push({
                   materialId: mat.id,

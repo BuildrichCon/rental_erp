@@ -139,6 +139,13 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-3">
+            <Link
+              to="/projects"
+              className="text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            >
+              Projects
+            </Link>
+
             <a
               href="tel:+919284924724"
               className="hidden md:inline-flex items-center space-x-1.5 text-xs text-slate-600 hover:text-slate-900 font-medium px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"

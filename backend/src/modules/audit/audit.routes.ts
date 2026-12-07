@@ -15,14 +15,18 @@ auditRouter.get('/', authenticate, authorizeRoles(Role.ADMIN), async (req, res, 
     if (entityType) where.entityType = String(entityType);
     if (action) where.action = String(action);
 
-    const skip = (Number(page) - 1) * Number(limit);
+    // Clamp pagination so a bad/huge ?limit= cannot dump the whole table
+    const take = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const skip = (pageNum - 1) * take;
 
     const [logs, total] = await Promise.all([
       prisma.auditLog.findMany({
         where,
-        include: { user: true },
+        // Never return passwordHash: only expose safe user fields
+        include: { user: { select: { id: true, name: true, email: true } } },
         orderBy: { createdAt: 'desc' },
-        take: Number(limit),
+        take,
         skip,
       }),
       prisma.auditLog.count({ where }),
@@ -32,10 +36,10 @@ auditRouter.get('/', authenticate, authorizeRoles(Role.ADMIN), async (req, res, 
       success: true,
       logs,
       pagination: {
-        page: Number(page),
-        limit: Number(limit),
+        page: pageNum,
+        limit: take,
         total,
-        totalPages: Math.ceil(total / Number(limit)),
+        totalPages: Math.ceil(total / take),
       },
     });
   } catch (error) {

@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, DealStatus, TransportResponsibility, TransportBillingTreatment, MaterialOwnership, DocumentVerificationStatus, MovementType, InventoryStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
+import { getCommercialsReviewMap, getOwnedAvailabilityMap } from '../../common/commercials.js';
 
 export const dealsRouter = Router();
 
@@ -45,91 +47,84 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Check mandatory KYC policies for each deal
-    const policies = await prisma.customerDocumentPolicy.findMany({
-      where: { companyId: req.user!.companyId, isMandatory: true },
-    });
+    const companyId = req.user!.companyId;
+    const dealIds = deals.map((d) => d.id);
+    const customerIds = [...new Set(deals.map((d) => d.customerId))];
 
-    const enrichedDeals = await Promise.all(
-      deals.map(async (deal) => {
-        // Document compliance using Rule D (GST verified or PAN+Aadhaar verified)
-        const compliance = evaluateCustomerCompliance(
-          deal.customer.customerType,
-          deal.customer.documents || []
-        );
-        const isDocsVerified = deal.customer.isVerified || compliance.isComplianceComplete;
-        const missingDocs = compliance.missingDocs;
-
-        // Stock compliance check and item enrichment
-        let isStockAvailable = true;
-        const enrichedItems = await Promise.all(
-          deal.items.map(async (item) => {
-            const balance = await prisma.stockBalance.findFirst({
-              where: {
-                companyId: req.user!.companyId,
-                materialId: item.materialId,
-                ownership: MaterialOwnership.OWNED,
-              },
-            });
-            const availableQty = balance ? balance.availableQty : 0;
-            const remainingQty = Math.max(0, item.requestedQty - item.dispatchedQty);
-            const isAvailable = availableQty >= remainingQty;
-            if (!isAvailable) {
-              isStockAvailable = false;
-            }
-            return {
-              ...item,
-              availableQty,
-              remainingQty,
-              isAvailable,
-            };
+    // Batch all per-deal lookups into 3 queries (previously 2 + items-per-deal queries for EACH deal)
+    const [availabilityMap, commercialsMap, leads] = await Promise.all([
+      getOwnedAvailabilityMap(
+        companyId,
+        deals.flatMap((d) => d.items.map((i) => i.materialId))
+      ),
+      getCommercialsReviewMap(companyId, dealIds),
+      dealIds.length
+        ? prisma.lead.findMany({
+            where: {
+              companyId,
+              OR: [{ convertedDealId: { in: dealIds } }, { convertedCustomerId: { in: customerIds } }],
+            },
+            select: { id: true, leadNumber: true, customerName: true, source: true, convertedDealId: true, convertedCustomerId: true },
           })
-        );
+        : Promise.resolve([]),
+    ]);
 
-        // Find associated lead if any
-        const originatingLead = await prisma.lead.findFirst({
-          where: {
-            companyId: req.user!.companyId,
-            OR: [
-              { convertedDealId: deal.id },
-              { convertedCustomerId: deal.customerId },
-            ],
-          },
-          select: { id: true, leadNumber: true, customerName: true, source: true },
-        });
+    const enrichedDeals = deals.map((deal) => {
+      // Document compliance using Rule D (GST verified or PAN+Aadhaar verified)
+      const compliance = evaluateCustomerCompliance(
+        deal.customer.customerType,
+        deal.customer.documents || []
+      );
+      const isDocsVerified = deal.customer.isVerified || compliance.isComplianceComplete;
+      const missingDocs = compliance.missingDocs;
 
-        const hasDeliveryChallans = deal.deliveryChallans.length > 0;
-        const allChallansStamped =
-          hasDeliveryChallans && deal.deliveryChallans.every((c) => c.ackStatus === 'STAMPED_COPY_RECEIVED');
-        const pendingAckChallans = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
-
-        const commercialAudit = await prisma.auditLog.findFirst({
-          where: {
-            companyId: req.user!.companyId,
-            entityType: 'DEAL',
-            entityId: deal.id,
-            action: 'COMMERCIALS_CONFIRMED',
-          },
-          orderBy: { createdAt: 'desc' },
-        });
-        const isCommercialsReviewed = Boolean(commercialAudit);
-        const commercialsReviewedAt = commercialAudit?.createdAt || null;
-
+      // Stock compliance check and item enrichment
+      let isStockAvailable = true;
+      const enrichedItems = deal.items.map((item) => {
+        const availableQty = availabilityMap.get(item.materialId) ?? 0;
+        const remainingQty = Math.max(0, item.requestedQty - item.dispatchedQty);
+        const isAvailable = availableQty >= remainingQty;
+        if (!isAvailable) {
+          isStockAvailable = false;
+        }
         return {
-          ...deal,
-          items: enrichedItems,
-          isDocsVerified,
-          missingDocs,
-          isStockAvailable,
-          originatingLead,
-          hasDeliveryChallans,
-          allChallansStamped,
-          pendingAckChallans,
-          isCommercialsReviewed,
-          commercialsReviewedAt,
+          ...item,
+          availableQty,
+          remainingQty,
+          isAvailable,
         };
-      })
-    );
+      });
+
+      // Find associated lead if any
+      const lead = leads.find(
+        (l) => l.convertedDealId === deal.id || l.convertedCustomerId === deal.customerId
+      );
+      const originatingLead = lead
+        ? { id: lead.id, leadNumber: lead.leadNumber, customerName: lead.customerName, source: lead.source }
+        : null;
+
+      const hasDeliveryChallans = deal.deliveryChallans.length > 0;
+      const allChallansStamped =
+        hasDeliveryChallans && deal.deliveryChallans.every((c) => c.ackStatus === 'STAMPED_COPY_RECEIVED');
+      const pendingAckChallans = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
+
+      const commercialsReviewedAt = commercialsMap.get(deal.id) || null;
+      const isCommercialsReviewed = Boolean(commercialsReviewedAt);
+
+      return {
+        ...deal,
+        items: enrichedItems,
+        isDocsVerified,
+        missingDocs,
+        isStockAvailable,
+        originatingLead,
+        hasDeliveryChallans,
+        allChallansStamped,
+        pendingAckChallans,
+        isCommercialsReviewed,
+        commercialsReviewedAt,
+      };
+    });
 
     return res.json({ success: true, deals: enrichedDeals });
   } catch (error) {
@@ -167,47 +162,34 @@ dealsRouter.get('/:id', authenticate, async (req, res, next) => {
     const missingDocs = compliance.missingDocs;
     const isDocsVerified = deal.customer.isVerified || compliance.isComplianceComplete;
 
+    const [availabilityMap, commercialsMap] = await Promise.all([
+      getOwnedAvailabilityMap(req.user!.companyId, deal.items.map((i) => i.materialId)),
+      getCommercialsReviewMap(req.user!.companyId, [deal.id]),
+    ]);
+
     let isStockAvailable = true;
-    const enrichedItems = await Promise.all(
-      deal.items.map(async (item) => {
-        const balance = await prisma.stockBalance.findFirst({
-          where: {
-            companyId: req.user!.companyId,
-            materialId: item.materialId,
-            ownership: MaterialOwnership.OWNED,
-          },
-        });
-        const availableQty = balance ? balance.availableQty : 0;
-        const remainingQty = Math.max(0, item.requestedQty - item.dispatchedQty);
-        const isAvailable = availableQty >= remainingQty;
-        if (!isAvailable) {
-          isStockAvailable = false;
-        }
-        return {
-          ...item,
-          availableQty,
-          remainingQty,
-          isAvailable,
-        };
-      })
-    );
+    const enrichedItems = deal.items.map((item) => {
+      const availableQty = availabilityMap.get(item.materialId) ?? 0;
+      const remainingQty = Math.max(0, item.requestedQty - item.dispatchedQty);
+      const isAvailable = availableQty >= remainingQty;
+      if (!isAvailable) {
+        isStockAvailable = false;
+      }
+      return {
+        ...item,
+        availableQty,
+        remainingQty,
+        isAvailable,
+      };
+    });
 
     const hasDeliveryChallans = deal.deliveryChallans.length > 0;
     const allChallansStamped =
       hasDeliveryChallans && deal.deliveryChallans.every((c) => c.ackStatus === 'STAMPED_COPY_RECEIVED');
     const pendingAckChallans = deal.deliveryChallans.filter((c) => c.ackStatus !== 'STAMPED_COPY_RECEIVED');
 
-    const commercialAudit = await prisma.auditLog.findFirst({
-      where: {
-        companyId: req.user!.companyId,
-        entityType: 'DEAL',
-        entityId: deal.id,
-        action: 'COMMERCIALS_CONFIRMED',
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    const isCommercialsReviewed = Boolean(commercialAudit);
-    const commercialsReviewedAt = commercialAudit?.createdAt || null;
+    const commercialsReviewedAt = commercialsMap.get(deal.id) || null;
+    const isCommercialsReviewed = Boolean(commercialsReviewedAt);
 
     return res.json({
       success: true,
@@ -268,8 +250,10 @@ dealsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
     });
     if (!customer) throw new AppError('Customer not found', 404);
 
-    const count = await prisma.rentalDeal.count({ where: { companyId: req.user!.companyId } });
-    const dealNumber = `DEAL-${(count + 1).toString().padStart(4, '0')}`;
+    const dealNumber = await DocumentNumbers.dealNumber(
+      req.user!.companyId,
+      (n) => `DEAL-${n.toString().padStart(4, '0')}`
+    );
 
     const deal = await prisma.rentalDeal.create({
       data: {

@@ -50,6 +50,8 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
   const [transporter, setTransporter] = useState('Buildrich Logistics');
   const [transportResponsibility, setTransportResponsibility] = useState('CUSTOMER_ARRANGED');
   const [poNumber, setPoNumber] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [sameAsCompanyAddress, setSameAsCompanyAddress] = useState(false);
   const [poDate, setPoDate] = useState('');
   const [notes, setNotes] = useState('Material dispatched in sound condition for rental.');
 
@@ -171,6 +173,9 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
 
   const validate = () => {
     const errs: Record<string, string> = {};
+    if (!deliveryAddress.trim()) {
+      errs.deliveryAddress = 'Delivery address is required';
+    }
     if (!selectedDealId) {
       errs.selectedDealId = 'Please select an approved rental deal.';
     }
@@ -518,6 +523,44 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                   placeholder="e.g. Returnable scaffolding material, bundled"
                   className="crm-control bg-white"
                 />
+              </div>
+              <div className="md:col-span-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="crm-label !mb-0">
+                    Delivery Address <span className="text-rose-500">*</span>
+                  </label>
+                  <label className="inline-flex items-center space-x-1.5 text-[11px] text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={sameAsCompanyAddress}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSameAsCompanyAddress(checked);
+                        if (checked) {
+                          const addr = selectedDeal?.customer?.billingAddress || selectedDeal?.siteAddress || '';
+                          setDeliveryAddress(addr);
+                          if (errors.deliveryAddress) setErrors((prev) => ({ ...prev, deliveryAddress: '' }));
+                        } else {
+                          setDeliveryAddress('');
+                        }
+                      }}
+                      className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                    />
+                    <span>Use Company Address as Delivery Address</span>
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={deliveryAddress}
+                  disabled={sameAsCompanyAddress}
+                  onChange={(e) => {
+                    setDeliveryAddress(e.target.value);
+                    if (errors.deliveryAddress) setErrors((prev) => ({ ...prev, deliveryAddress: '' }));
+                  }}
+                  placeholder="Enter delivery / site address..."
+                  className={`crm-control ${sameAsCompanyAddress ? 'bg-slate-100 text-slate-600' : 'bg-white'} ${errors.deliveryAddress ? 'crm-control-error' : ''}`}
+                />
+                {errors.deliveryAddress && <p className="crm-err">{errors.deliveryAddress}</p>}
               </div>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -38,6 +39,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   onViewDoc,
 }) => {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'rentals' | 'documents' | 'invoices'>('rentals');
@@ -807,7 +809,22 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 px-6 border-t border-slate-200 bg-white flex justify-end shrink-0">
+        <div className="p-4 px-6 border-t border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+          {customer ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate(`/quotations?create=1&customerId=${customer.id}`);
+              }}
+              className="crm-btn-primary text-xs inline-flex items-center space-x-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>+ New Quotation (Repeat Order)</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={onClose}

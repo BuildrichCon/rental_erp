@@ -3,6 +3,7 @@ import { calculateGst, numberToIndianWords } from '../../common/gst.js';
 import { InvoiceStatus, Role, TransportBillingTreatment } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 
 export interface BillingRunOptions {
   companyId: string;
@@ -198,6 +199,23 @@ export class BillingService {
     const generatedInvoices = [];
     const skippedDeals = [];
 
+    // Pre-fetch every existing invoice period for the eligible deals in ONE query.
+    // Used both for progressive-cycle computation and the idempotency check,
+    // replacing 2 queries per deal (N+1).
+    const existingInvoices = eligibleDeals.length
+      ? await prisma.invoice.findMany({
+          where: { companyId, dealId: { in: eligibleDeals.map((d) => d.id) } },
+          select: { dealId: true, invoiceNumber: true, status: true, billingPeriodStart: true, billingPeriodEnd: true },
+          orderBy: { billingPeriodEnd: 'asc' },
+        })
+      : [];
+    const invoicesByDeal = new Map<string, typeof existingInvoices>();
+    for (const inv of existingInvoices) {
+      const list = invoicesByDeal.get(inv.dealId) || [];
+      list.push(inv);
+      invoicesByDeal.set(inv.dealId, list);
+    }
+
     for (const deal of eligibleDeals) {
       // Determine billing dates for this deal:
       // If dealId was provided with explicit dates or if this deal has specific cycle needs:
@@ -219,12 +237,8 @@ export class BillingService {
           const diffMs = dealEndDate.getTime() - dealStartDate.getTime();
           dealRentalDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
         } else {
-          // Fetch existing invoices for this deal to determine progressive cycle
-          const pastInvoices = await prisma.invoice.findMany({
-            where: { companyId, dealId: deal.id },
-            select: { billingPeriodStart: true, billingPeriodEnd: true },
-            orderBy: { billingPeriodEnd: 'asc' },
-          });
+          // Existing invoices for this deal (pre-fetched) determine the progressive cycle
+          const pastInvoices = invoicesByDeal.get(deal.id) || [];
 
           const cycle = computeNextBillingCycle(deal.rentalStartDate, pastInvoices);
           dealStartDate = cycle.startDate;
@@ -236,14 +250,11 @@ export class BillingService {
       }
 
       // Check if draft or issued invoice already exists for this deal & period (Idempotency enforcement)
-      const existing = await prisma.invoice.findFirst({
-        where: {
-          companyId,
-          dealId: deal.id,
-          billingPeriodStart: dealStartDate,
-          billingPeriodEnd: dealEndDate,
-        },
-      });
+      const existing = (invoicesByDeal.get(deal.id) || []).find(
+        (inv) =>
+          inv.billingPeriodStart.getTime() === dealStartDate.getTime() &&
+          inv.billingPeriodEnd.getTime() === dealEndDate.getTime()
+      );
 
       if (existing) {
         skippedDeals.push({
@@ -350,53 +361,54 @@ export class BillingService {
       const gst = calculateGst(dealSubtotal, company.stateCode, deal.customer.billingStateCode);
 
       // Generate Invoice Number: e.g. BS/26-27/0458
-      const invCount = await prisma.invoice.count({ where: { companyId } });
-      const invoiceNumber = `${company.invoicePrefix}/26-27/${(invCount + 1).toString().padStart(4, '0')}`;
-
-      // Create Draft Invoice
-      const invoice = await prisma.invoice.create({
-        data: {
-          companyId,
-          customerId: deal.customerId,
-          dealId: deal.id,
-          billingPeriodId: billingPeriod.id,
-          invoiceNumber,
-          invoiceDate: new Date(),
-          dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15-day due date
-          billingPeriodStart: dealStartDate,
-          billingPeriodEnd: dealEndDate,
-          rentalDays: dealRentalDays,
-          status: InvoiceStatus.DRAFT, // RULE A & E: DRAFT ONLY! Accounts must explicitly review & approve
-          subtotal: dealSubtotal - transportCharge,
-          transportCharges: transportCharge,
-          taxableAmount: gst.taxableAmount,
-          cgstRate: gst.cgstRate,
-          cgstAmount: gst.cgstAmount,
-          sgstRate: gst.sgstRate,
-          sgstAmount: gst.sgstAmount,
-          igstRate: gst.igstRate,
-          igstAmount: gst.igstAmount,
-          totalTaxAmount: gst.totalTaxAmount,
-          roundOff: gst.roundOff,
-          totalAmount: gst.totalAmount,
-          outstandingAmount: gst.totalAmount,
-          amountInWords: numberToIndianWords(gst.totalAmount),
-          termsAndConditions: company.termsAndConditions,
-          customerNotes: `Scaffolding rental charges for ${dealPeriodName} as per rental agreement ${deal.dealNumber}.`,
-          items: {
-            create: invoiceLineItems.map((li) => ({
-              ...li,
-              cgstRate: gst.cgstRate,
-              cgstAmount: Math.round(((li.taxableAmount * gst.cgstRate) / 100) * 100) / 100,
-              sgstRate: gst.sgstRate,
-              sgstAmount: Math.round(((li.taxableAmount * gst.sgstRate) / 100) * 100) / 100,
-              igstRate: gst.igstRate,
-              igstAmount: Math.round(((li.taxableAmount * gst.igstRate) / 100) * 100) / 100,
-              totalAmount: li.taxableAmount,
-            })),
+      // Create Draft Invoice. The number is allocated in the same transaction, so concurrent
+      // billing runs can't collide and a failed insert doesn't leave a gap in GST numbering.
+      const invoice = await prisma.$transaction(async (tx) => {
+        const invoiceNumber = await DocumentNumbers.invoiceNumber(companyId, company.invoicePrefix, tx);
+        return tx.invoice.create({
+          data: {
+            companyId,
+            customerId: deal.customerId,
+            dealId: deal.id,
+            billingPeriodId: billingPeriod.id,
+            invoiceNumber,
+            invoiceDate: new Date(),
+            dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15-day due date
+            billingPeriodStart: dealStartDate,
+            billingPeriodEnd: dealEndDate,
+            rentalDays: dealRentalDays,
+            status: InvoiceStatus.DRAFT, // RULE A & E: DRAFT ONLY! Accounts must explicitly review & approve
+            subtotal: dealSubtotal - transportCharge,
+            transportCharges: transportCharge,
+            taxableAmount: gst.taxableAmount,
+            cgstRate: gst.cgstRate,
+            cgstAmount: gst.cgstAmount,
+            sgstRate: gst.sgstRate,
+            sgstAmount: gst.sgstAmount,
+            igstRate: gst.igstRate,
+            igstAmount: gst.igstAmount,
+            totalTaxAmount: gst.totalTaxAmount,
+            roundOff: gst.roundOff,
+            totalAmount: gst.totalAmount,
+            outstandingAmount: gst.totalAmount,
+            amountInWords: numberToIndianWords(gst.totalAmount),
+            termsAndConditions: company.termsAndConditions,
+            customerNotes: `Scaffolding rental charges for ${dealPeriodName} as per rental agreement ${deal.dealNumber}.`,
+            items: {
+              create: invoiceLineItems.map((li) => ({
+                ...li,
+                cgstRate: gst.cgstRate,
+                cgstAmount: Math.round(((li.taxableAmount * gst.cgstRate) / 100) * 100) / 100,
+                sgstRate: gst.sgstRate,
+                sgstAmount: Math.round(((li.taxableAmount * gst.sgstRate) / 100) * 100) / 100,
+                igstRate: gst.igstRate,
+                igstAmount: Math.round(((li.taxableAmount * gst.igstRate) / 100) * 100) / 100,
+                totalAmount: li.taxableAmount,
+              })),
+            },
           },
-        },
-        include: { items: true, customer: true },
+          include: { items: true, customer: true },
+        });
       });
 
       generatedInvoices.push(invoice);

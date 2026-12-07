@@ -222,7 +222,7 @@ export const InvoicesPage: React.FC = () => {
     e.preventDefault();
     if (!distModalInvoice) return;
     try {
-      await apiRequest(`/invoices/${distModalInvoice.id}/distribute`, {
+      await apiRequest(`/invoices/${distModalInvoice.id}/distribution`, {
         method: 'POST',
         body: JSON.stringify(distFormData),
       });
@@ -1013,210 +1013,314 @@ export const InvoicesPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Tax Invoice Sheet */}
+            {/* Printable Tax Invoice Sheet (Exact Tally A4 GST Format) */}
             <div className="printable-sheet-container">
-              <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-6 text-slate-900 bg-white font-sans text-xs relative">
-              {/* Header Box */}
-              <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3">
-                <div className="flex items-center space-x-3 text-left">
-                  {selectedInvoice.company?.logoUrl || selectedInvoice.company?.iconUrl ? (
-                    <img
-                      src={selectedInvoice.company.logoUrl || selectedInvoice.company.iconUrl}
-                      alt="Company Logo"
-                      className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
-                      {selectedInvoice.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+              <div
+                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6"
+                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+              >
+                <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Tax Invoice</div>
+                <div className="border border-slate-800">
+                  <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="border-r border-slate-800 divide-y divide-slate-800">
+                      <div className="p-2 leading-snug flex items-start space-x-2.5">
+                        {selectedInvoice.company?.logoUrl || selectedInvoice.company?.iconUrl ? (
+                          <img
+                            src={selectedInvoice.company.logoUrl || selectedInvoice.company.iconUrl}
+                            alt="Company Logo"
+                            className="h-12 max-w-[110px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0">
+                            {selectedInvoice.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-bold text-xs">{selectedInvoice.company?.legalName || 'Buildrich Scaffolding'}</div>
+                          <div>{selectedInvoice.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
+                          <div>{selectedInvoice.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
+                          <div>{selectedInvoice.company?.city ? `${selectedInvoice.company.city} - ${selectedInvoice.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
+                          <div>GSTIN/UIN: <span className="font-semibold">{selectedInvoice.company?.gstin || '27BXXPS0749B1Z0'}</span></div>
+                          <div>State Name : {selectedInvoice.company?.state || 'Maharashtra'}, Code : {selectedInvoice.company?.stateCode || '27'}</div>
+                        </div>
+                      </div>
+                      <div className="p-2 leading-snug">
+                        <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
+                        <div className="font-bold">{selectedInvoice.customer?.legalName}</div>
+                        <div>{selectedInvoice.deal?.siteAddress || selectedInvoice.customer?.shippingAddress || selectedInvoice.customer?.billingAddress}</div>
+                        <div>{selectedInvoice.deal?.siteCity || selectedInvoice.customer?.shippingCity || selectedInvoice.customer?.billingCity || 'Pune'}</div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>GSTIN/UIN</span>
+                          <span>: {selectedInvoice.customer?.gstin || 'Unregistered / N/A'}</span>
+                        </div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>State Name</span>
+                          <span>: {selectedInvoice.customer?.shippingState || selectedInvoice.customer?.billingState || 'Maharashtra'}, Code : {selectedInvoice.customer?.shippingStateCode || selectedInvoice.customer?.billingStateCode || '27'}</span>
+                        </div>
+                      </div>
+                      <div className="p-2 leading-snug">
+                        <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
+                        <div className="font-bold">{selectedInvoice.customer?.legalName}</div>
+                        <div>{selectedInvoice.customer?.billingAddress}</div>
+                        <div>{selectedInvoice.customer?.billingCity || 'Pune'}</div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>GSTIN/UIN</span>
+                          <span>: {selectedInvoice.customer?.gstin || 'Unregistered / N/A'}</span>
+                        </div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>State Name</span>
+                          <span>: {selectedInvoice.customer?.billingState || 'Maharashtra'}, Code : {selectedInvoice.customer?.billingStateCode || '27'}</span>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  <div>
-                    <h1 className="text-xl font-black uppercase tracking-wider">{selectedInvoice.company?.legalName || 'BUILDRICH SCAFFOLDING'}</h1>
-                    <p className="text-[10px] text-slate-600">
-                      {selectedInvoice.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal - Mulshi, Pune - 411057'}
-                    </p>
-                    <p className="text-[10px] text-slate-600">
-                      GSTIN: <strong>{selectedInvoice.company?.gstin || '27XXXXX0000X1Z5'}</strong> | State: Maharashtra (Code 27)
-                    </p>
+                    <div className="flex flex-col">
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Invoice No.</div>
+                          <div className="font-bold">{selectedInvoice.invoiceNumber}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Dated</div>
+                          <div className="font-bold">{new Date(selectedInvoice.invoiceDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Delivery Note</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Mode/Terms of Payment</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Reference No. &amp; Date.</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Other References</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Buyer&apos;s Order No.</div>
+                          <div className="font-bold">{selectedInvoice.deal?.dealNumber || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Dated</div>
+                          <div className="font-bold">{selectedInvoice.deal?.createdAt ? new Date(selectedInvoice.deal.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-') : ''}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Dispatch Doc No.</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Delivery Note Date</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Dispatched through</div>
+                          <div className="min-h-[14px]"></div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Destination</div>
+                          <div className="font-bold">{selectedInvoice.deal?.siteAddress || selectedInvoice.deal?.siteCity || ''}</div>
+                        </div>
+                      </div>
+                      <div className="p-1.5 flex-1">
+                        <div className="text-[10px] text-slate-600">Terms of Delivery</div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-
-                <div className="text-right">
-                  <div className="inline-block border-2 border-slate-900 bg-slate-900 text-white px-3 py-1 font-bold uppercase text-[11px] tracking-widest mb-1 rounded-xs">
-                    TAX INVOICE
-                  </div>
-                </div>
-              </div>
-
-              {/* Invoice & Customer Info Grid */}
-              <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px]">
-                {/* Left: Invoice Details */}
-                <div className="p-2 border-r-2 border-slate-900 space-y-1">
-                  <div className="flex justify-between">
-                    <span className="font-bold">Invoice No:</span>
-                    <strong className="font-mono text-xs">{selectedInvoice.invoiceNumber}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">Invoice Date:</span>
-                    <span>{new Date(selectedInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">Billing Period:</span>
-                    <span>
-                      {new Date(selectedInvoice.billingPeriodStart).toLocaleDateString('en-GB')} to{' '}
-                      {new Date(selectedInvoice.billingPeriodEnd).toLocaleDateString('en-GB')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">Deal Reference:</span>
-                    <span className="font-mono">{selectedInvoice.deal?.dealNumber || 'Direct'}</span>
-                  </div>
-                </div>
-
-                {/* Right: Billed To Customer */}
-                <div className="p-2 space-y-1">
-                  <div>
-                    <span className="font-bold">Billed To (Client):</span>
-                    <strong className="block text-xs uppercase">{selectedInvoice.customer?.legalName}</strong>
-                  </div>
-                  <div className="text-slate-600 text-[10px]">{selectedInvoice.customer?.billingAddress}</div>
-                  <div>
-                    <span className="font-bold">GSTIN: </span>
-                    <span className="font-mono">{selectedInvoice.customer?.gstin || 'Unregistered'}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold">State / Code: </span>
-                    <span>{selectedInvoice.customer?.billingState || 'Maharashtra'} ({selectedInvoice.customer?.billingStateCode || '27'})</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Invoice Line Items Table */}
-              <div className="min-h-[220px]">
-                <table className="w-full text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="border-b-2 border-slate-900 font-bold bg-slate-50">
-                      <th className="p-2 border-r border-slate-400 w-10 text-center">Sr.</th>
-                      <th className="p-2 border-r border-slate-400">Description of Scaffolding Service</th>
-                      <th className="p-2 border-r border-slate-400 text-center w-16">HSN</th>
-                      <th className="p-2 border-r border-slate-400 text-center w-14">Qty</th>
-                      <th className="p-2 border-r border-slate-400 text-center w-14">Days</th>
-                      <th className="p-2 border-r border-slate-400 text-right w-20">Rate</th>
-                      <th className="p-2 text-right w-24">Taxable Amt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedInvoice.items?.map((item: any, idx: number) => {
-                      const desc = item.description || item.materialName || item.material?.name || 'Scaffolding Material';
-                      const days = item.billedDays || item.days || (item.rentalPeriodNotes?.match(/\((\d+)\s*Days?\)/i)?.[1]) || selectedInvoice.rentalDays || 30;
-                      const rateVal = Number(item.rate || item.dailyRate || 0);
-                      const unitStr = item.perUnit === 'Day' ? '/d' : item.perUnit === 'Month' ? '/mo' : '';
-
-                      return (
-                        <tr key={item.id || idx} className="border-b border-slate-200">
-                          <td className="p-2 border-r border-slate-400 text-center font-mono">{idx + 1}</td>
-                          <td className="p-2 border-r border-slate-400">
-                            <strong className="text-slate-900">{desc}</strong>
-                            {item.rentalPeriodNotes && (
-                              <span className="block text-[10px] text-slate-500 font-mono mt-0.5">
-                                {item.rentalPeriodNotes}
-                              </span>
-                            )}
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-center font-normal">
+                        <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
+                        <th className="p-1.5 border-r border-slate-800">Description of<br />Services</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">HSN/SAC</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">Quantity</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">Rate</th>
+                        <th className="p-1.5 border-r border-slate-800 w-12">per</th>
+                        <th className="p-1.5 w-28">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedInvoice.items?.map((item: any, idx: number) => (
+                        <tr key={item.id} className="align-top">
+                          <td className="p-1.5 border-r border-slate-800 text-center">{idx + 1}</td>
+                          <td className="p-1.5 border-r border-slate-800">
+                            <div className="font-bold">{item.material?.name || item.description}</div>
+                            {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
+                            <div className="italic text-[10px]">
+                              Rent From {new Date(selectedInvoice.billingPeriodStart).toLocaleDateString('en-GB')} to {new Date(selectedInvoice.billingPeriodEnd).toLocaleDateString('en-GB')}
+                            </div>
+                            <div className="italic text-[10px]">{selectedInvoice.rentalDays} Days Rent</div>
                           </td>
-                          <td className="p-2 border-r border-slate-400 text-center font-mono text-[10px]">
-                            {item.hsnCode || '995457'}
-                          </td>
-                          <td className="p-2 border-r border-slate-400 text-center font-mono font-medium">
-                            {item.quantity} {item.uom || 'Nos'}
-                          </td>
-                          <td className="p-2 border-r border-slate-400 text-center font-mono">
-                            {days}
-                          </td>
-                          <td className="p-2 border-r border-slate-400 text-right font-mono">
-                            ₹{rateVal.toFixed(2)}{unitStr}
-                          </td>
-                          <td className="p-2 text-right font-mono font-bold text-slate-900">
-                            ₹{Number(item.taxableAmount || item.totalAmount || 0).toFixed(2)}
-                          </td>
+                          <td className="p-1.5 border-r border-slate-800 text-center">{item.hsnCode || item.material?.hsnCode || '995457'}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.quantity} Nos</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right">{Number(item.unitRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.uom || 'Nos'}</td>
+                          <td className="p-1.5 text-right font-bold">{Number(item.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Calculation & Tax Summary Footer */}
-              <div className="border-t-2 border-slate-900 pt-2 grid grid-cols-2 text-[11px]">
-                <div className="space-y-2 pr-4 border-r border-slate-400">
-                  <div className="p-2 bg-slate-50 border border-slate-200 rounded text-[10px] space-y-1">
-                    <div className="font-bold text-slate-800 uppercase flex items-center justify-between">
-                      <span>Bank Payment Details:</span>
-                      {selectedInvoice.company?.bankUpiId && (
-                        <span className="text-[9px] font-mono font-normal text-blue-600">
-                          UPI: {selectedInvoice.company.bankUpiId}
-                        </span>
+                      ))}
+                      {Number(selectedInvoice.cgstAmount) > 0 && (
+                        <tr>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold italic">Output CGST A/c</td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.cgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        </tr>
                       )}
-                    </div>
+                      {Number(selectedInvoice.sgstAmount) > 0 && (
+                        <tr>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold italic">Output SGST A/c</td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.sgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        </tr>
+                      )}
+                      {Number(selectedInvoice.igstAmount) > 0 && (
+                        <tr>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold italic">Output IGST A/c</td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 border-r border-slate-800"></td>
+                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.igstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        </tr>
+                      )}
+                      <tr className="h-24">
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td></td>
+                      </tr>
+                      <tr className="border-t border-b border-slate-800 font-bold">
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 border-r border-slate-800 text-right">
+                          {selectedInvoice.items?.reduce((sum: number, it: any) => sum + Number(it.quantity || 0), 0)} Nos
+                        </td>
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 text-right">₹ {Number(selectedInvoice.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="p-1.5 border-b border-slate-800 flex justify-between items-start">
                     <div>
-                      Bank: {selectedInvoice.company?.bankName || 'HDFC Bank Ltd'} | {selectedInvoice.company?.bankBranch || 'Wakad, Pune'}
+                      <div className="text-[10px] text-slate-600">Amount Chargeable (in words)</div>
+                      <div className="font-bold">{selectedInvoice.amountInWords || `INR ${Number(selectedInvoice.totalAmount).toFixed(2)} Only`}</div>
                     </div>
-                    <div>
-                      A/C Name: {selectedInvoice.company?.bankAccountName || selectedInvoice.company?.legalName || 'BUILDRICH SCAFFOLDING'}
-                    </div>
-                    <div className="font-mono font-bold">
-                      A/C No: {selectedInvoice.company?.bankAccountNumber || '50200084920194'} | IFSC: {selectedInvoice.company?.bankIfscCode || 'HDFC0001802'}
-                    </div>
+                    <div className="text-[10px] italic">E. &amp; O.E</div>
                   </div>
-                  {/* Custom Terms and Conditions for Invoices */}
-                  <div className="text-[9px] text-slate-700 leading-tight">
-                    <span className="font-bold underline block uppercase mb-0.5">TERMS OF PAYMENT:</span>
-                    <div className="whitespace-pre-line text-slate-600">
-                      {localStorage.getItem(`invoice_terms_${selectedInvoice.companyId}`) ||
-                        `1. Payment must be cleared within 7 days of invoice issuance.
-2. Please quote Invoice No on payment advice. Overdue bills attract interest @ 18% p.a.`}
+                  <table className="w-full border-collapse text-[11px] border-b border-slate-800">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-center">
+                        <th rowSpan={2} className="p-1 border-r border-slate-800 font-normal">HSN/SAC</th>
+                        <th rowSpan={2} className="p-1 border-r border-slate-800 font-normal">Taxable<br />Value</th>
+                        {Number(selectedInvoice.igstAmount) > 0 ? (
+                          <th colSpan={2} className="p-1 border-r border-slate-800 border-b border-slate-800 font-normal">IGST</th>
+                        ) : (
+                          <>
+                            <th colSpan={2} className="p-1 border-r border-slate-800 border-b border-slate-800 font-normal">CGST</th>
+                            <th colSpan={2} className="p-1 border-r border-slate-800 border-b border-slate-800 font-normal">SGST/UTGST</th>
+                          </>
+                        )}
+                        <th rowSpan={2} className="p-1 font-normal">Total<br />Tax Amount</th>
+                      </tr>
+                      <tr className="border-b border-slate-800 text-center">
+                        {Number(selectedInvoice.igstAmount) > 0 ? (
+                          <>
+                            <th className="p-1 border-r border-slate-800 font-normal">Rate</th>
+                            <th className="p-1 border-r border-slate-800 font-normal">Amount</th>
+                          </>
+                        ) : (
+                          <>
+                            <th className="p-1 border-r border-slate-800 font-normal">Rate</th>
+                            <th className="p-1 border-r border-slate-800 font-normal">Amount</th>
+                            <th className="p-1 border-r border-slate-800 font-normal">Rate</th>
+                            <th className="p-1 border-r border-slate-800 font-normal">Amount</th>
+                          </>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-slate-800">
+                        <td className="p-1 border-r border-slate-800">995457</td>
+                        <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.taxableAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        {Number(selectedInvoice.igstAmount) > 0 ? (
+                          <>
+                            <td className="p-1 border-r border-slate-800 text-right">18%</td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.igstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="p-1 border-r border-slate-800 text-right">9%</td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.cgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                            <td className="p-1 border-r border-slate-800 text-right">9%</td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.sgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          </>
+                        )}
+                        <td className="p-1 text-right">{Number(selectedInvoice.totalTaxAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                      <tr className="font-bold">
+                        <td className="p-1 border-r border-slate-800 text-right">Total</td>
+                        <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.taxableAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        {Number(selectedInvoice.igstAmount) > 0 ? (
+                          <>
+                            <td className="p-1 border-r border-slate-800"></td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.igstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="p-1 border-r border-slate-800"></td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.cgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                            <td className="p-1 border-r border-slate-800"></td>
+                            <td className="p-1 border-r border-slate-800 text-right">{Number(selectedInvoice.sgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          </>
+                        )}
+                        <td className="p-1 text-right">{Number(selectedInvoice.totalTaxAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="p-1.5 border-b border-slate-800">
+                    <span className="text-[10px] text-slate-600">Tax Amount (in words) : </span>
+                    <span className="font-bold">INR {Number(selectedInvoice.totalTaxAmount).toFixed(2)} Only</span>
+                  </div>
+                  <div className="grid grid-cols-2">
+                    <div className="p-2 border-r border-slate-800 text-[10px]">
+                      <div className="underline mb-0.5">Declaration</div>
+                      <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+                    </div>
+                    <div className="p-2 flex flex-col justify-between text-right min-h-[70px]">
+                      <div className="font-bold text-[10px]">for {selectedInvoice.company?.legalName || 'Buildrich Scaffolding'}</div>
+                      <div className="text-[10px] mt-8">Authorised Signatory</div>
                     </div>
                   </div>
                 </div>
-
-                <div className="pl-4 space-y-1.5 font-mono text-right">
-                  <div className="flex justify-between">
-                    <span className="font-sans text-slate-600">Total Taxable Value:</span>
-                    <strong>₹ {Number(selectedInvoice.taxableAmount).toFixed(2)}</strong>
-                  </div>
-                  {Number(selectedInvoice.cgstAmount) > 0 && (
-                    <div className="flex justify-between text-slate-700">
-                      <span className="font-sans">CGST (9.0%):</span>
-                      <span>₹ {Number(selectedInvoice.cgstAmount).toFixed(2)}</span>
-                    </div>
-                  )}
-                  {Number(selectedInvoice.sgstAmount) > 0 && (
-                    <div className="flex justify-between text-slate-700">
-                      <span className="font-sans">SGST (9.0%):</span>
-                      <span>₹ {Number(selectedInvoice.sgstAmount).toFixed(2)}</span>
-                    </div>
-                  )}
-                  {Number(selectedInvoice.igstAmount) > 0 && (
-                    <div className="flex justify-between text-slate-700">
-                      <span className="font-sans">IGST (18.0%):</span>
-                      <span>₹ {Number(selectedInvoice.igstAmount).toFixed(2)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-sm font-black border-t-2 border-slate-900 pt-1 text-slate-900">
-                    <span className="font-sans uppercase">Total Invoice Value:</span>
-                    <span>₹ {Number(selectedInvoice.totalAmount).toFixed(2)}</span>
-                  </div>
+                <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                  This is a Computer Generated Invoice
                 </div>
               </div>
-
-              {/* Signatures */}
-              <div className="border-t-2 border-slate-900 mt-6 pt-2 flex justify-between text-[10px]">
-                <div>Receiver Signatory: _________________________</div>
-                <div className="text-right">
-                  <div className="font-bold uppercase">FOR BUILDRICH SCAFFOLDING</div>
-                  <div className="mt-8">Authorised Signatory</div>
-                </div>
-              </div>
-            </div>
             </div>
           </div>
         </div>

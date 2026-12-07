@@ -22,6 +22,25 @@ declare global {
   }
 }
 
+/**
+ * Verifies a login token against the current JWT_SECRET, then any JWT_PREVIOUS_SECRETS,
+ * so the secret can be rotated without logging users out. Algorithm is pinned to HS256.
+ */
+export function verifyToken(token: string): any {
+  const secrets = [config.jwtSecret, ...config.jwtPreviousSecrets];
+  let lastError: unknown;
+  for (const secret of secrets) {
+    try {
+      return jwt.verify(token, secret, { algorithms: ['HS256'] });
+    } catch (err: any) {
+      lastError = err;
+      // An expired or malformed token won't become valid under another secret
+      if (err?.name !== 'JsonWebTokenError' || err?.message !== 'invalid signature') break;
+    }
+  }
+  throw lastError;
+}
+
 export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authHeader = req.headers.authorization;
@@ -32,16 +51,27 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     const token = authHeader.split(' ')[1];
     let decoded: any;
     try {
-      decoded = jwt.verify(token, config.jwtSecret);
+      decoded = verifyToken(token);
     } catch (err) {
       throw new AppError('Invalid or expired token', 401);
     }
 
+    // Runs on every authenticated request: fetch only the columns needed to
+    // build req.user (avoids loading passwordHash and the full Company row).
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      include: {
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        isActive: true,
         memberships: {
-          include: { company: true },
+          select: {
+            companyId: true,
+            role: true,
+            isDefault: true,
+            company: { select: { code: true, isActive: true } },
+          },
         },
       },
     });

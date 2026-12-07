@@ -163,7 +163,7 @@ export const LeadsPage: React.FC = () => {
   };
 
   const fetchMaterials = () => {
-    return apiRequest('/materials')
+    return apiRequest('/materials?limit=100')
       .then((res) => {
         const list = res.materials || [];
         setMaterials(list);
@@ -958,19 +958,57 @@ export const LeadsPage: React.FC = () => {
                     {formErrors.contactEmail && <p className="crm-err">{formErrors.contactEmail}</p>}
                   </div>
 
-                  <div className="col-span-1 md:col-span-2">
-                    <label className="crm-label">
-                      Site Delivery Address <span className="text-rose-500">*</span>
-                    </label>
+                  <div className="col-span-1 md:col-span-2 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="crm-label !mb-0">
+                        Company Address <span className="text-rose-500">*</span>
+                      </label>
+                      <label className="inline-flex items-center space-x-1.5 text-[11px] text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean((formData as any).sameAsCompanyAddress)}
+                          onChange={(e) => {
+                            const same = e.target.checked;
+                            setFormData((prev: any) => ({
+                              ...prev,
+                              sameAsCompanyAddress: same,
+                              deliveryAddress: same ? prev.siteAddress : '',
+                            }));
+                          }}
+                          className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                        />
+                        <span>Use Company Address as Delivery Address</span>
+                      </label>
+                    </div>
                     <input
                       type="text"
                       value={formData.siteAddress}
-                      onChange={(e) => handleFieldChange('siteAddress', e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        handleFieldChange('siteAddress', val);
+                        if ((formData as any).sameAsCompanyAddress) {
+                          setFormData((prev: any) => ({ ...prev, deliveryAddress: val }));
+                        }
+                      }}
                       onBlur={() => handleBlur('siteAddress')}
-                      placeholder="e.g. Survey No. 45, Phase 2, Hinjewadi, Pune"
+                      placeholder="e.g. Plot No 116, Talegaon Dabhade Road, Pune"
                       className={`crm-control ${formErrors.siteAddress ? 'crm-control-error' : ''}`}
                     />
                     {formErrors.siteAddress && <p className="crm-err">{formErrors.siteAddress}</p>}
+
+                    <div className="pt-1">
+                      <label className="crm-label">Site Delivery Address (Optional)</label>
+                      <input
+                        type="text"
+                        value={(formData as any).sameAsCompanyAddress ? formData.siteAddress : ((formData as any).deliveryAddress || '')}
+                        disabled={Boolean((formData as any).sameAsCompanyAddress)}
+                        onChange={(e) =>
+                          setFormData((prev: any) => ({ ...prev, deliveryAddress: e.target.value }))
+                        }
+                        placeholder="e.g. Survey No. 45, Phase 2, Hinjewadi, Pune"
+                        className={`crm-control ${(formData as any).sameAsCompanyAddress ? 'bg-slate-100 text-slate-500' : ''}`}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

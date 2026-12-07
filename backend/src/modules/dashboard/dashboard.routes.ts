@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { MaterialOwnership, InvoiceStatus, DealStatus } from '@prisma/client';
+import { getCommercialsReviewMap } from '../../common/commercials.js';
 
 export const dashboardRouter = Router();
 
@@ -9,25 +10,44 @@ export const dashboardRouter = Router();
 dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
   try {
     const companyId = req.user!.companyId;
+    const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+    const todayEnd = new Date(new Date().setHours(23, 59, 59, 999));
 
-    // 1. Leads Analytics
-    const [totalLeads, newLeads, wonLeads, leadsDueToday] = await Promise.all([
+    // All independent queries run in ONE parallel batch (previously 6 sequential round-trips).
+    // Aggregations are pushed into PostgreSQL instead of loading every row into Node.
+    const [
+      // 1. Leads
+      totalLeads,
+      newLeads,
+      wonLeads,
+      leadsDueToday,
+      // 2. Deals
+      activeDeals,
+      docsPendingDeals,
+      stockCheckDeals,
+      totalDeals,
+      // 3. Inventory (Rule B: owned vs supplier stock strictly separated)
+      stockByOwnership,
+      // 4. Accounts
+      draftInvoicesCount,
+      approvedInvoicesCount,
+      issuedInvoicesCount,
+      receivablesAgg,
+      // 5. SOP role queues
+      pendingQuotationsCount,
+      dealsAwaitingAdvanceCount,
+      approvedDealsAwaitingDcCount,
+      dcPendingAckCount,
+      invoicesAwaitingDistributionCount,
+      pendingCommitmentsCount,
+      // 6. Recent activity
+      recentActivities,
+    ] = await Promise.all([
       prisma.lead.count({ where: { companyId } }),
       prisma.lead.count({ where: { companyId, status: 'NEW' } }),
       prisma.lead.count({ where: { companyId, status: 'WON' } }),
-      prisma.lead.count({
-        where: {
-          companyId,
-          followUpDate: {
-            gte: new Date(new Date().setHours(0, 0, 0, 0)),
-            lte: new Date(new Date().setHours(23, 59, 59, 999)),
-          },
-        },
-      }),
-    ]);
+      prisma.lead.count({ where: { companyId, followUpDate: { gte: todayStart, lte: todayEnd } } }),
 
-    // 2. Rental Deals Analytics
-    const [activeDeals, docsPendingDeals, stockCheckDeals, totalDeals] = await Promise.all([
       prisma.rentalDeal.count({
         where: {
           companyId,
@@ -37,100 +57,69 @@ dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
       prisma.rentalDeal.count({ where: { companyId, status: DealStatus.DOCUMENTS_PENDING } }),
       prisma.rentalDeal.count({ where: { companyId, status: DealStatus.STOCK_CHECK } }),
       prisma.rentalDeal.count({ where: { companyId } }),
-    ]);
 
-    // 3. Inventory Stock Analytics (Strictly Separated Rule B)
-    const stockBalances = await prisma.stockBalance.findMany({
-      where: { companyId },
-    });
+      prisma.stockBalance.groupBy({
+        by: ['ownership'],
+        where: { companyId },
+        _sum: { availableQty: true, reservedQty: true, rentedOutQty: true, damagedQty: true },
+      }),
+
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.DRAFT } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.APPROVED } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED } }),
+      prisma.invoice.aggregate({
+        where: { companyId, status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] } },
+        _sum: { outstandingAmount: true, totalAmount: true, paidAmount: true },
+      }),
+
+      prisma.quotation.count({ where: { companyId, status: 'DRAFT' } }),
+      prisma.rentalDeal.count({ where: { companyId, securityDeposit: { gt: 0 }, isAdvanceVerified: false } }),
+      prisma.rentalDeal.count({
+        where: { companyId, status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED] } },
+      }),
+      prisma.deliveryChallan.count({ where: { companyId, ackStatus: 'PENDING_ACK' } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED, sharingStatus: 'NOT_SHARED' } }),
+      prisma.recoveryActivity.count({
+        where: { companyId, commitmentDate: { not: null }, isCommitmentMet: false },
+      }),
+
+      prisma.auditLog.findMany({
+        where: { companyId },
+        select: {
+          id: true,
+          action: true,
+          entityType: true,
+          reason: true,
+          createdAt: true,
+          user: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+      }),
+    ]);
 
     let companyOwnedAvailable = 0;
     let companyOwnedReserved = 0;
     let companyOwnedRentedOut = 0;
     let companyOwnedDamaged = 0;
-
     let supplierOwnedAtYard = 0;
     let supplierOwnedAtCustomerSites = 0;
 
-    for (const b of stockBalances) {
-      if (b.ownership === MaterialOwnership.OWNED) {
-        companyOwnedAvailable += b.availableQty;
-        companyOwnedReserved += b.reservedQty;
-        companyOwnedRentedOut += b.rentedOutQty;
-        companyOwnedDamaged += b.damagedQty;
+    for (const g of stockByOwnership) {
+      if (g.ownership === MaterialOwnership.OWNED) {
+        companyOwnedAvailable += g._sum.availableQty || 0;
+        companyOwnedReserved += g._sum.reservedQty || 0;
+        companyOwnedRentedOut += g._sum.rentedOutQty || 0;
+        companyOwnedDamaged += g._sum.damagedQty || 0;
       } else {
-        supplierOwnedAtYard += b.availableQty;
-        supplierOwnedAtCustomerSites += b.rentedOutQty;
+        supplierOwnedAtYard += g._sum.availableQty || 0;
+        supplierOwnedAtCustomerSites += g._sum.rentedOutQty || 0;
       }
     }
 
-    // 4. Accounts & Billing Analytics
-    const [draftInvoicesCount, approvedInvoicesCount, issuedInvoicesCount, allInvoices] = await Promise.all([
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.DRAFT } }),
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.APPROVED } }),
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED } }),
-      prisma.invoice.findMany({
-        where: { companyId, status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] } },
-        select: { outstandingAmount: true, totalAmount: true, paidAmount: true },
-      }),
-    ]);
-
-    const totalReceivables = allInvoices.reduce((sum, inv) => sum + Number(inv.outstandingAmount), 0);
-    const totalIssuedValue = allInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-    const totalCollected = allInvoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0);
-
-    // 5. SOP Role-Specific Action Queues
-    const [
-      pendingQuotationsCount,
-      dealsAwaitingAdvanceCount,
-      approvedDealsAwaitingDcCount,
-      dcPendingAckCount,
-      invoicesAwaitingDistributionCount,
-      pendingCommitmentsCount,
-    ] = await Promise.all([
-      prisma.quotation.count({ where: { companyId, status: 'DRAFT' } }),
-      prisma.rentalDeal.count({
-        where: {
-          companyId,
-          securityDeposit: { gt: 0 },
-          isAdvanceVerified: false,
-        },
-      }),
-      prisma.rentalDeal.count({
-        where: {
-          companyId,
-          status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED] },
-        },
-      }),
-      prisma.deliveryChallan.count({
-        where: {
-          companyId,
-          ackStatus: 'PENDING_ACK',
-        },
-      }),
-      prisma.invoice.count({
-        where: {
-          companyId,
-          status: InvoiceStatus.ISSUED,
-          sharingStatus: 'NOT_SHARED',
-        },
-      }),
-      prisma.recoveryActivity.count({
-        where: {
-          companyId,
-          commitmentDate: { not: null },
-          isCommitmentMet: false,
-        },
-      }),
-    ]);
-
-    // 6. Recent Activity
-    const recentActivities = await prisma.auditLog.findMany({
-      where: { companyId },
-      include: { user: true },
-      orderBy: { createdAt: 'desc' },
-      take: 6,
-    });
+    const totalReceivables = Number(receivablesAgg._sum.outstandingAmount || 0);
+    const totalIssuedValue = Number(receivablesAgg._sum.totalAmount || 0);
+    const totalCollected = Number(receivablesAgg._sum.paidAmount || 0);
 
     return res.json({
       success: true,
@@ -225,16 +214,114 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       createdAt: string;
     }> = [];
 
-    // 1. Missed Recovery Payment Commitments (SOP 24)
-    const missedCommitments = await prisma.recoveryActivity.findMany({
-      where: {
-        companyId,
-        commitmentDate: { lt: now },
-        isCommitmentMet: false,
-      },
-      include: { customer: true, invoice: true, deal: true },
-      orderBy: { commitmentDate: 'asc' },
-    });
+    const customerName = { select: { legalName: true } } as const;
+
+    // All notification sources are independent: fetch them in parallel and only
+    // select the columns the messages need (previously 7+N sequential queries
+    // pulling full customer/deal/invoice rows).
+    const [
+      missedCommitments,
+      overdueInvoices,
+      undistributedInvoices,
+      overdueLeads,
+      delayedDispatches,
+      pendingStampedChallans,
+      dealsInAccounts,
+    ] = await Promise.all([
+      // 1. Missed Recovery Payment Commitments (SOP 24)
+      prisma.recoveryActivity.findMany({
+        where: { companyId, commitmentDate: { lt: now }, isCommitmentMet: false },
+        select: {
+          id: true,
+          commitmentDate: true,
+          commitmentAmount: true,
+          discussedSummary: true,
+          createdAt: true,
+          customer: customerName,
+        },
+        orderBy: { commitmentDate: 'asc' },
+      }),
+      // 2. Overdue / Due Invoices (Rule E)
+      prisma.invoice.findMany({
+        where: {
+          companyId,
+          status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+          outstandingAmount: { gt: 0 },
+          dueDate: { lt: now },
+        },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          dueDate: true,
+          outstandingAmount: true,
+          createdAt: true,
+          customer: customerName,
+          deal: { select: { siteAddress: true } },
+        },
+        orderBy: { dueDate: 'asc' },
+      }),
+      // 3. Undistributed Invoices (SOP 18)
+      prisma.invoice.findMany({
+        where: { companyId, status: InvoiceStatus.ISSUED, distributionMode: null },
+        select: { id: true, invoiceNumber: true, issuedAt: true, createdAt: true, customer: customerName },
+        orderBy: { issuedAt: 'asc' },
+      }),
+      // 4. Overdue Leads (SOP 1)
+      prisma.lead.findMany({
+        where: {
+          companyId,
+          OR: [
+            { status: 'NEW', createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
+            { followUpDate: { lt: now }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
+          ],
+        },
+        select: {
+          id: true,
+          status: true,
+          leadNumber: true,
+          customerName: true,
+          contactPhone: true,
+          followUpDate: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 8,
+      }),
+      // 5. Missed Dispatch Start Date / Pending Deliveries
+      prisma.rentalDeal.findMany({
+        where: {
+          companyId,
+          status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED, DealStatus.READY_FOR_DISPATCH] },
+          rentalStartDate: { lte: now },
+        },
+        select: { id: true, dealNumber: true, siteAddress: true, rentalStartDate: true, createdAt: true, customer: customerName },
+        orderBy: { rentalStartDate: 'asc' },
+        take: 8,
+      }),
+      // 6. DCs Awaiting Customer Signed & Stamped Copy (SOP 11)
+      prisma.deliveryChallan.findMany({
+        where: { companyId, ackStatus: 'PENDING_ACK' },
+        select: {
+          id: true,
+          challanNumber: true,
+          challanDate: true,
+          createdAt: true,
+          deal: { select: { customer: customerName } },
+        },
+        orderBy: { challanDate: 'asc' },
+        take: 8,
+      }),
+      // 7. Deals handed to Accounts (commercials review checked below in one batch)
+      prisma.rentalDeal.findMany({
+        where: { companyId, isSentToAccounts: true },
+        select: { id: true, dealNumber: true, sentToAccountsAt: true, updatedAt: true, customer: customerName },
+      }),
+    ]);
+
+    const commercialsMap = await getCommercialsReviewMap(
+      companyId,
+      dealsInAccounts.map((d) => d.id)
+    );
 
     for (const c of missedCommitments) {
       const commitDate = new Date(c.commitmentDate!);
@@ -255,18 +342,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       });
     }
 
-    // 2. Overdue / Due Invoices (Rule E)
-    const overdueInvoices = await prisma.invoice.findMany({
-      where: {
-        companyId,
-        status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
-        outstandingAmount: { gt: 0 },
-        dueDate: { lt: now },
-      },
-      include: { customer: true, deal: true },
-      orderBy: { dueDate: 'asc' },
-    });
-
     for (const inv of overdueInvoices) {
       const dueDate = new Date(inv.dueDate);
       const daysOverdue = Math.max(1, Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)));
@@ -285,17 +360,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       });
     }
 
-    // 3. Undistributed Invoices (SOP 18 - Issued but neither sent by email nor courier)
-    const undistributedInvoices = await prisma.invoice.findMany({
-      where: {
-        companyId,
-        status: InvoiceStatus.ISSUED,
-        distributionMode: null,
-      },
-      include: { customer: true },
-      orderBy: { issuedAt: 'asc' },
-    });
-
     for (const inv of undistributedInvoices) {
       const issuedDate = inv.issuedAt ? new Date(inv.issuedAt) : new Date(inv.createdAt);
       const daysIssued = Math.max(0, Math.floor((now.getTime() - issuedDate.getTime()) / (1000 * 60 * 60 * 24)));
@@ -313,19 +377,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         createdAt: issuedDate.toISOString(),
       });
     }
-
-    // 4. Overdue Leads (SOP 1 - Exceeded 10 min contact TAT or missed scheduled follow-up)
-    const overdueLeads = await prisma.lead.findMany({
-      where: {
-        companyId,
-        OR: [
-          { status: 'NEW', createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
-          { followUpDate: { lt: now }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
-        ],
-      },
-      orderBy: { createdAt: 'asc' },
-      take: 8,
-    });
 
     for (const lead of overdueLeads) {
       const isNew = lead.status === 'NEW';
@@ -346,18 +397,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       });
     }
 
-    // 5. Missed Dispatch Start Date / Pending Deliveries
-    const delayedDispatches = await prisma.rentalDeal.findMany({
-      where: {
-        companyId,
-        status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED, DealStatus.READY_FOR_DISPATCH] },
-        rentalStartDate: { lte: now },
-      },
-      include: { customer: true },
-      orderBy: { rentalStartDate: 'asc' },
-      take: 8,
-    });
-
     for (const deal of delayedDispatches) {
       const startDate = new Date(deal.rentalStartDate);
       const daysPassed = Math.max(0, Math.floor((now.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)));
@@ -375,17 +414,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         createdAt: deal.createdAt.toISOString(),
       });
     }
-
-    // 6. DCs Awaiting Customer Signed & Stamped Copy (SOP 11)
-    const pendingStampedChallans = await prisma.deliveryChallan.findMany({
-      where: {
-        companyId,
-        ackStatus: 'PENDING_ACK',
-      },
-      include: { deal: { include: { customer: true } } },
-      orderBy: { challanDate: 'asc' },
-      take: 8,
-    });
 
     for (const dc of pendingStampedChallans) {
       const dcDate = new Date(dc.challanDate);
@@ -405,26 +433,8 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       });
     }
 
-    // 7. Commercial Terms Review Pending for Accounts
-    const dealsInAccounts = await prisma.rentalDeal.findMany({
-      where: {
-        companyId,
-        isSentToAccounts: true,
-      },
-      include: { customer: true },
-    });
-
     for (const deal of dealsInAccounts) {
-      const commercialAudit = await prisma.auditLog.findFirst({
-        where: {
-          companyId,
-          entityType: 'DEAL',
-          entityId: deal.id,
-          action: 'COMMERCIALS_CONFIRMED',
-        },
-      });
-
-      if (!commercialAudit) {
+      if (!commercialsMap.has(deal.id)) {
         notifications.push({
           id: `pending-commercials-${deal.id}`,
           type: 'PENDING_ACTION',

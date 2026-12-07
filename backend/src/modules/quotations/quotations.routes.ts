@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { publicCompanySelect, publicCustomerSelect, publicDealSelect, publicMaterialSelect } from '../../common/public-views.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { recordAuditLog } from '../../common/audit.js';
@@ -15,12 +17,13 @@ router.get('/public/:id', async (req: Request, res: Response, next: NextFunction
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const quotation = await prisma.quotation.findUnique({
       where: { id },
+      // Public share link: only the fields printed on the quotation
       include: {
-        company: true,
-        lead: true,
-        customer: true,
+        company: { select: publicCompanySelect },
+        lead: { select: { id: true, customerName: true, contactPerson: true } },
+        customer: { select: publicCustomerSelect },
         items: {
-          include: { material: true },
+          include: { material: { select: publicMaterialSelect } },
         },
       },
     });
@@ -103,8 +106,7 @@ router.post('/', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: Request, re
     const companyId = req.user!.companyId;
 
     // Generate sequential Quotation Number: e.g. "QUO-26-27-001"
-    const count = await prisma.quotation.count({ where: { companyId } });
-    const quotationNumber = `QUO-26-27-${String(count + 1).padStart(4, '0')}`;
+    const quotationNumber = await DocumentNumbers.quotationNumber(companyId);
 
     const validUntilDate = new Date();
     validUntilDate.setDate(validUntilDate.getDate() + (data.validUntilDays || 15));
@@ -213,8 +215,7 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
             where: { companyId: req.user!.companyId, contactPhone: quotation.lead.contactPhone },
           });
           if (!customer) {
-            const cCount = await tx.customer.count({ where: { companyId: req.user!.companyId } });
-            const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+            const customerCode = await DocumentNumbers.customerCode(req.user!.companyId, tx);
             customer = await tx.customer.create({
               data: {
                 companyId: req.user!.companyId,
@@ -246,8 +247,7 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
       }
 
       if (!resolvedCustomerId || !customer) {
-        const cCount = await tx.customer.count({ where: { companyId: req.user!.companyId } });
-        const customerCode = `CUST-${(cCount + 1).toString().padStart(3, '0')}`;
+        const customerCode = await DocumentNumbers.customerCode(req.user!.companyId, tx);
         customer = await tx.customer.create({
           data: {
             companyId: req.user!.companyId,
@@ -278,8 +278,11 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
       });
 
       // 3. Generate unique Deal Number (e.g., DEAL/003/26-27)
-      const dealsCount = await tx.rentalDeal.count({ where: { companyId: req.user!.companyId } });
-      const dealNumber = `DEAL/${String(dealsCount + 1).padStart(3, '0')}/26-27`;
+      const dealNumber = await DocumentNumbers.dealNumber(
+        req.user!.companyId,
+        (n) => `DEAL/${String(n).padStart(3, '0')}/26-27`,
+        tx
+      );
 
       const siteAddress = quotation.siteAddress || customer.shippingAddress || customer.billingAddress || 'Site Address';
       const siteCity = customer.shippingCity || customer.billingCity || 'Pune';

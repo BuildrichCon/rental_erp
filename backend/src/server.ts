@@ -6,6 +6,17 @@ import { initializeBackgroundQueues, shutdownQueues } from './common/queue.js';
 
 async function startServer() {
   try {
+    if (config.jwtSecretIsInsecure) {
+      logger.warn(
+        'SECURITY: JWT_SECRET is missing, too short, or a default value published in the repository. ' +
+          'Anyone with the repo can forge login tokens. Set a long random JWT_SECRET (and put the old value in ' +
+          'JWT_PREVIOUS_SECRETS so existing sessions keep working until they expire).'
+      );
+    }
+    if (config.corsOrigins.includes('*')) {
+      logger.warn('SECURITY: CORS_ORIGIN="*" allows every website to call this API.');
+    }
+
     await prisma.$connect();
     logger.info('Connected to PostgreSQL database successfully.');
 

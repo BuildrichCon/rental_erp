@@ -25,21 +25,36 @@ import { config } from './config/index.js';
 
 export const app = express();
 
-const allowedOrigins = [
+// Browser origins allowed to call the API with credentials.
+const allowedOrigins = new Set([
   'https://rental.buildrich.in',
   'http://rental.buildrich.in',
   'http://localhost:3000',
   'http://localhost:5173',
-];
+  ...config.corsOrigins.filter((o) => o !== '*'),
+]);
+const allowAllOrigins = config.corsOrigins.includes('*'); // explicit opt-in only
+const buildrichSubdomain = /^https?:\/\/([a-z0-9-]+\.)*buildrich\.in$/i;
+const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+export function isOriginAllowed(origin: string | undefined): boolean {
+  // No Origin header: server-to-server calls, curl, mobile apps, same-origin navigation
+  if (!origin) return true;
+  return (
+    allowAllOrigins ||
+    allowedOrigins.has(origin) ||
+    buildrichSubdomain.test(origin) ||
+    localDevOrigin.test(origin)
+  );
+}
+
+app.disable('x-powered-by');
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin) || config.corsOrigin === '*') {
-        return callback(null, true);
-      }
-      return callback(null, true); // Keep permissive for all buildrich subdomains
+      // Unknown origins get no CORS headers (the browser blocks the response) instead of an error
+      callback(null, isOriginAllowed(origin));
     },
     credentials: true,
   })

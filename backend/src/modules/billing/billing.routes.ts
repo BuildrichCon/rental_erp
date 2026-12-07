@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { publicCompanySelect, publicCustomerSelect, publicDealSelect, publicMaterialSelect } from '../../common/public-views.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, InvoiceStatus } from '@prisma/client';
 import { BillingService, computeNextBillingCycle } from './billing.service.js';
 import { dispatchBillingJob } from '../../common/queue.js';
 import { AppError } from '../../common/errors.js';
+import { getCommercialsReviewMap } from '../../common/commercials.js';
 
 export const billingRouter = Router();
 
@@ -14,19 +16,16 @@ export const billingRouter = Router();
 billingRouter.get('/public/:id', async (req, res, next) => {
   try {
     const id = String(req.params.id);
+    // Public share link: only the fields printed on the invoice (no customer PAN,
+    // payment history or internal deal data)
     const invoice = await prisma.invoice.findUnique({
       where: { id },
       include: {
-        company: true,
-        customer: true,
-        deal: {
-          include: { deliveryChallans: true },
-        },
+        company: { select: publicCompanySelect },
+        customer: { select: publicCustomerSelect },
+        deal: { select: publicDealSelect },
         items: {
-          include: { material: true },
-        },
-        paymentAllocations: {
-          include: { payment: true },
+          include: { material: { select: publicMaterialSelect } },
         },
       },
     });
@@ -107,28 +106,23 @@ billingRouter.get('/handover-queue', authenticate, authorizeRoles(Role.ADMIN, Ro
       orderBy: { updatedAt: 'desc' },
     });
 
-    const enrichedQueue = await Promise.all(
-      deals.map(async (deal) => {
-        const commercialAudit = await prisma.auditLog.findFirst({
-          where: {
-            companyId: req.user!.companyId,
-            entityType: 'DEAL',
-            entityId: deal.id,
-            action: 'COMMERCIALS_CONFIRMED',
-          },
-          orderBy: { createdAt: 'desc' },
-        });
-
-        const nextCycle = computeNextBillingCycle(deal.rentalStartDate, deal.invoices || []);
-
-        return {
-          ...deal,
-          isCommercialsReviewed: Boolean(commercialAudit),
-          commercialsReviewedAt: commercialAudit?.createdAt || null,
-          nextCycle,
-        };
-      })
+    // Single batched audit lookup instead of one query per deal
+    const commercialsMap = await getCommercialsReviewMap(
+      req.user!.companyId,
+      deals.map((d) => d.id)
     );
+
+    const enrichedQueue = deals.map((deal) => {
+      const commercialsReviewedAt = commercialsMap.get(deal.id) || null;
+      const nextCycle = computeNextBillingCycle(deal.rentalStartDate, deal.invoices || []);
+
+      return {
+        ...deal,
+        isCommercialsReviewed: Boolean(commercialsReviewedAt),
+        commercialsReviewedAt,
+        nextCycle,
+      };
+    });
 
     return res.json({ success: true, queue: enrichedQueue });
   } catch (error) {

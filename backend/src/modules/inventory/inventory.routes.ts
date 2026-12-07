@@ -78,7 +78,9 @@ inventoryRouter.get('/movements', authenticate, async (req, res, next) => {
     if (movementType) where.movementType = movementType as MovementType;
     if (ownership) where.ownership = ownership as MaterialOwnership;
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const take = Math.min(Math.max(Number(limit) || 50, 1), 500);
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const skip = (pageNum - 1) * take;
     const [movements, total] = await Promise.all([
       prisma.stockMovement.findMany({
         where,
@@ -87,7 +89,7 @@ inventoryRouter.get('/movements', authenticate, async (req, res, next) => {
           supplier: true,
         },
         orderBy: { createdAt: 'desc' },
-        take: Number(limit),
+        take,
         skip,
       }),
       prisma.stockMovement.count({ where }),
@@ -97,10 +99,10 @@ inventoryRouter.get('/movements', authenticate, async (req, res, next) => {
       success: true,
       movements,
       pagination: {
-        page: Number(page),
-        limit: Number(limit),
+        page: pageNum,
+        limit: take,
         total,
-        totalPages: Math.ceil(total / Number(limit)),
+        totalPages: Math.ceil(total / take),
       },
     });
   } catch (error) {

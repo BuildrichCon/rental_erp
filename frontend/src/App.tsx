@@ -25,6 +25,7 @@ import { PublicInvoiceViewPage } from './features/invoices/PublicInvoiceViewPage
 import { UsersPage } from './features/admin/UsersPage';
 import { TermsAndConditionsPage } from './features/admin/TermsAndConditionsPage';
 import { HomePage } from './features/home/HomePage';
+import { ProjectsPage } from './features/home/ProjectsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,6 +80,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/home" element={<HomePage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/challan-view/:id" element={<PublicChallanViewPage />} />
             <Route path="/quotation-view/:id" element={<PublicQuotationViewPage />} />

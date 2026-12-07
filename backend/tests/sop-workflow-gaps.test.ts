@@ -205,7 +205,7 @@ describe('SOP Workflow & Gap Analysis Integration Tests (G-01 through G-08)', ()
       const res = await request(app)
         .post(`/api/v1/deals/${dealId}/verify-advance`)
         .set('Authorization', `Bearer ${accountsToken}`)
-        .send({});
+        .send({ depositUtrNumber: 'UTR-TEST-000123' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);

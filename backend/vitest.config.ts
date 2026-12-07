@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 30000,
     fileParallelism: false,
+    globalSetup: ['./tests/global-setup.ts'],
   },
 });
 

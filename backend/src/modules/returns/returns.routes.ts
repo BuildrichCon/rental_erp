@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus } from '@prisma/client';
@@ -124,14 +125,10 @@ returnsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), as
     }
 
     const inPrefix = company?.inPrefix || 'IN';
-    let inSeq = (await prisma.inwardChallan.count({ where: { companyId: req.user!.companyId } })) + 1;
-    let challanNumber = `${inPrefix}/${inSeq.toString().padStart(3, '0')}/2026-27`;
-    while (await prisma.inwardChallan.findFirst({ where: { companyId: req.user!.companyId, challanNumber } })) {
-      inSeq++;
-      challanNumber = `${inPrefix}/${inSeq.toString().padStart(3, '0')}/2026-27`;
-    }
-
     const inwardChallan = await prisma.$transaction(async (tx) => {
+      // Race-free inward challan number, allocated inside the transaction
+      const challanNumber = await DocumentNumbers.inwardChallanNumber(req.user!.companyId, inPrefix, tx);
+
       const ic = await tx.inwardChallan.create({
         data: {
           companyId: req.user!.companyId,

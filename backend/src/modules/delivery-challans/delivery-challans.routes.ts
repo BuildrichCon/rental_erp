@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { publicCompanySelect, publicCustomerSelect, publicDealSelect, publicMaterialSelect } from '../../common/public-views.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus, TransportResponsibility } from '@prisma/client';
@@ -15,16 +17,13 @@ deliveryChallansRouter.get('/public/:id', async (req, res, next) => {
     const id = String(req.params.id);
     const challan = await prisma.deliveryChallan.findUnique({
       where: { id },
+      // Public share link: only the fields printed on the challan
       include: {
-        company: true,
-        deal: {
-          include: {
-            customer: true,
-          },
-        },
+        company: { select: publicCompanySelect },
+        deal: { select: publicDealSelect },
         items: {
           include: {
-            material: true,
+            material: { select: publicMaterialSelect },
           },
         },
       },
@@ -168,15 +167,11 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
 
     // Generate Challan Number: e.g. DC/283/2026-27 (Collision-proof)
     const prefix = company?.dcPrefix || 'DC';
-    let seq = (await prisma.deliveryChallan.count({ where: { companyId: req.user!.companyId } })) + 1;
-    let challanNumber = `${prefix}/${seq.toString().padStart(3, '0')}/2026-27`;
-    while (await prisma.deliveryChallan.findFirst({ where: { companyId: req.user!.companyId, challanNumber } })) {
-      seq++;
-      challanNumber = `${prefix}/${seq.toString().padStart(3, '0')}/2026-27`;
-    }
-
     // Execute in PostgreSQL transaction
     const deliveryChallan = await prisma.$transaction(async (tx) => {
+      // Race-free challan number, allocated inside the transaction
+      const challanNumber = await DocumentNumbers.deliveryChallanNumber(req.user!.companyId, prefix, tx);
+
       // 1. Create Delivery Challan
       const dc = await tx.deliveryChallan.create({
         data: {

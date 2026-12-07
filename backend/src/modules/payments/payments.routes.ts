@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, PaymentMethod, InvoiceStatus, SettlementStatus } from '@prisma/client';
@@ -60,8 +61,8 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
     });
     if (!customer) throw new AppError('Customer not found', 404);
 
-    const count = await prisma.payment.count({ where: { companyId: req.user!.companyId } });
-    const paymentNumber = `RCPT-${(count + 1).toString().padStart(4, '0')}`;
+    // Receipt number is allocated inside the transaction below (race-free, no gaps on rollback)
+    let paymentNumber = '';
 
     // Enforce mathematical validation on allocations
     if (data.allocations && data.allocations.length > 0) {
@@ -75,6 +76,7 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
     }
 
     const payment = await prisma.$transaction(async (tx) => {
+      paymentNumber = await DocumentNumbers.paymentNumber(req.user!.companyId, tx);
       const p = await tx.payment.create({
         data: {
           companyId: req.user!.companyId,
@@ -291,10 +293,6 @@ paymentsRouter.get('/ca-ledger', authenticate, authorizeRoles(Role.ADMIN, Role.A
     const { customerId, startDate, endDate } = req.query;
     const companyId = req.user!.companyId;
 
-    const company = await prisma.company.findUnique({
-      where: { id: companyId },
-    });
-
     const whereInvoice: any = { companyId };
     const wherePayment: any = { companyId };
 
@@ -314,26 +312,46 @@ paymentsRouter.get('/ca-ledger', authenticate, authorizeRoles(Role.ADMIN, Role.A
       wherePayment.paymentDate = { ...wherePayment.paymentDate, lte: eDate };
     }
 
-    // 1. Fetch Invoices (Debits to Customer Account)
-    const invoices = await prisma.invoice.findMany({
-      where: whereInvoice,
-      include: {
-        customer: true,
-      },
-      orderBy: { invoiceDate: 'asc' },
-    });
+    const customerRef = { select: { legalName: true, gstin: true } } as const;
 
-    // 2. Fetch Payments / Receipts (Credits to Customer Account)
-    const payments = await prisma.payment.findMany({
-      where: wherePayment,
-      include: {
-        customer: true,
-        allocations: {
-          include: { invoice: true },
+    // Company, invoices (debits) and payments (credits) fetched in parallel,
+    // selecting only the fields the ledger uses (allocations were loaded but unused).
+    const [company, invoices, payments] = await Promise.all([
+      prisma.company.findUnique({ where: { id: companyId } }),
+      prisma.invoice.findMany({
+        where: whereInvoice,
+        select: {
+          id: true,
+          invoiceDate: true,
+          customerId: true,
+          invoiceNumber: true,
+          rentalDays: true,
+          totalAmount: true,
+          taxableAmount: true,
+          totalTaxAmount: true,
+          cgstAmount: true,
+          sgstAmount: true,
+          igstAmount: true,
+          customer: customerRef,
         },
-      },
-      orderBy: { paymentDate: 'asc' },
-    });
+        orderBy: { invoiceDate: 'asc' },
+      }),
+      prisma.payment.findMany({
+        where: wherePayment,
+        select: {
+          id: true,
+          paymentDate: true,
+          customerId: true,
+          paymentNumber: true,
+          paymentMethod: true,
+          referenceNumber: true,
+          bankName: true,
+          amount: true,
+          customer: customerRef,
+        },
+        orderBy: { paymentDate: 'asc' },
+      }),
+    ]);
 
     // 3. Compile Ledger Entries in standard accounting format
     interface LedgerEntry {

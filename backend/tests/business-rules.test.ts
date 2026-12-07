@@ -51,7 +51,8 @@ describe('Buildrich Scaffolding Business Rules & API Integration Tests', () => {
     materialId = mat!.id;
 
     const sup = await prisma.supplier.findFirst({ where: { companyId, code: 'RNP' } });
-    supplierId = sup!.id;
+    if (!mat || !sup) throw new Error('Test DB is missing seed data (MAT-004 / supplier RNP). Run: npm run prisma:seed');
+    supplierId = sup.id;
   });
 
   describe('Rule B — Strict Supplier-Owned Scaffolding Isolation', () => {
@@ -265,7 +266,9 @@ describe('Buildrich Scaffolding Business Rules & API Integration Tests', () => {
       const retryApproveRes = await request(app)
         .post(`/api/v1/deals/${blockedDealId}/approve`)
         .set('Authorization', `Bearer ${leadToken}`)
-        .set('x-company-id', companyId);
+        .set('x-company-id', companyId)
+        // Zero-deposit deals also need Rent Agreement + Work Order to be approved
+        .send({ rentAgreementKey: 'docs/test-rent-agreement.pdf', workOrderKey: 'docs/test-work-order.pdf' });
 
       expect(retryApproveRes.status).toBe(200);
       expect(retryApproveRes.body.success).toBe(true);

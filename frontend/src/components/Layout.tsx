@@ -6,6 +6,7 @@ import { NotificationsPopover } from './NotificationsPopover';
 import { UserProfileModal } from './UserProfileModal';
 import { CreateCompanyModal } from './CreateCompanyModal';
 import { ThemeColorPickerPopover } from './ThemeColorPickerPopover';
+import { FollowUpAlertManager } from './FollowUpAlertManager';
 import {
   LayoutDashboard,
   Users,
@@ -361,6 +362,9 @@ export const Layout: React.FC = () => {
         isOpen={createCompanyModalOpen}
         onClose={() => setCreateCompanyModalOpen(false)}
       />
+
+      {/* Global Follow-up Bottom-Right Alert Popups with Sound */}
+      <FollowUpAlertManager />
     </div>
   );
 };

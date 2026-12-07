@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
@@ -81,6 +82,7 @@ interface Quotation {
 export const QuotationsPage: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'LIST' | 'CREATE' | 'PREVIEW'>('LIST');
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
   const [shareModalQuotation, setShareModalQuotation] = useState<Quotation | null>(null);
@@ -138,13 +140,35 @@ export const QuotationsPage: React.FC = () => {
 
   const { data: materialsData } = useQuery({
     queryKey: ['materials-list'],
-    queryFn: () => api.get('/materials'),
+    queryFn: () => api.get('/materials?limit=100'),
   });
 
   const quotations: Quotation[] = quotationsData?.data || [];
   const customers = customersData?.customers || [];
   const leads = leadsData?.leads || [];
   const materials = materialsData?.materials || [];
+
+  useEffect(() => {
+    const createParam = searchParams.get('create');
+    const custParam = searchParams.get('customerId');
+    if (createParam === '1') {
+      setActiveTab('CREATE');
+      if (custParam && customers.length > 0) {
+        const cust = customers.find((c: any) => c.id === custParam);
+        if (cust) {
+          setCustomerId(cust.id);
+          setLeadId('');
+          setClientNameInput(`${cust.legalName} (${cust.customerCode})`);
+          setSiteAddress(cust.shippingAddress || cust.billingAddress || '');
+        }
+      }
+      if (!custParam || customers.length > 0) {
+        searchParams.delete('create');
+        searchParams.delete('customerId');
+        setSearchParams(searchParams, { replace: true });
+      }
+    }
+  }, [searchParams, setSearchParams, customers]);
 
   // Create Quotation Mutation
   const createMutation = useMutation({

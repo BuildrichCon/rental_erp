@@ -160,7 +160,8 @@ describe('System Audit & Fixes Automated Verification Suite (Phases 1-11)', () =
       const approveRes = await request(app)
         .post(`/api/v1/deals/${testDealId}/approve`)
         .set('Authorization', `Bearer ${leadToken}`)
-        .set('x-company-id', companyId);
+        .set('x-company-id', companyId)
+        .send({ rentAgreementKey: 'docs/test-rent-agreement.pdf', workOrderKey: 'docs/test-work-order.pdf' });
       expect(approveRes.status).toBe(200);
     });
 

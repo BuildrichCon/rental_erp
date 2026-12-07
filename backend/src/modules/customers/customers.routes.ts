@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../common/prisma.js';
+import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, CustomerType, DocumentVerificationStatus } from '@prisma/client';
@@ -152,24 +153,14 @@ customersRouter.get('/', authenticate, async (req, res, next) => {
       where.isActive = status === 'active';
     }
 
-    const [customers, policies] = await Promise.all([
-      prisma.customer.findMany({
-        where,
-        include: {
-          documents: true,
-          _count: { select: { deals: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.customerDocumentPolicy.findMany({
-        where: { companyId: req.user!.companyId, isMandatory: true },
-      }),
-    ]);
-
-    const policyCountByType: Record<string, number> = {};
-    for (const p of policies) {
-      policyCountByType[p.customerType] = (policyCountByType[p.customerType] || 0) + 1;
-    }
+    const customers = await prisma.customer.findMany({
+      where,
+      include: {
+        documents: true,
+        _count: { select: { deals: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
     const results = customers.map((c) => {
       const compliance = evaluateCustomerCompliance(c.customerType, c.documents);
@@ -300,8 +291,7 @@ customersRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_L
   try {
     const data = createCustomerSchema.parse(req.body);
 
-    const count = await prisma.customer.count({ where: { companyId: req.user!.companyId } });
-    const customerCode = `CUST-${(count + 1).toString().padStart(3, '0')}`;
+    const customerCode = await DocumentNumbers.customerCode(req.user!.companyId);
 
     const customer = await prisma.customer.create({
       data: {
