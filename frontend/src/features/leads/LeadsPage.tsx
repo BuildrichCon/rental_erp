@@ -74,6 +74,8 @@ export const LeadsPage: React.FC = () => {
   // Form State for New Lead
   const [formData, setFormData] = useState({
     customerName: '',
+    customerType: 'PROPRIETORSHIP',
+    gstin: '',
     contactPerson: '',
     contactPhone: '',
     contactEmail: '',
@@ -105,6 +107,8 @@ export const LeadsPage: React.FC = () => {
   const handleOpenCreateModal = () => {
     setFormData({
       customerName: '',
+      customerType: 'PROPRIETORSHIP',
+      gstin: '',
       contactPerson: '',
       contactPhone: '',
       contactEmail: '',
@@ -175,12 +179,19 @@ export const LeadsPage: React.FC = () => {
       });
   };
 
-  const validateField = (field: string, value: any): string => {
+  const validateField = (field: string, value: any, customerTypeOverride?: string): string => {
     switch (field) {
       case 'customerName':
         if (!value || !value.trim()) return 'Organization / Customer Name is required.';
         if (value.trim().length < 2) return 'Customer Name must be at least 2 characters.';
         return '';
+      case 'gstin': {
+        const type = customerTypeOverride ?? formData.customerType;
+        if (type === 'REGISTERED' && (!value || !String(value).trim())) {
+          return 'GSTIN is compulsory when Constitution Type is Registered.';
+        }
+        return '';
+      }
       case 'contactPerson':
         if (!value || !value.trim()) return 'Contact person name is required.';
         return '';
@@ -283,7 +294,7 @@ export const LeadsPage: React.FC = () => {
     e.preventDefault();
 
     // Trigger full validation
-    const fieldsToValidate = ['customerName', 'contactPerson', 'contactPhone', 'contactEmail', 'siteAddress'];
+    const fieldsToValidate = ['customerName', 'gstin', 'contactPerson', 'contactPhone', 'contactEmail', 'siteAddress'];
     const newErrors: Record<string, string> = {};
     const newTouched: Record<string, boolean> = {};
 
@@ -308,6 +319,7 @@ export const LeadsPage: React.FC = () => {
     try {
       const payload = {
         ...formData,
+        gstin: formData.gstin?.trim() || undefined,
         contactEmail: formData.contactEmail?.trim() || undefined,
         siteAddress: formData.siteAddress?.trim(),
         requestedMaterialsJson: createReqItems.length > 0 ? JSON.stringify(createReqItems) : undefined,
@@ -322,6 +334,8 @@ export const LeadsPage: React.FC = () => {
       setShowCreateModal(false);
       setFormData({
         customerName: '',
+        customerType: 'PROPRIETORSHIP',
+        gstin: '',
         contactPerson: '',
         contactPhone: '',
         contactEmail: '',
@@ -424,10 +438,14 @@ export const LeadsPage: React.FC = () => {
 
   const confirmConvertLead = async () => {
     if (!convertLeadId) return;
+    const leadObj = leads.find((l) => l.id === convertLeadId);
     try {
       const res = await apiRequest(`/leads/${convertLeadId}/convert`, {
         method: 'POST',
-        body: JSON.stringify({ customerType: 'PROPRIETORSHIP' }),
+        body: JSON.stringify({
+          customerType: leadObj?.customerType || 'PROPRIETORSHIP',
+          gstin: leadObj?.gstin || undefined,
+        }),
       });
       toast.success(`Lead converted successfully! Customer: ${res.customer.legalName} (${res.customer.customerCode})`);
       setShowConvertModal(false);
@@ -463,6 +481,8 @@ export const LeadsPage: React.FC = () => {
     setFormData((prev) => ({
       ...prev,
       customerName: comp.legalName,
+      customerType: comp.customerType || prev.customerType || 'PROPRIETORSHIP',
+      gstin: comp.gstin || '',
       contactPerson: comp.contactPerson || prev.contactPerson,
       contactPhone: comp.contactPhone || prev.contactPhone,
       contactEmail: comp.contactEmail || prev.contactEmail,
@@ -478,6 +498,7 @@ export const LeadsPage: React.FC = () => {
       delete updated.customerName;
       if (comp.contactPerson) delete updated.contactPerson;
       if (comp.contactPhone) delete updated.contactPhone;
+      if (comp.gstin) delete updated.gstin;
       if (comp.shippingAddress || comp.billingAddress) delete updated.siteAddress;
       return updated;
     });
@@ -956,6 +977,49 @@ export const LeadsPage: React.FC = () => {
                       className={`crm-control ${formErrors.contactEmail ? 'crm-control-error' : ''}`}
                     />
                     {formErrors.contactEmail && <p className="crm-err">{formErrors.contactEmail}</p>}
+                  </div>
+
+                  <div>
+                    <label className="crm-label">Constitution Type</label>
+                    <select
+                      value={formData.customerType}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        setFormData((prev) => ({ ...prev, customerType: nextType }));
+                        const gstErr = validateField('gstin', formData.gstin, nextType);
+                        setFormErrors((prev) => ({ ...prev, gstin: nextType === 'REGISTERED' ? (touchedFields.gstin ? gstErr : '') : '' }));
+                      }}
+                      className="crm-control bg-white"
+                    >
+                      <option value="REGISTERED">Registered</option>
+                      <option value="UNREGISTERED">Unregistered</option>
+                      <option value="PROPRIETORSHIP">Proprietorship</option>
+                      <option value="PRIVATE_LIMITED">Private Limited</option>
+                      <option value="PARTNERSHIP">Partnership</option>
+                      <option value="INDIVIDUAL">Individual</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="crm-label">
+                      {formData.customerType === 'REGISTERED' ? (
+                        <>
+                          GSTIN <span className="text-rose-500">*</span>
+                        </>
+                      ) : (
+                        'GSTIN (Optional)'
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={formData.gstin}
+                      onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
+                      onBlur={() => handleBlur('gstin')}
+                      placeholder="e.g. 27ABCDE1234F1Z5"
+                      className={`crm-control font-mono ${formErrors.gstin ? 'crm-control-error' : ''}`}
+                    />
+                    {formErrors.gstin && <p className="crm-err">{formErrors.gstin}</p>}
                   </div>
 
                   <div className="col-span-1 md:col-span-2 space-y-2">

@@ -690,92 +690,215 @@ export const InwardChallansPage: React.FC = () => {
             </div>
 
             <div className="printable-sheet-container mt-4">
-              <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-6 text-slate-900 bg-white font-sans text-xs">
-              <div className="flex justify-between border-b-2 border-slate-900 pb-3">
-                <div className="flex items-center space-x-3">
-                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
-                    BS
-                  </div>
-                  <div>
-                    <h1 className="text-xl font-black tracking-wider uppercase">
-                      {selectedInward.company?.legalName || 'BUILDRICH SCAFFOLDING'}
-                    </h1>
-                    <p className="text-[10px] text-slate-600 font-medium">
-                      Sr. No. 31/5/1, Besides Akemi Business School, Marunji Road, Wakad, Pune - 411057
-                    </p>
-                    <p className="text-[10px] text-slate-600">
-                      Contact: 9284 924 724 | Email: rental@buildrich.in | Web: www.buildrich.in
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="inline-block bg-slate-900 text-white font-black text-xs px-3 py-1 uppercase rounded-sm tracking-widest">
-                    Inward Return Challan
-                  </div>
-                  <div className="text-[11px] font-mono text-slate-600 mt-1">Material Gate-In Receipt</div>
-                </div>
-              </div>
+              <div
+                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6 border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
+                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+              >
+                <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Inward Return Challan</div>
+                <div className="border border-slate-800">
+                  <div className="grid grid-cols-2 border-b border-slate-800">
+                    {/* Left Column: Company, Returned From (Site), Client Account */}
+                    <div className="border-r border-slate-800 divide-y divide-slate-800">
+                      <div className="p-2 leading-snug flex items-start space-x-2.5">
+                        {selectedInward.company?.logoUrl || selectedInward.company?.iconUrl ? (
+                          <img
+                            src={selectedInward.company.logoUrl || selectedInward.company.iconUrl}
+                            alt="Company Logo"
+                            className="h-12 max-w-[110px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0">
+                            {selectedInward.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-bold text-xs">{selectedInward.company?.legalName || 'Buildrich Scaffolding'}</div>
+                          <div>{selectedInward.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
+                          <div>{selectedInward.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
+                          <div>{selectedInward.company?.city ? `${selectedInward.company.city} - ${selectedInward.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
+                          <div>GSTIN/UIN: <span className="font-semibold">{selectedInward.company?.gstin || '27BXXPS0749B1Z0'}</span></div>
+                          <div>State Name : {selectedInward.company?.state || 'Maharashtra'}, Code : {selectedInward.company?.stateCode || '27'}</div>
+                        </div>
+                      </div>
 
-              <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px] py-2">
-                <div className="space-y-1 pr-3">
-                  <div>
-                    <span className="text-slate-500">Customer:</span>{' '}
-                    <strong className="text-slate-900 uppercase font-semibold">
-                      {selectedInward.deal?.customer?.legalName}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Site address:</span>{' '}
-                    <span className="text-slate-800">{selectedInward.deal?.siteAddress}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Originating Deal:</span>{' '}
-                    <span className="font-mono">{selectedInward.deal?.dealNumber}</span>
-                  </div>
-                </div>
-                <div className="space-y-1 font-mono text-[11px]">
-                  <div className="flex justify-between">
-                    <span className="font-sans text-slate-500">Inward No:</span>
-                    <strong className="text-slate-900">{selectedInward.challanNumber}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-slate-500">Return Date:</span>
-                    <span>{new Date(selectedInward.returnDate).toLocaleDateString('en-GB')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-slate-500">Vehicle / Driver:</span>
-                    <span>{selectedInward.vehicleNumber} &bull; {selectedInward.driverName}</span>
-                  </div>
-                </div>
-              </div>
+                      <div className="p-2 leading-snug">
+                        <div className="text-[10px] text-slate-600">Returned From (Site)</div>
+                        <div className="font-bold">{selectedInward.deal?.customer?.legalName}</div>
+                        <div>{selectedInward.deal?.siteAddress || selectedInward.deal?.customer?.shippingAddress || selectedInward.deal?.customer?.billingAddress}</div>
+                        <div>{selectedInward.deal?.siteCity || selectedInward.deal?.customer?.shippingCity || selectedInward.deal?.customer?.billingCity || 'Pune'}</div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>GSTIN/UIN</span>
+                          <span>: {selectedInward.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
+                        </div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>State Name</span>
+                          <span>: {selectedInward.deal?.customer?.shippingState || selectedInward.deal?.customer?.billingState || 'Maharashtra'}, Code : {selectedInward.deal?.customer?.shippingStateCode || selectedInward.deal?.customer?.billingStateCode || '27'}</span>
+                        </div>
+                      </div>
 
-              <div className="pt-3">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b-2 border-slate-900 font-semibold bg-slate-50">
-                      <th className="py-2 px-3 text-center w-12">#</th>
-                      <th className="py-2 px-3">Description of goods</th>
-                      <th className="py-2 px-3 text-center w-24">Received</th>
-                      <th className="py-2 px-3 text-center w-24">Accepted (Good)</th>
-                      <th className="py-2 px-3 text-center w-24">Damaged</th>
-                      <th className="py-2 px-3 text-center w-24">Missing</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {selectedInward.items?.map((item: any, idx: number) => (
-                      <tr key={item.id}>
-                        <td className="py-2 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
-                        <td className="py-2 px-3 font-medium text-slate-900">{item.material?.name}</td>
-                        <td className="py-2 px-3 text-center font-bold font-mono">{item.receivedQty}</td>
-                        <td className="py-2 px-3 text-center font-bold font-mono text-emerald-700">{item.acceptedQty}</td>
-                        <td className="py-2 px-3 text-center font-bold font-mono text-amber-700">{item.damagedQty}</td>
-                        <td className="py-2 px-3 text-center font-bold font-mono text-rose-700">{item.missingQty}</td>
+                      <div className="p-2 leading-snug">
+                        <div className="text-[10px] text-slate-600">Client Account (Bill to)</div>
+                        <div className="font-bold">{selectedInward.deal?.customer?.legalName}</div>
+                        <div>{selectedInward.deal?.customer?.billingAddress || selectedInward.deal?.siteAddress}</div>
+                        <div>{selectedInward.deal?.customer?.billingCity || selectedInward.deal?.siteCity || 'Pune'}</div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>GSTIN/UIN</span>
+                          <span>: {selectedInward.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
+                        </div>
+                        <div className="grid grid-cols-[90px_1fr]">
+                          <span>State Name</span>
+                          <span>: {selectedInward.deal?.customer?.billingState || 'Maharashtra'}, Code : {selectedInward.deal?.customer?.billingStateCode || '27'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Challan Metadata Grid */}
+                    <div className="flex flex-col">
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Inward Challan No.</div>
+                          <div className="font-bold">{selectedInward.challanNumber}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Return Date</div>
+                          <div className="font-bold">
+                            {new Date(selectedInward.returnDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Originating Deal No.</div>
+                          <div className="font-bold">{selectedInward.deal?.dealNumber || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Deal Dated</div>
+                          <div className="font-bold">
+                            {selectedInward.deal?.createdAt
+                              ? new Date(selectedInward.deal.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Vehicle No.</div>
+                          <div className="font-bold">{selectedInward.vehicleNumber || '-'}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Driver Name &amp; Phone</div>
+                          <div className="font-bold">
+                            {selectedInward.driverName || '-'} {selectedInward.driverPhone ? `(${selectedInward.driverPhone})` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="p-1.5 border-r border-slate-800">
+                          <div className="text-[10px] text-slate-600">Received At</div>
+                          <div className="font-bold">Central Yard / Store</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Return Origin</div>
+                          <div className="font-bold">{selectedInward.deal?.siteAddress || selectedInward.deal?.siteCity || ''}</div>
+                        </div>
+                      </div>
+
+                      <div className="p-1.5 flex-1">
+                        <div className="text-[10px] text-slate-600">Terms of Return</div>
+                        <div className="text-[10px] mt-0.5">
+                          {selectedInward.notes || 'Material Gate-In & Physical Inspection Receipt'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Items Table */}
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-center font-normal">
+                        <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
+                        <th className="p-1.5 border-r border-slate-800 text-left">Description of<br />Goods / Materials</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">HSN/SAC</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">Received</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">Accepted<br />(Good)</th>
+                        <th className="p-1.5 border-r border-slate-800 w-20">Damaged</th>
+                        <th className="p-1.5 w-20">Missing</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {selectedInward.items?.map((item: any, idx: number) => (
+                        <tr key={item.id || idx} className="align-top">
+                          <td className="p-1.5 border-r border-slate-800 text-center">{idx + 1}</td>
+                          <td className="p-1.5 border-r border-slate-800">
+                            <div className="font-bold">{item.material?.name}</div>
+                            {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
+                          </td>
+                          <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.hsnCode || '995457'}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.receivedQty} {item.material?.uom || 'Nos'}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.acceptedQty}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right">{item.damagedQty || 0}</td>
+                          <td className="p-1.5 text-right">{item.missingQty || 0}</td>
+                        </tr>
+                      ))}
+                      <tr className="h-14">
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td className="border-r border-slate-800"></td>
+                        <td></td>
+                      </tr>
+                      <tr className="border-t border-b border-slate-800 font-bold">
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
+                        <td className="p-1.5 border-r border-slate-800"></td>
+                        <td className="p-1.5 border-r border-slate-800 text-right">
+                          {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.receivedQty || 0), 0)} Nos
+                        </td>
+                        <td className="p-1.5 border-r border-slate-800 text-right">
+                          {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.acceptedQty || 0), 0)}
+                        </td>
+                        <td className="p-1.5 border-r border-slate-800 text-right">
+                          {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.damagedQty || 0), 0)}
+                        </td>
+                        <td className="p-1.5 text-right">
+                          {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.missingQty || 0), 0)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  {/* Terms & Inspection Notes */}
+                  <div className="p-2 border-b border-slate-800 text-[10px]">
+                    <div className="underline mb-0.5 font-semibold">Inspection &amp; Return Terms</div>
+                    <ol className="list-decimal pl-4 space-y-0.5">
+                      <li>Accepted (Good) quantity is credited back to site balance from the return date.</li>
+                      <li>Damaged / bent or missing materials will be assessed and billed as per rental agreement.</li>
+                      <li>This receipt is subject to final physical count &amp; quality inspection at yard.</li>
+                    </ol>
+                  </div>
+
+                  {/* Signatures Footer */}
+                  <div className="grid grid-cols-2">
+                    <div className="p-2 border-r border-slate-800 text-[10px] space-y-3">
+                      <div>Returned By (Driver / Rep): ___________________</div>
+                      <div>Contact No: _______________________________</div>
+                      <div>Driver Sign: ______________________________</div>
+                    </div>
+                    <div className="p-2 flex flex-col justify-between text-right min-h-[75px]">
+                      <div className="font-bold text-[10px]">for {selectedInward.company?.legalName || 'Buildrich Scaffolding'}</div>
+                      <div className="text-[10px] mt-8">Store Keeper / Authorised Signatory</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                  This is a Computer Generated Inward Return Challan
+                </div>
               </div>
-            </div>
             </div>
           </div>
         </div>

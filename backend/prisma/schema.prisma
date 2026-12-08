@@ -21,6 +21,8 @@ enum CustomerType {
   PARTNERSHIP
   PRIVATE_LIMITED
   PUBLIC_LIMITED
+  REGISTERED
+  UNREGISTERED
 }
 
 enum DocumentVerificationStatus {
@@ -314,6 +316,8 @@ model Lead {
   leadNumber               String
   source                   LeadSource              @default(DIRECT_VISIT)
   customerName             String
+  customerType             CustomerType            @default(PROPRIETORSHIP)
+  gstin                    String?
   contactPerson            String
   contactPhone             String
   contactEmail             String?

@@ -228,7 +228,7 @@ inventoryRouter.post('/reserve', authenticate, authorizeRoles(Role.ADMIN, Role.S
 // ---------------------------------------------------------------------------
 const adjustStockSchema = z.object({
   materialId: z.string().uuid(),
-  adjustmentType: z.enum(['SET_EXACT', 'ADD', 'SUBTRACT']),
+  adjustmentType: z.enum(['SET_EXACT', 'ADD', 'SUBTRACT', 'SET_TOTAL']),
   quantity: z.number().int().nonnegative(),
   reason: z.string().min(2),
 });
@@ -266,6 +266,8 @@ inventoryRouter.post('/adjust-stock', authenticate, authorizeRoles(Role.ADMIN, R
       });
 
       const currentAvailable = balance ? balance.availableQty : 0;
+      const reservedQty = balance ? balance.reservedQty : 0;
+      const rentedOutQty = balance ? balance.rentedOutQty : 0;
       let newAvailable = currentAvailable;
 
       if (adjustmentType === 'SET_EXACT') {
@@ -274,6 +276,15 @@ inventoryRouter.post('/adjust-stock', authenticate, authorizeRoles(Role.ADMIN, R
         newAvailable = currentAvailable + quantity;
       } else if (adjustmentType === 'SUBTRACT') {
         newAvailable = Math.max(0, currentAvailable - quantity);
+      } else if (adjustmentType === 'SET_TOTAL') {
+        const committed = reservedQty + rentedOutQty;
+        if (quantity < committed) {
+          throw new AppError(
+            `Total stock (${quantity}) cannot be less than Reserved (${reservedQty}) + On Site (${rentedOutQty}) = ${committed} Nos.`,
+            400
+          );
+        }
+        newAvailable = quantity - committed;
       }
 
       const diff = newAvailable - currentAvailable;
@@ -385,6 +396,8 @@ inventoryRouter.post('/supplier-stock', authenticate, authorizeRoles(Role.ADMIN,
       });
 
       const currentAvailable = balance ? balance.availableQty : 0;
+      const reservedQty = balance ? balance.reservedQty : 0;
+      const rentedOutQty = balance ? balance.rentedOutQty : 0;
       let newAvailable = currentAvailable;
 
       if (adjustmentType === 'SET_EXACT') {
@@ -393,6 +406,15 @@ inventoryRouter.post('/supplier-stock', authenticate, authorizeRoles(Role.ADMIN,
         newAvailable = currentAvailable + quantity;
       } else if (adjustmentType === 'SUBTRACT') {
         newAvailable = Math.max(0, currentAvailable - quantity);
+      } else if (adjustmentType === 'SET_TOTAL') {
+        const committed = reservedQty + rentedOutQty;
+        if (quantity < committed) {
+          throw new AppError(
+            `Total stock (${quantity}) cannot be less than Reserved (${reservedQty}) + On Site (${rentedOutQty}) = ${committed} Nos.`,
+            400
+          );
+        }
+        newAvailable = quantity - committed;
       }
 
       const diff = newAvailable - currentAvailable;

@@ -31,10 +31,12 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [deals, setDeals] = useState<any[]>([]);
+  const [challans, setChallans] = useState<any[]>([]);
+  const [challanSearch, setChallanSearch] = useState<string>('');
+  const [selectedChallanId, setSelectedChallanId] = useState<string>('');
   const [selectedDealId, setSelectedDealId] = useState<string>('');
   const [selectedDeal, setSelectedDeal] = useState<any | null>(null);
-  const [loadingDeals, setLoadingDeals] = useState(false);
+  const [loadingChallans, setLoadingChallans] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Transport details
@@ -73,78 +75,101 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
   useEffect(() => {
     if (isOpen) {
       setErrors({});
-      fetchEligibleDeals();
+      fetchEligibleChallans();
     }
   }, [isOpen]);
 
   useEffect(() => {
-    if (selectedDealId) {
-      loadDealDetails(selectedDealId);
+    const dc = challans.find((c) => c.id === selectedChallanId);
+    if (dc) {
+      setSelectedDealId(dc.dealId);
+      loadChallanDetails(dc);
     } else {
+      setSelectedDealId('');
       setSelectedDeal(null);
       setReturnItems([]);
     }
-  }, [selectedDealId]);
+  }, [selectedChallanId, challans]);
 
-  const fetchEligibleDeals = async () => {
-    setLoadingDeals(true);
+  const fetchEligibleChallans = async () => {
+    setLoadingChallans(true);
     try {
-      const res = await apiRequest('/deals');
-      const eligible = (res.deals || []).filter(
-        (d: any) =>
-          d.status === 'PARTIALLY_DISPATCHED' ||
-          d.status === 'DISPATCHED' ||
-          d.status === 'ACTIVE_RENTAL' ||
-          d.status === 'PARTIALLY_RETURNED'
+      const [dcRes, dealsRes] = await Promise.all([
+        apiRequest('/delivery-challans'),
+        apiRequest('/deals'),
+      ]);
+      const dealMap = new Map<string, any>(
+        (dealsRes.deals || []).map((d: any) => [d.id, d])
       );
-      setDeals(eligible);
 
-      if (eligible.length > 0 && !selectedDealId) {
-        setSelectedDealId(eligible[0].id);
+      const eligible = (dcRes.challans || [])
+        .map((dc: any) => ({
+          ...dc,
+          fullDeal: dealMap.get(dc.dealId) || dc.deal,
+        }))
+        .filter((dc: any) => {
+          const dealItems = dc.fullDeal?.items || [];
+          const hasDealOutstanding = dealItems.some(
+            (it: any) => Number(it.dispatchedQty || 0) > Number(it.returnedQty || 0)
+          );
+          return (dc.items?.length || 0) > 0 && (dealItems.length === 0 || hasDealOutstanding);
+        });
+
+      setChallans(eligible);
+      if (eligible.length > 0 && !selectedChallanId) {
+        setSelectedChallanId(eligible[0].id);
       }
     } catch (err: any) {
-      console.error('Failed to load active rental deals:', err);
-      toast.error('Failed to load active rental deals');
+      console.error('Failed to load delivery challans:', err);
+      toast.error('Failed to load delivery challans');
     } finally {
-      setLoadingDeals(false);
+      setLoadingChallans(false);
     }
   };
 
-  const loadDealDetails = async (dealId: string) => {
+  const loadChallanDetails = async (dc: any) => {
     try {
-      const res = await apiRequest(`/deals/${dealId}`);
+      const res = await apiRequest(`/deals/${dc.dealId}`);
       const deal = res.deal;
       setSelectedDeal(deal);
 
-      const items = (deal.items || [])
-        .map((item: any) => {
-          const dispatched = item.dispatchedQty || 0;
-          const returned = item.returnedQty || 0;
-          const outstanding = Math.max(0, dispatched - returned);
+      const dealItemMap = new Map<string, any>(
+        (deal.items || []).map((di: any) => [di.materialId, di])
+      );
+
+      const items = (dc.items || [])
+        .map((dcItem: any) => {
+          const dealItem = dealItemMap.get(dcItem.materialId);
+          const dcDispatched = Number(dcItem.quantity ?? dcItem.dispatchedQty ?? 0);
+          const dealOutstanding = dealItem
+            ? Math.max(0, Number(dealItem.dispatchedQty || 0) - Number(dealItem.returnedQty || 0))
+            : dcDispatched;
+          const outstanding = Math.min(dcDispatched, dealOutstanding);
+
           return {
-            materialId: item.materialId,
-            materialName: item.material?.name || 'Item',
-            materialSize: item.material?.size,
-            dispatchedQty: dispatched,
-            returnedQty: returned,
+            materialId: dcItem.materialId,
+            materialName: dcItem.material?.name || dealItem?.material?.name || 'Item',
+            materialSize: dcItem.material?.size || dealItem?.material?.size,
+            dispatchedQty: dcDispatched,
+            returnedQty: Number(dealItem?.returnedQty || 0),
             outstandingQty: outstanding,
             receivedQty: outstanding > 0 ? outstanding : 0,
             acceptedQty: outstanding > 0 ? outstanding : 0,
             damagedQty: 0,
             missingQty: 0,
             repairCostPerUnit: 0,
-            replaceCostPerUnit: Number(item.material?.replacementCost || 0),
+            replaceCostPerUnit: Number(dcItem.material?.replacementCost || dealItem?.material?.replacementCost || 0),
             inspectionRemarks: 'Good condition',
-            ownership: item.ownership || 'OWNED',
-            supplierId: item.supplierId,
+            ownership: dcItem.ownership || dealItem?.ownership || 'OWNED',
+            supplierId: dcItem.supplierId || dealItem?.supplierId,
           };
         })
         .filter((i: any) => i.outstandingQty > 0);
 
       setReturnItems(items);
     } catch (err: any) {
-      console.error('Failed to load deal items:', err);
-      toast.error('Failed to load deal items');
+      console.error('Failed to load delivery challan items:', err);
+      toast.error('Failed to load delivery challan items');
     }
   };
 
@@ -173,8 +198,8 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
 
   const validate = () => {
     const errs: Record<string, string> = {};
-    if (!selectedDealId) {
-      errs.selectedDealId = 'Please select a rental deal.';
+    if (!selectedChallanId || !selectedDealId) {
+      errs.selectedChallanId = 'Please select a delivery challan.';
     }
     if (!vehicleNumber.trim()) {
       errs.vehicleNumber = 'Vehicle number is required.';
@@ -282,23 +307,54 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Deal Selector */}
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <label className="crm-label font-bold">Select Active Rental Deal *</label>
+          {/* Delivery Challan Selector */}
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <label className="crm-label font-bold !mb-0">Select Delivery Challan *</label>
+              <input
+                type="text"
+                value={challanSearch}
+                onChange={(e) => setChallanSearch(e.target.value)}
+                placeholder="Search DC no, company name, or deal..."
+                className="px-2.5 py-1 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-slate-400 sm:w-64"
+              />
+            </div>
             <select
-              value={selectedDealId}
-              onChange={(e) => setSelectedDealId(e.target.value)}
-              className="crm-control font-semibold bg-white mt-1"
-              disabled={loadingDeals}
+              value={selectedChallanId}
+              onChange={(e) => setSelectedChallanId(e.target.value)}
+              className="crm-control font-semibold bg-white"
+              disabled={loadingChallans}
             >
-              <option value="">-- Choose Rental Deal with Material On Site --</option>
-              {deals.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.dealNumber} — {d.customer?.legalName} ({d.siteCity}) [Status: {d.status}]
-                </option>
-              ))}
+              <option value="">-- Choose Delivery Challan (DC) --</option>
+              {challans
+                .filter((dc) => {
+                  const q = challanSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    dc.challanNumber?.toLowerCase().includes(q) ||
+                    dc.deal?.customer?.legalName?.toLowerCase().includes(q) ||
+                    dc.deal?.dealNumber?.toLowerCase().includes(q) ||
+                    dc.siteAddress?.toLowerCase().includes(q)
+                  );
+                })
+                .map((dc) => {
+                  const dcQty = (dc.items || []).reduce(
+                    (sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0),
+                    0
+                  );
+                  const dateStr = dc.challanDate
+                    ? new Date(dc.challanDate).toLocaleDateString('en-IN')
+                    : '';
+                  const isLegacy = dc.fullDeal?.paymentTerms === 'Legacy / Opening Balance Import';
+                  return (
+                    <option key={dc.id} value={dc.id}>
+                      {dc.challanNumber} — {dc.deal?.customer?.legalName || 'Customer'} ({dateStr}) • {dcQty} Nos{' '}
+                      {isLegacy ? '[Old Company]' : `[${dc.deal?.dealNumber || ''}]`}
+                    </option>
+                  );
+                })}
             </select>
-            {errors.selectedDealId && <div className="crm-err">{errors.selectedDealId}</div>}
+            {errors.selectedChallanId && <div className="crm-err">{errors.selectedChallanId}</div>}
           </div>
 
           {/* Vehicle & Transport Details */}

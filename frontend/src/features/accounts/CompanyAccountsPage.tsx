@@ -21,8 +21,10 @@ import {
   TrendingUp,
   Download,
   Calendar,
+  Plus,
 } from 'lucide-react';
 import { CustomerAccountModal } from '../customers/CustomerAccountModal';
+import { ImportLegacyAccountModal } from './ImportLegacyAccountModal';
 
 export const CompanyAccountsPage: React.FC = () => {
   const { toast } = useToast();
@@ -33,6 +35,7 @@ export const CompanyAccountsPage: React.FC = () => {
   
   // Selected account for deep-dive drawer / modal
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [showLegacyImportModal, setShowLegacyImportModal] = useState(false);
 
   const fetchAccounts = () => {
     setLoading(true);
@@ -102,6 +105,14 @@ export const CompanyAccountsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => setShowLegacyImportModal(true)}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Old Company / Legacy Data</span>
+          </button>
           <button
             type="button"
             onClick={fetchAccounts}
@@ -302,6 +313,15 @@ export const CompanyAccountsPage: React.FC = () => {
           customerId={selectedCustomerId}
         />
       )}
+
+      {/* 6. Legacy Account & Historical Challans Import Modal */}
+      <ImportLegacyAccountModal
+        isOpen={showLegacyImportModal}
+        onClose={() => setShowLegacyImportModal(false)}
+        onSuccess={() => {
+          fetchAccounts();
+        }}
+      />
     </div>
   );
 };

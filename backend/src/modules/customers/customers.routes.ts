@@ -4,7 +4,7 @@ import { prisma } from '../../common/prisma.js';
 import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
-import { Role, CustomerType, DocumentVerificationStatus } from '@prisma/client';
+import { Role, CustomerType, DocumentVerificationStatus, DealStatus, MaterialOwnership } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
@@ -68,6 +68,15 @@ const STATUTORY_POLICIES: Record<string, Array<{ type: string; name: string; des
     { type: 'PAN', name: 'PAN Card', description: 'PAN card of the proprietor or business entity' },
     { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate (Form GST REG-06)' },
     { type: 'UDYAM_OR_SHOP_ACT', name: 'Udyam / Shop Act License', description: 'MSME Udyam registration or Shop & Establishment Act license' },
+  ],
+  REGISTERED: [
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate', description: 'GST Registration Certificate (Form GST REG-06)' },
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the business entity' },
+    { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar / Address Proof', description: 'Government issued identity and address proof' },
+  ],
+  UNREGISTERED: [
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the proprietor or business entity' },
+    { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar / Address Proof', description: 'Government issued identity and permanent address proof' },
   ],
   INDIVIDUAL: [
     { type: 'PAN', name: 'PAN Card', description: 'PAN card of the individual customer' },
@@ -285,6 +294,9 @@ const createCustomerSchema = z.object({
   contactPhone: z.string().min(10),
   contactEmail: z.string().email().optional().or(z.literal('')).nullable(),
   creditPeriodDays: z.number().int().default(30),
+}).refine((d) => d.customerType !== 'REGISTERED' || (d.gstin && d.gstin.trim().length > 0), {
+  message: 'GSTIN is required when Constitution Type is Registered',
+  path: ['gstin'],
 });
 
 customersRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
@@ -321,3 +333,341 @@ customersRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_L
     next(error);
   }
 });
+
+// POST /api/v1/customers/import-legacy
+// Import an old/existing company account with historical Delivery Challans, Inward Challans & Main Stock sync
+const legacyChallanItemSchema = z.object({
+  materialId: z.string().uuid(),
+  quantity: z.number().int().positive(),
+  monthlyRate: z.number().min(0).optional(),
+});
+
+const importLegacySchema = z.object({
+  customerId: z.string().uuid().optional().nullable(),
+  // Used when creating a new company account
+  legalName: z.string().min(2).optional(),
+  customerType: z.nativeEnum(CustomerType).default(CustomerType.PROPRIETORSHIP),
+  gstin: z.string().optional().nullable(),
+  contactPerson: z.string().optional(),
+  contactPhone: z.string().optional(),
+  contactEmail: z.string().optional().nullable(),
+  billingAddress: z.string().optional(),
+  shippingAddress: z.string().optional(),
+  siteAddress: z.string().optional(),
+  syncMainStock: z.boolean().default(true),
+  deliveryChallans: z
+    .array(
+      z.object({
+        challanNumber: z.string().min(1),
+        challanDate: z.string().min(1),
+        siteAddress: z.string().optional(),
+        vehicleNumber: z.string().optional(),
+        driverName: z.string().optional(),
+        driverPhone: z.string().optional(),
+        notes: z.string().optional(),
+        items: z.array(legacyChallanItemSchema).min(1),
+      })
+    )
+    .default([]),
+  inwardChallans: z
+    .array(
+      z.object({
+        challanNumber: z.string().min(1),
+        returnDate: z.string().min(1),
+        vehicleNumber: z.string().optional(),
+        driverName: z.string().optional(),
+        driverPhone: z.string().optional(),
+        notes: z.string().optional(),
+        items: z.array(legacyChallanItemSchema).min(1),
+      })
+    )
+    .default([]),
+}).refine((d) => d.customerId || d.customerType !== 'REGISTERED' || (d.gstin && d.gstin.trim().length > 0), {
+  message: 'GSTIN is required when Constitution Type is Registered',
+  path: ['gstin'],
+});
+
+customersRouter.post(
+  '/import-legacy',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE),
+  async (req, res, next) => {
+    try {
+      const data = importLegacySchema.parse(req.body);
+      const companyId = req.user!.companyId;
+
+      if (!data.customerId && !data.legalName) {
+        throw new AppError('Provide either an existing customerId or a company legalName.', 400);
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        // 1. Resolve or create Customer
+        let customer = data.customerId
+          ? await tx.customer.findFirst({ where: { id: data.customerId, companyId } })
+          : null;
+
+        if (!customer) {
+          const customerCode = await DocumentNumbers.customerCode(companyId, tx);
+          const billAddr = data.billingAddress || data.shippingAddress || data.siteAddress || 'Pune';
+          const shipAddr = data.shippingAddress || data.siteAddress || billAddr;
+          customer = await tx.customer.create({
+            data: {
+              companyId,
+              customerCode,
+              customerType: data.customerType,
+              legalName: data.legalName!,
+              gstin: data.gstin || null,
+              billingAddress: billAddr,
+              billingCity: 'Pune',
+              billingState: 'Maharashtra',
+              billingStateCode: '27',
+              billingPincode: '411057',
+              shippingAddress: shipAddr,
+              shippingCity: 'Pune',
+              shippingState: 'Maharashtra',
+              shippingStateCode: '27',
+              shippingPincode: '411057',
+              contactPerson: data.contactPerson || 'Authorized Signatory',
+              contactPhone: data.contactPhone || '0000000000',
+              contactEmail: data.contactEmail || null,
+              isVerified: true,
+            },
+          });
+        }
+
+        // 2. Aggregate total outward and inward quantities per material
+        const matStats = new Map<
+          string,
+          { outward: number; inward: number; monthlyRate?: number }
+        >();
+
+        for (const dc of data.deliveryChallans) {
+          for (const it of dc.items) {
+            const cur = matStats.get(it.materialId) || { outward: 0, inward: 0 };
+            cur.outward += it.quantity;
+            if (it.monthlyRate !== undefined) cur.monthlyRate = it.monthlyRate;
+            matStats.set(it.materialId, cur);
+          }
+        }
+        for (const ic of data.inwardChallans) {
+          for (const it of ic.items) {
+            const cur = matStats.get(it.materialId) || { outward: 0, inward: 0 };
+            cur.inward += it.quantity;
+            matStats.set(it.materialId, cur);
+          }
+        }
+
+        // Fetch material master rates
+        const materialIds = Array.from(matStats.keys());
+        const materials = await tx.material.findMany({
+          where: { id: { in: materialIds }, companyId },
+        });
+        const matMap = new Map(materials.map((m) => [m.id, m]));
+
+        // Determine earliest date as rentalStartDate
+        const allDates = [
+          ...data.deliveryChallans.map((d) => new Date(d.challanDate).getTime()),
+          ...data.inwardChallans.map((i) => new Date(i.returnDate).getTime()),
+        ].filter((t) => !isNaN(t));
+        const rentalStartDate = allDates.length > 0 ? new Date(Math.min(...allDates)) : new Date();
+
+        // 3. Create Active Rental Deal for this legacy import
+        const dealNumber = await DocumentNumbers.dealNumber(companyId, (n) => `DEAL-${String(n).padStart(4, '0')}`, tx);
+        const dealSite = data.siteAddress || customer.shippingAddress || customer.billingAddress;
+
+        const deal = await tx.rentalDeal.create({
+          data: {
+            companyId,
+            customerId: customer.id,
+            dealNumber,
+            status: DealStatus.ACTIVE_RENTAL,
+            siteAddress: dealSite,
+            siteCity: customer.shippingCity || 'Pune',
+            siteState: customer.shippingState || 'Maharashtra',
+            siteStateCode: customer.shippingStateCode || '27',
+            rentalStartDate,
+            isAdvanceVerified: true,
+            paymentTerms: 'Legacy / Opening Balance Import',
+            items: {
+              create: materialIds.map((mId) => {
+                const st = matStats.get(mId)!;
+                const mat = matMap.get(mId);
+                const mRate = st.monthlyRate ?? Number(mat?.defaultMonthlyRate || 0);
+                return {
+                  materialId: mId,
+                  requestedQty: Math.max(st.outward, st.inward),
+                  approvedQty: Math.max(st.outward, st.inward),
+                  dispatchedQty: st.outward,
+                  returnedQty: st.inward,
+                  agreedMonthlyRate: mRate,
+                  agreedDailyRate: Number((mRate / 30).toFixed(2)),
+                  hsnCode: mat?.hsnCode || '995457',
+                };
+              }),
+            },
+          },
+        });
+
+        // 4. Create historical Delivery Challans
+        for (const dc of data.deliveryChallans) {
+          const dup = await tx.deliveryChallan.findFirst({
+            where: { companyId, challanNumber: dc.challanNumber.trim() },
+          });
+          if (dup) {
+            throw new AppError(`Delivery Challan number ${dc.challanNumber} already exists.`, 400);
+          }
+
+          await tx.deliveryChallan.create({
+            data: {
+              companyId,
+              dealId: deal.id,
+              challanNumber: dc.challanNumber.trim(),
+              challanDate: new Date(dc.challanDate),
+              vehicleNumber: dc.vehicleNumber || 'LEGACY',
+              driverName: dc.driverName || 'Historical Entry',
+              driverPhone: dc.driverPhone || customer.contactPhone || '0000000000',
+              transporter: 'Historical / Legacy Import',
+              siteAddress: dc.siteAddress || dealSite,
+              ackStatus: 'STAMPED_COPY_RECEIVED',
+              isFinalized: true,
+              isSentToAccounts: true,
+              inventoryDeducted: data.syncMainStock,
+              inventoryDeductedAt: data.syncMainStock ? new Date() : null,
+              notes: dc.notes || 'Historical DC imported with opening data',
+              createdByUserId: req.user!.id,
+              items: {
+                create: dc.items.map((it) => ({
+                  materialId: it.materialId,
+                  ownership: MaterialOwnership.OWNED,
+                  quantity: it.quantity,
+                  uom: matMap.get(it.materialId)?.uom || 'Nos',
+                })),
+              },
+            },
+          });
+        }
+
+        // 5. Create historical Inward Challans
+        for (const ic of data.inwardChallans) {
+          const dup = await tx.inwardChallan.findFirst({
+            where: { companyId, challanNumber: ic.challanNumber.trim() },
+          });
+          if (dup) {
+            throw new AppError(`Inward Challan number ${ic.challanNumber} already exists.`, 400);
+          }
+
+          await tx.inwardChallan.create({
+            data: {
+              companyId,
+              dealId: deal.id,
+              challanNumber: ic.challanNumber.trim(),
+              returnDate: new Date(ic.returnDate),
+              vehicleNumber: ic.vehicleNumber || 'LEGACY',
+              driverName: ic.driverName || 'Historical Entry',
+              driverPhone: ic.driverPhone || customer.contactPhone || '0000000000',
+              transporter: 'Historical / Legacy Import',
+              isInspected: true,
+              notes: ic.notes || 'Historical Inward imported with opening data',
+              receivedByUserId: req.user!.id,
+              items: {
+                create: ic.items.map((it) => ({
+                  materialId: it.materialId,
+                  ownership: MaterialOwnership.OWNED,
+                  qtyAsPerDc: it.quantity,
+                  receivedQty: it.quantity,
+                  acceptedQty: it.quantity,
+                  damagedQty: 0,
+                  missingQty: 0,
+                })),
+              },
+            },
+          });
+        }
+
+        // 6. Sync Main Stock (deduct net on-site qty from availableQty -> rentedOutQty)
+        if (data.syncMainStock && materialIds.length > 0) {
+          let yard = await tx.inventoryLocation.findFirst({ where: { companyId } });
+          if (!yard) {
+            yard = await tx.inventoryLocation.create({
+              data: { companyId, code: 'MAIN-YARD', name: 'Main Yard' },
+            });
+          }
+
+          for (const mId of materialIds) {
+            const st = matStats.get(mId)!;
+            const netOnSite = Math.max(0, st.outward - st.inward);
+            if (netOnSite <= 0) continue;
+
+            const bal = await tx.stockBalance.findFirst({
+              where: {
+                companyId,
+                materialId: mId,
+                locationId: yard.id,
+                ownership: MaterialOwnership.OWNED,
+                supplierId: null,
+              },
+            });
+
+            if (bal) {
+              await tx.stockBalance.update({
+                where: { id: bal.id },
+                data: {
+                  availableQty: Math.max(0, bal.availableQty - netOnSite),
+                  rentedOutQty: bal.rentedOutQty + netOnSite,
+                },
+              });
+            } else {
+              await tx.stockBalance.create({
+                data: {
+                  companyId,
+                  materialId: mId,
+                  locationId: yard.id,
+                  ownership: MaterialOwnership.OWNED,
+                  supplierId: null,
+                  availableQty: 0,
+                  rentedOutQty: netOnSite,
+                },
+              });
+            }
+
+            await tx.stockMovement.create({
+              data: {
+                companyId,
+                materialId: mId,
+                locationId: yard.id,
+                ownership: MaterialOwnership.OWNED,
+                movementType: 'DISPATCH',
+                quantity: netOnSite,
+                referenceType: 'DEAL',
+                referenceId: deal.id,
+                notes: `Legacy import dispatch for ${customer.legalName} (${dealNumber})`,
+                performedByUserId: req.user!.id,
+              },
+            });
+          }
+        }
+
+        return { customer, deal };
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'CUSTOMER',
+        entityId: result.customer.id,
+        action: 'CREATE',
+        afterState: result,
+        reason: `Imported legacy company data for ${result.customer.legalName} (${data.deliveryChallans.length} DCs, ${data.inwardChallans.length} Inwards)`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Saved historical data for ${result.customer.legalName} (${result.deal.dealNumber})`,
+        customer: result.customer,
+        deal: result.deal,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);

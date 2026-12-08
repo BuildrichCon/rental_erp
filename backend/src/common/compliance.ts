@@ -35,6 +35,16 @@ export const STATUTORY_POLICIES: Record<string, Array<{ type: string; name: stri
     { type: 'PAN', name: 'PAN Card', description: 'PAN card of the proprietor or business entity (Mandatory if GST is not provided)' },
     { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar Card', description: 'UIDAI Aadhaar Card of proprietor (Mandatory if GST is not provided)' },
   ],
+  REGISTERED: [
+    { type: 'GST_CERTIFICATE', name: 'GST Registration Certificate', description: 'Form GST REG-06 with principal place of business (Compulsory for Registered entities)' },
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the business entity (Optional if GST is verified)' },
+    { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar Card', description: 'UIDAI Aadhaar Card of authorized person (Optional if GST is verified)' },
+  ],
+  UNREGISTERED: [
+    { type: 'GST_CERTIFICATE', name: 'GST Certificate (Optional)', description: 'GST Registration Certificate (If available)' },
+    { type: 'PAN', name: 'PAN Card', description: 'PAN card of the proprietor or business entity' },
+    { type: 'AADHAAR_ADDRESS_PROOF', name: 'Aadhaar Card', description: 'UIDAI Aadhaar Card with permanent address proof' },
+  ],
   INDIVIDUAL: [
     { type: 'GST_CERTIFICATE', name: 'GST Certificate (Optional)', description: 'GST Registration Certificate (If registered)' },
     { type: 'PAN', name: 'PAN Card', description: 'PAN card of the individual customer' },

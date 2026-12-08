@@ -23,7 +23,9 @@ import {
   Package,
   ShieldCheck,
   ShieldAlert,
+  Plus,
 } from 'lucide-react';
+import { ImportLegacyAccountModal } from '../accounts/ImportLegacyAccountModal';
 
 interface CustomerAccountModalProps {
   isOpen: boolean;
@@ -48,6 +50,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
   const [previewInvoiceId, setPreviewInvoiceId] = useState<string | null>(null);
   const [previewChallanId, setPreviewChallanId] = useState<string | null>(null);
+  const [showLegacyModal, setShowLegacyModal] = useState(false);
 
   const fetchCustomerAccount = async () => {
     if (!customerId) return;
@@ -1148,17 +1151,27 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
         {/* Footer */}
         <div className="p-4 px-6 border-t border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
           {customer ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                navigate(`/quotations?create=1&customerId=${customer.id}`);
-              }}
-              className="crm-btn-primary text-xs inline-flex items-center space-x-1.5 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>+ New Quotation (Repeat Order)</span>
-            </button>
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate(`/quotations?create=1&customerId=${customer.id}`);
+                }}
+                className="crm-btn-primary text-xs inline-flex items-center space-x-1.5 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>+ New Quotation (Repeat Order)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLegacyModal(true)}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Old DC / Inward</span>
+              </button>
+            </div>
           ) : (
             <div />
           )}
@@ -1297,6 +1310,17 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {customer && (
+        <ImportLegacyAccountModal
+          isOpen={showLegacyModal}
+          onClose={() => setShowLegacyModal(false)}
+          onSuccess={() => {
+            fetchCustomerAccount();
+          }}
+          preSelectedCustomer={customer}
+        />
       )}
     </div>
   );

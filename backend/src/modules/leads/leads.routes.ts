@@ -62,6 +62,8 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
 // POST /api/v1/leads
 const createLeadSchema = z.object({
   customerName: z.string().min(2, 'Customer name must be at least 2 characters'),
+  customerType: z.nativeEnum(CustomerType).default(CustomerType.PROPRIETORSHIP),
+  gstin: z.string().optional().or(z.literal('')).nullable(),
   contactPerson: z.string().min(2, 'Contact person must be at least 2 characters'),
   contactPhone: z.string().min(10, 'Contact mobile must be at least 10 digits'),
   contactEmail: z.string().email('Invalid email address').optional().or(z.literal('')).nullable(),
@@ -78,6 +80,9 @@ const createLeadSchema = z.object({
   estimatedTransportCharge: z.number().default(0),
   followUpDate: z.string().optional().or(z.literal('')).nullable(),
   notes: z.string().optional(),
+}).refine((d) => d.customerType !== 'REGISTERED' || (d.gstin && d.gstin.trim().length > 0), {
+  message: 'GSTIN is required when Constitution Type is Registered',
+  path: ['gstin'],
 });
 
 leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
@@ -101,8 +106,9 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
         data: {
           companyId: req.user!.companyId,
           customerCode,
-          customerType: CustomerType.PROPRIETORSHIP,
+          customerType: data.customerType,
           legalName: data.customerName,
+          gstin: data.gstin?.trim() || null,
           contactPerson: data.contactPerson,
           contactPhone: data.contactPhone,
           contactEmail: data.contactEmail || null,
@@ -124,6 +130,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
     const lead = await prisma.lead.create({
       data: {
         ...data,
+        gstin: data.gstin?.trim() || null,
         contactEmail: data.contactEmail || null,
         companyId: req.user!.companyId,
         leadNumber,
@@ -314,9 +321,9 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
         data: {
           companyId: req.user!.companyId,
           customerCode,
-          customerType: data.customerType,
+          customerType: data.customerType || lead.customerType || CustomerType.PROPRIETORSHIP,
           legalName: lead.customerName,
-          gstin: data.gstin,
+          gstin: data.gstin || lead.gstin || null,
           pan: data.pan,
           billingAddress: lead.siteAddress,
           billingCity: lead.siteCity,

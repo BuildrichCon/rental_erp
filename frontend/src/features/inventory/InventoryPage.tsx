@@ -75,10 +75,13 @@ export const InventoryPage: React.FC = () => {
   });
 
   const [adjustStockData, setAdjustStockData] = useState({
-    adjustmentType: 'SET_EXACT' as 'SET_EXACT' | 'ADD' | 'SUBTRACT',
+    adjustmentType: 'SET_EXACT' as 'SET_EXACT' | 'ADD' | 'SUBTRACT' | 'SET_TOTAL',
     quantity: 0,
     reason: '',
   });
+  const [editingTotalId, setEditingTotalId] = useState<string | null>(null);
+  const [editingTotalValue, setEditingTotalValue] = useState<string>('');
+  const [savingTotalId, setSavingTotalId] = useState<string | null>(null);
 
   const [supplierStockData, setSupplierStockData] = useState({
     supplierId: '',
@@ -244,6 +247,40 @@ export const InventoryPage: React.FC = () => {
       quantity: m.ownedAvailable || 0,
       reason: 'Physical yard count verification',
     });
+  };
+
+  const handleSaveInlineTotal = async (m: any) => {
+    const newTotal = parseInt(editingTotalValue, 10);
+    if (isNaN(newTotal) || newTotal < 0) {
+      toast.warning('Please enter a valid non-negative Total Stock number.');
+      return;
+    }
+    const committed = (m.ownedReserved || 0) + (m.ownedRented || 0);
+    if (newTotal < committed) {
+      toast.warning(
+        `Total Stock (${newTotal}) cannot be less than Reserved (${m.ownedReserved || 0}) + On Site (${m.ownedRented || 0}) = ${committed} Nos.`
+      );
+      return;
+    }
+    setSavingTotalId(m.id);
+    try {
+      const res = await apiRequest('/inventory/adjust-stock', {
+        method: 'POST',
+        body: JSON.stringify({
+          materialId: m.id,
+          adjustmentType: 'SET_TOTAL',
+          quantity: newTotal,
+          reason: 'Total stock updated (Owned Available + Reserved + On Site)',
+        }),
+      });
+      toast.success(res.message || `Total stock updated to ${newTotal} Nos`);
+      setEditingTotalId(null);
+      fetchMaterials();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update total stock.');
+    } finally {
+      setSavingTotalId(null);
+    }
   };
 
   const handleAdjustStock = async (e: React.FormEvent) => {
@@ -501,6 +538,12 @@ export const InventoryPage: React.FC = () => {
                     </th>
                     <th className="py-2.5 px-4 text-center">Reserved</th>
                     <th className="py-2.5 px-4 text-center">On Site</th>
+                    <th
+                      className="py-2.5 px-4 text-center bg-blue-50/70 text-blue-900 border-x border-blue-200/80"
+                      title="Combined Owned Stock (Owned Available + Reserved + On Site) — Click to edit"
+                    >
+                      Total Stock
+                    </th>
                     <th className="py-2.5 px-4 text-center bg-amber-50/70 text-amber-900 border-x border-amber-200/80">
                       Supplier Owned
                     </th>
@@ -511,14 +554,14 @@ export const InventoryPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {loading ? (
                     <tr>
-                      <td colSpan={9} className="text-center py-10 text-slate-400">
+                      <td colSpan={10} className="text-center py-10 text-slate-400">
                         <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
                         Loading materials catalog...
                       </td>
                     </tr>
                   ) : filteredMaterials.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="text-center py-12 text-slate-400">
+                      <td colSpan={10} className="text-center py-12 text-slate-400">
                         No materials found matching criteria.
                       </td>
                     </tr>
@@ -564,6 +607,66 @@ export const InventoryPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 text-center font-mono font-medium text-slate-700 tabular-nums">
                           {m.ownedRented}
+                        </td>
+                        <td className="py-3 px-4 text-center bg-blue-50/40 border-x border-blue-200/60 font-mono text-sm tabular-nums">
+                          {(() => {
+                            const totalOwned = (m.ownedAvailable || 0) + (m.ownedReserved || 0) + (m.ownedRented || 0);
+                            if (editingTotalId === m.id) {
+                              return (
+                                <div className="inline-flex items-center space-x-1">
+                                  <input
+                                    type="number"
+                                    min={(m.ownedReserved || 0) + (m.ownedRented || 0)}
+                                    autoFocus
+                                    value={editingTotalValue}
+                                    onChange={(e) => setEditingTotalValue(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSaveInlineTotal(m);
+                                      } else if (e.key === 'Escape') {
+                                        setEditingTotalId(null);
+                                      }
+                                    }}
+                                    className="w-20 px-1.5 py-0.5 text-center text-xs font-mono font-bold border border-blue-400 rounded bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingTotalId === m.id}
+                                    onClick={() => handleSaveInlineTotal(m)}
+                                    className="p-1 rounded bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                                    title="Save Total Stock"
+                                  >
+                                    <Save className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingTotalId(null)}
+                                    className="p-1 rounded border border-slate-200 bg-white text-slate-500 hover:text-slate-700 cursor-pointer"
+                                    title="Cancel"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              );
+                            }
+                            return isStoreOrAdmin ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTotalId(m.id);
+                                  setEditingTotalValue(String(totalOwned));
+                                }}
+                                className="inline-flex items-center space-x-1.5 font-semibold text-blue-900 hover:text-blue-700 group cursor-pointer px-2 py-0.5 rounded hover:bg-blue-100/60 transition-colors"
+                                title="Click to edit Total Stock (Owned Available + Reserved + On Site)"
+                              >
+                                <span>{totalOwned}</span>
+                                <Edit2 className="w-3 h-3 text-blue-500 opacity-60 group-hover:opacity-100 transition-opacity" />
+                              </button>
+                            ) : (
+                              <span className="font-semibold text-blue-900">{totalOwned}</span>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-4 text-center font-medium text-amber-900 bg-amber-50/50 border-x border-amber-200/60 font-mono text-sm tabular-nums">
                           {m.supplierTotal > 0 ? (
@@ -1053,9 +1156,10 @@ export const InventoryPage: React.FC = () => {
             <form onSubmit={handleAdjustStock} className="space-y-3.5 text-xs">
               <div>
                 <label className="crm-label font-medium text-slate-600 mb-1.5 block">Adjustment mode</label>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
-                    { id: 'SET_EXACT', label: 'Set exact count' },
+                    { id: 'SET_TOTAL', label: 'Set total stock' },
+                    { id: 'SET_EXACT', label: 'Set available' },
                     { id: 'ADD', label: 'Add (+) to yard' },
                     { id: 'SUBTRACT', label: 'Deduct (-) scrapped' },
                   ].map((mode) => (
@@ -1078,7 +1182,11 @@ export const InventoryPage: React.FC = () => {
 
               <div>
                 <label className="crm-label font-medium text-slate-700 mb-1 block">
-                  {adjustStockData.adjustmentType === 'SET_EXACT' ? 'New total available quantity *' : 'Quantity to adjust *'}
+                  {adjustStockData.adjustmentType === 'SET_TOTAL'
+                    ? 'New total combined stock (Available + Reserved + On Site) *'
+                    : adjustStockData.adjustmentType === 'SET_EXACT'
+                    ? 'New total available quantity *'
+                    : 'Quantity to adjust *'}
                 </label>
                 <input
                   type="number"
@@ -1093,8 +1201,10 @@ export const InventoryPage: React.FC = () => {
               {/* Dynamic Live Preview */}
               {(() => {
                 const current = adjustStockMaterial.ownedAvailable || 0;
+                const committed = (adjustStockMaterial.ownedReserved || 0) + (adjustStockMaterial.ownedRented || 0);
                 let calculated = current;
-                if (adjustStockData.adjustmentType === 'SET_EXACT') calculated = adjustStockData.quantity;
+                if (adjustStockData.adjustmentType === 'SET_TOTAL') calculated = Math.max(0, adjustStockData.quantity - committed);
+                else if (adjustStockData.adjustmentType === 'SET_EXACT') calculated = adjustStockData.quantity;
                 else if (adjustStockData.adjustmentType === 'ADD') calculated = current + adjustStockData.quantity;
                 else if (adjustStockData.adjustmentType === 'SUBTRACT') calculated = Math.max(0, current - adjustStockData.quantity);
                 const diff = calculated - current;
