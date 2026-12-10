@@ -7,6 +7,7 @@ import { Role, DocumentVerificationStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
+import { saveUploadIfDataUrl, deleteLocalUploadIfExists } from '../../common/upload-storage.js';
 
 export const documentsRouter = Router();
 
@@ -45,15 +46,24 @@ documentsRouter.post('/upload', authenticate, authorizeRoles(Role.ADMIN, Role.RE
       orderBy: { createdAt: 'desc' },
     });
 
+    const storedFileKey = saveUploadIfDataUrl(
+      data.fileKey,
+      'kyc-documents',
+      `${customer.customerCode}_${data.documentType}_${data.originalName}`
+    ) || data.fileKey;
+
     let doc;
     if (existingDoc) {
+      if (existingDoc.fileKey && existingDoc.fileKey !== storedFileKey) {
+        deleteLocalUploadIfExists(existingDoc.fileKey);
+      }
       doc = await prisma.customerDocument.update({
         where: { id: existingDoc.id },
         data: {
           originalName: data.originalName,
           mimeType: data.mimeType,
           fileSize: data.fileSize,
-          fileKey: data.fileKey,
+          fileKey: storedFileKey,
           verificationStatus: DocumentVerificationStatus.PENDING,
           verifiedByUserId: null,
           verifiedAt: null,
@@ -69,7 +79,7 @@ documentsRouter.post('/upload', authenticate, authorizeRoles(Role.ADMIN, Role.RE
           originalName: data.originalName,
           mimeType: data.mimeType,
           fileSize: data.fileSize,
-          fileKey: data.fileKey,
+          fileKey: storedFileKey,
           verificationStatus: DocumentVerificationStatus.PENDING,
           expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
         },

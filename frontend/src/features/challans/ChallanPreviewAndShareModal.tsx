@@ -182,12 +182,12 @@ ${challanUrl}
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-50/60">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:overflow-visible">
           {activeTab === 'preview' ? (
             /* PREVIEW TAB: Official Challan Sheet (Exact Tally A4 Format) */
-            <div className="max-w-3xl mx-auto">
+            <div className="printable-sheet-container max-w-3xl mx-auto print:max-w-none">
               <div
-                className="bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6 border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
+                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6 border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
                 style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
               >
                 <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Delivery Challan</div>
@@ -220,7 +220,7 @@ ${challanUrl}
                       <div className="p-2 leading-snug">
                         <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
                         <div className="font-bold">{challan.deal?.customer?.legalName}</div>
-                        <div>{challan.deal?.siteAddress || challan.deal?.customer?.shippingAddress || challan.deal?.customer?.billingAddress}</div>
+                        <div>{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.customer?.shippingAddress || challan.deal?.customer?.billingAddress}</div>
                         <div>{challan.deal?.siteCity || challan.deal?.customer?.shippingCity || challan.deal?.customer?.billingCity || 'Pune'}</div>
                         <div className="grid grid-cols-[90px_1fr]">
                           <span>GSTIN/UIN</span>
@@ -264,11 +264,17 @@ ${challanUrl}
                       <div className="grid grid-cols-2 border-b border-slate-800">
                         <div className="p-1.5 border-r border-slate-800">
                           <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
-                          <div className="font-bold">{challan.deal?.dealNumber || ''}</div>
+                          <div className="font-bold">{challan.poNumber || challan.deal?.poNumber || challan.deal?.dealNumber || ''}</div>
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Dated</div>
-                          <div className="font-bold">{challan.deal?.createdAt ? new Date(challan.deal.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-') : ''}</div>
+                          <div className="font-bold">
+                            {(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
+                              ? new Date(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
+                                  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
+                                  .replace(/ /g, '-')
+                              : ''}
+                          </div>
                         </div>
                       </div>
 
@@ -290,7 +296,7 @@ ${challanUrl}
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Destination</div>
-                          <div className="font-bold">{challan.deal?.siteAddress || challan.deal?.siteCity || ''}</div>
+                          <div className="font-bold">{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.siteCity || ''}</div>
                         </div>
                       </div>
 
@@ -306,10 +312,9 @@ ${challanUrl}
                     <thead>
                       <tr className="border-b border-slate-800 text-center font-normal">
                         <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
-                        <th className="p-1.5 border-r border-slate-800">Description of<br />Goods / Materials</th>
-                        <th className="p-1.5 border-r border-slate-800 w-24">HSN/SAC</th>
-                        <th className="p-1.5 border-r border-slate-800 w-24">Quantity</th>
-                        <th className="p-1.5 w-32">Condition / Remarks</th>
+                        <th className="p-1.5 border-r border-slate-800 text-left">Description of<br />Goods / Materials</th>
+                        <th className="p-1.5 border-r border-slate-800 w-24 text-right">Quantity</th>
+                        <th className="p-1.5 w-36 text-left">Remark</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -320,13 +325,15 @@ ${challanUrl}
                             <div className="font-bold">{item.material?.name}</div>
                             {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
                           </td>
-                          <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.hsnCode || '995457'}</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.dispatchedQty} {item.material?.uom || 'Nos'}</td>
-                          <td className="p-1.5 text-center">{item.condition || 'Good Condition'}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">
+                            {Number(item.quantity ?? item.dispatchedQty ?? 0)} {item.material?.uom || item.uom || 'Nos'}
+                          </td>
+                          <td className="p-1.5 text-left text-[10px] text-slate-700">
+                            {item.remarks && !/^good condition$/i.test(item.remarks.trim()) ? item.remarks : ''}
+                          </td>
                         </tr>
                       ))}
-                      <tr className="h-16">
-                        <td className="border-r border-slate-800"></td>
+                      <tr className="h-8">
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
@@ -335,9 +342,8 @@ ${challanUrl}
                       <tr className="border-t border-b border-slate-800 font-bold">
                         <td className="p-1.5 border-r border-slate-800"></td>
                         <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
-                        <td className="p-1.5 border-r border-slate-800"></td>
                         <td className="p-1.5 border-r border-slate-800 text-right">
-                          {challan.items?.reduce((sum: number, it: any) => sum + Number(it.dispatchedQty || 0), 0)} Nos
+                          {challan.items?.reduce((sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0), 0)} Nos
                         </td>
                         <td className="p-1.5 text-center text-[10px] font-bold">RETURNABLE MATERIAL</td>
                       </tr>

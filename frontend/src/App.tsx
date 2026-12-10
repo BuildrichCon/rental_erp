@@ -132,7 +132,7 @@ export default function App() {
               <Route
                 path="company-accounts"
                 element={
-                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD', 'ACCOUNTS']}>
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS']}>
                     <CompanyAccountsPage />
                   </RoleRoute>
                 }

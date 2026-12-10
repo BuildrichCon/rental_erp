@@ -133,6 +133,11 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
       const deal = res.deal;
       setSelectedDeal(deal);
 
+      setPoNumber(deal.poNumber || '');
+      setPoDate(deal.poDate ? new Date(deal.poDate).toISOString().split('T')[0] : '');
+      setSameAsCompanyAddress(false);
+      setDeliveryAddress(deal.siteAddress || deal.customer?.shippingAddress || deal.customer?.billingAddress || '');
+
       if (deal.transportResponsibility) {
         setTransportResponsibility(deal.transportResponsibility);
       }
@@ -160,7 +165,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
           availableQty: available,
           dispatchQty: remaining > 0 ? remaining : 0,
           ownership: item.ownership || 'OWNED',
-          remarks: 'Good condition',
+          remarks: '',
         };
       });
 
@@ -670,7 +675,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                             type="text"
                             value={item.remarks}
                             onChange={(e) => handleRemarksChange(idx, e.target.value)}
-                            placeholder="e.g. good condition"
+                            placeholder="Optional remark"
                             className="w-full p-1.5 text-[11px] border border-slate-200 rounded-lg bg-white"
                           />
                         </td>

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, resolveFileUrl } from '../../lib/api';
 import {
   CreditCard,
   Plus,
@@ -962,7 +962,7 @@ export const ChequesPdcTrackerModal: React.FC<{
                             type="button"
                             onClick={() =>
                               setViewingPhoto({
-                                url: c.fileKey!,
+                                url: resolveFileUrl(c.fileKey),
                                 chequeNumber: c.chequeNumber,
                                 bankName: c.bankName,
                                 customerName: c.customer.legalName,

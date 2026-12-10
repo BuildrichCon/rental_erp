@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
 import {
   Printer,
   Eye,
@@ -309,12 +309,31 @@ export const DeliveryChallansPage: React.FC = () => {
                         </span>
                         {c.stampedCopyUrl && (
                           <button
-                            onClick={() => setViewingDocUrl(c.stampedCopyUrl)}
+                            onClick={() => setViewingDocUrl(resolveFileUrl(c.stampedCopyUrl))}
                             className="flex items-center space-x-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 mt-1 transition-colors cursor-pointer"
                             title="View client stamped & signed delivery copy"
                           >
                             <FileCheck className="w-3 h-3 text-emerald-600" />
                             <span>View Signed Copy 📄</span>
+                          </button>
+                        )}
+                        {isStoreUser && c.ackStatus === 'STAMPED_COPY_RECEIVED' && (
+                          <button
+                            onClick={() => {
+                              setAckModalChallan(c);
+                              setUploadedFile(null);
+                              setAckFormData({
+                                ackStatus: 'STAMPED_COPY_RECEIVED',
+                                customerSignName: c.customerSignName || '',
+                                stampedCopyUrl: c.stampedCopyUrl || '',
+                                dispatchEmailSent: c.dispatchEmailSent ?? true,
+                              });
+                            }}
+                            className="flex items-center space-x-1 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 mt-1 transition-colors cursor-pointer"
+                            title="Re-upload signed & stamped DC copy"
+                          >
+                            <UploadCloud className="w-3 h-3 text-slate-500" />
+                            <span>Re-upload Stamped</span>
                           </button>
                         )}
                         {c.dispatchEmailSent && (
@@ -418,8 +437,12 @@ export const DeliveryChallansPage: React.FC = () => {
 
       {/* Delivery Challan Document Modal / Print Layout */}
       {selectedChallan && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[95vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+        <div
+          className={`fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto print:static print:inset-auto print:block print:bg-white print:p-0 ${
+            shareModalChallan ? 'no-print' : ''
+          }`}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[95vh] overflow-y-auto p-6 border border-slate-200 animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:rounded-none print:max-w-none print:max-h-none print:overflow-visible print:p-0 print:bg-white">
             {/* Modal Controls */}
             <div className="flex justify-between items-center pb-4 mb-4 border-b border-slate-200 no-print">
               <span className="text-sm font-bold text-slate-800">Print Preview: {selectedChallan.challanNumber}</span>
@@ -500,7 +523,7 @@ export const DeliveryChallansPage: React.FC = () => {
                       <div className="p-2 leading-snug">
                         <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
                         <div className="font-bold">{selectedChallan.deal?.customer?.legalName}</div>
-                        <div>{selectedChallan.deal?.siteAddress || selectedChallan.deal?.customer?.shippingAddress || selectedChallan.deal?.customer?.billingAddress}</div>
+                        <div>{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.customer?.shippingAddress || selectedChallan.deal?.customer?.billingAddress}</div>
                         <div>{selectedChallan.deal?.siteCity || selectedChallan.deal?.customer?.shippingCity || selectedChallan.deal?.customer?.billingCity || 'Pune'}</div>
                         <div className="grid grid-cols-[90px_1fr]">
                           <span>GSTIN/UIN</span>
@@ -544,11 +567,17 @@ export const DeliveryChallansPage: React.FC = () => {
                       <div className="grid grid-cols-2 border-b border-slate-800">
                         <div className="p-1.5 border-r border-slate-800">
                           <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
-                          <div className="font-bold">{selectedChallan.deal?.dealNumber || ''}</div>
+                          <div className="font-bold">{selectedChallan.poNumber || selectedChallan.deal?.poNumber || selectedChallan.deal?.dealNumber || ''}</div>
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Dated</div>
-                          <div className="font-bold">{selectedChallan.deal?.createdAt ? new Date(selectedChallan.deal.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-') : ''}</div>
+                          <div className="font-bold">
+                            {(selectedChallan.poDate || selectedChallan.deal?.poDate || selectedChallan.deal?.createdAt)
+                              ? new Date(selectedChallan.poDate || selectedChallan.deal?.poDate || selectedChallan.deal?.createdAt)
+                                  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
+                                  .replace(/ /g, '-')
+                              : ''}
+                          </div>
                         </div>
                       </div>
 
@@ -570,7 +599,7 @@ export const DeliveryChallansPage: React.FC = () => {
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Destination</div>
-                          <div className="font-bold">{selectedChallan.deal?.siteAddress || selectedChallan.deal?.siteCity || ''}</div>
+                          <div className="font-bold">{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.siteCity || ''}</div>
                         </div>
                       </div>
 
@@ -586,10 +615,9 @@ export const DeliveryChallansPage: React.FC = () => {
                     <thead>
                       <tr className="border-b border-slate-800 text-center font-normal">
                         <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
-                        <th className="p-1.5 border-r border-slate-800">Description of<br />Goods / Materials</th>
-                        <th className="p-1.5 border-r border-slate-800 w-24">HSN/SAC</th>
-                        <th className="p-1.5 border-r border-slate-800 w-24">Quantity</th>
-                        <th className="p-1.5 w-32">Condition / Remarks</th>
+                        <th className="p-1.5 border-r border-slate-800 text-left">Description of<br />Goods / Materials</th>
+                        <th className="p-1.5 border-r border-slate-800 w-24 text-right">Quantity</th>
+                        <th className="p-1.5 w-36 text-left">Remark</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -600,13 +628,15 @@ export const DeliveryChallansPage: React.FC = () => {
                             <div className="font-bold">{item.material?.name}</div>
                             {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
                           </td>
-                          <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.hsnCode || '995457'}</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.dispatchedQty} {item.material?.uom || 'Nos'}</td>
-                          <td className="p-1.5 text-center">{item.condition || 'Good Condition'}</td>
+                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">
+                            {Number(item.quantity ?? item.dispatchedQty ?? 0)} {item.material?.uom || item.uom || 'Nos'}
+                          </td>
+                          <td className="p-1.5 text-left text-[10px] text-slate-700">
+                            {item.remarks && !/^good condition$/i.test(item.remarks.trim()) ? item.remarks : ''}
+                          </td>
                         </tr>
                       ))}
-                      <tr className="h-24">
-                        <td className="border-r border-slate-800"></td>
+                      <tr className="h-10">
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
@@ -615,9 +645,8 @@ export const DeliveryChallansPage: React.FC = () => {
                       <tr className="border-t border-b border-slate-800 font-bold">
                         <td className="p-1.5 border-r border-slate-800"></td>
                         <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
-                        <td className="p-1.5 border-r border-slate-800"></td>
                         <td className="p-1.5 border-r border-slate-800 text-right">
-                          {selectedChallan.items?.reduce((sum: number, it: any) => sum + Number(it.dispatchedQty || 0), 0)} Nos
+                          {selectedChallan.items?.reduce((sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0), 0)} Nos
                         </td>
                         <td className="p-1.5 text-center text-[10px] font-bold">RETURNABLE MATERIAL</td>
                       </tr>

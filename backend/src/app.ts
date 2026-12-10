@@ -1,5 +1,7 @@
 import express from 'express';
+import fs from 'fs';
 import cors from 'cors';
+import { UPLOADS_DIR } from './common/upload-storage.js';
 import { errorHandler } from './common/errors.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { companiesRouter } from './modules/companies/companies.routes.js';
@@ -59,8 +61,13 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+// Ensure uploads directory exists and serve uploaded documents
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+app.use('/uploads', express.static(UPLOADS_DIR));
+app.use('/api/v1/uploads', express.static(UPLOADS_DIR));
 
 // Health check
 app.get('/health', (req, res) => {

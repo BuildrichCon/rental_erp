@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
   X,
@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Plus,
+  Upload,
 } from 'lucide-react';
 import { ImportLegacyAccountModal } from '../accounts/ImportLegacyAccountModal';
 
@@ -64,6 +65,70 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleReuploadKyc = (documentType: string, file: File) => {
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Only PDF documents and Images (.pdf, .jpg, .png, .webp) are allowed');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File size must not exceed 10MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await apiRequest('/documents/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            customerId,
+            documentType,
+            originalName: file.name,
+            mimeType: file.type,
+            fileSize: file.size,
+            fileKey: reader.result as string,
+          }),
+        });
+        toast.success(`${documentType.replace(/_/g, ' ')} re-uploaded successfully!`);
+        fetchCustomerAccount();
+      } catch (err: any) {
+        toast.error(err.message || 'Failed to re-upload document');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleReuploadDcStamped = (challan: any, file: File) => {
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Only PDF documents and Images (.pdf, .jpg, .png, .webp) are allowed');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File size must not exceed 10MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await apiRequest(`/delivery-challans/${challan.id}/acknowledge`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ackStatus: 'STAMPED_COPY_RECEIVED',
+            customerSignName: challan.customerSignName || 'Client Authorized Signatory',
+            stampedCopyUrl: reader.result as string,
+            dispatchEmailSent: challan.dispatchEmailSent ?? true,
+          }),
+        });
+        toast.success(`Signed copy for ${challan.challanNumber} uploaded!`);
+        fetchCustomerAccount();
+      } catch (err: any) {
+        toast.error(err.message || 'Failed to upload signed DC copy');
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   useEffect(() => {
@@ -481,6 +546,20 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                                     <span>View document</span>
                                   </button>
                                 )}
+                                <label className="inline-flex items-center space-x-1 px-2.5 py-1 rounded text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
+                                  <Upload className="w-3 h-3 text-slate-600" />
+                                  <span>{doc.fileKey ? 'Re-upload' : 'Upload'}</span>
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) handleReuploadKyc(doc.documentType, file);
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
                               </div>
                             </div>
                           );
@@ -625,6 +704,23 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                                         <span>Signed Copy</span>
                                       </button>
                                     )}
+                                    <label
+                                      className="inline-flex items-center space-x-1 px-2 py-1 rounded text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                                      title={dc.stampedCopyUrl ? 'Re-upload stamped copy' : 'Upload stamped copy'}
+                                    >
+                                      <Upload className="w-3 h-3 text-slate-600" />
+                                      <span>{dc.stampedCopyUrl ? 'Re-upload' : 'Upload Signed'}</span>
+                                      <input
+                                        type="file"
+                                        className="hidden"
+                                        accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                        onChange={(e) => {
+                                          const file = e.target.files?.[0];
+                                          if (file) handleReuploadDcStamped(dc, file);
+                                          e.target.value = '';
+                                        }}
+                                      />
+                                    </label>
                                     <button
                                       type="button"
                                       onClick={() => setPreviewChallanId(dc.id)}
@@ -1206,20 +1302,26 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
               </button>
             </div>
             <div className="p-4 overflow-y-auto flex-1 flex items-center justify-center bg-slate-100 min-h-[420px]">
-              {previewDoc.fileKey?.startsWith('data:image') ||
-              previewDoc.originalName?.match(/\.(jpeg|jpg|png|webp)$/i) ? (
-                <img
-                  src={previewDoc.fileKey}
-                  alt={previewDoc.originalName || 'Document'}
-                  className="max-h-[75vh] max-w-full rounded-md object-contain shadow-sm border border-slate-200 bg-white"
-                />
-              ) : (
-                <iframe
-                  src={previewDoc.fileKey}
-                  title={previewDoc.originalName || 'Document preview'}
-                  className="w-full h-[75vh] rounded-md border border-slate-200 bg-white"
-                />
-              )}
+              {(() => {
+                const resolvedUrl = resolveFileUrl(previewDoc.fileKey);
+                const isImg =
+                  resolvedUrl.startsWith('data:image') ||
+                  /\.(jpeg|jpg|png|webp|gif)(\?|$)/i.test(resolvedUrl) ||
+                  (previewDoc.originalName?.match(/\.(jpeg|jpg|png|webp)$/i) && !resolvedUrl.endsWith('.pdf'));
+                return isImg ? (
+                  <img
+                    src={resolvedUrl}
+                    alt={previewDoc.originalName || 'Document'}
+                    className="max-h-[75vh] max-w-full rounded-md object-contain shadow-sm border border-slate-200 bg-white"
+                  />
+                ) : (
+                  <iframe
+                    src={resolvedUrl}
+                    title={previewDoc.originalName || 'Document preview'}
+                    className="w-full h-[75vh] rounded-md border border-slate-200 bg-white"
+                  />
+                );
+              })()}
             </div>
             <div className="p-3 px-5 border-t border-slate-200 bg-white flex justify-end">
               <button

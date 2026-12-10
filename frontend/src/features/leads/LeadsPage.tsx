@@ -76,6 +76,8 @@ export const LeadsPage: React.FC = () => {
     customerName: '',
     customerType: 'PROPRIETORSHIP',
     gstin: '',
+    poNumber: '',
+    poDate: '',
     contactPerson: '',
     contactPhone: '',
     contactEmail: '',
@@ -109,6 +111,8 @@ export const LeadsPage: React.FC = () => {
       customerName: '',
       customerType: 'PROPRIETORSHIP',
       gstin: '',
+      poNumber: '',
+      poDate: '',
       contactPerson: '',
       contactPhone: '',
       contactEmail: '',
@@ -317,11 +321,19 @@ export const LeadsPage: React.FC = () => {
     }
 
     try {
+      const companyAddr = formData.siteAddress?.trim() || '';
+      const siteDeliveryAddr = (formData as any).sameAsCompanyAddress
+        ? companyAddr
+        : ((formData as any).deliveryAddress?.trim() || companyAddr);
+
       const payload = {
         ...formData,
         gstin: formData.gstin?.trim() || undefined,
+        poNumber: formData.poNumber?.trim() || undefined,
+        poDate: formData.poDate || undefined,
         contactEmail: formData.contactEmail?.trim() || undefined,
-        siteAddress: formData.siteAddress?.trim(),
+        billingAddress: companyAddr,
+        siteAddress: siteDeliveryAddr,
         requestedMaterialsJson: createReqItems.length > 0 ? JSON.stringify(createReqItems) : undefined,
       };
 
@@ -336,6 +348,8 @@ export const LeadsPage: React.FC = () => {
         customerName: '',
         customerType: 'PROPRIETORSHIP',
         gstin: '',
+        poNumber: '',
+        poDate: '',
         contactPerson: '',
         contactPhone: '',
         contactEmail: '',
@@ -486,7 +500,11 @@ export const LeadsPage: React.FC = () => {
       contactPerson: comp.contactPerson || prev.contactPerson,
       contactPhone: comp.contactPhone || prev.contactPhone,
       contactEmail: comp.contactEmail || prev.contactEmail,
-      siteAddress: comp.shippingAddress || comp.billingAddress || prev.siteAddress,
+      siteAddress: comp.billingAddress || prev.siteAddress,
+      deliveryAddress:
+        comp.shippingAddress && comp.shippingAddress !== comp.billingAddress
+          ? comp.shippingAddress
+          : (prev as any).deliveryAddress || '',
       siteCity: comp.billingCity || prev.siteCity || 'Pune',
       siteState: comp.billingState || prev.siteState || 'Maharashtra',
       siteStateCode: comp.billingStateCode || prev.siteStateCode || '27',
@@ -1020,6 +1038,27 @@ export const LeadsPage: React.FC = () => {
                       className={`crm-control font-mono ${formErrors.gstin ? 'crm-control-error' : ''}`}
                     />
                     {formErrors.gstin && <p className="crm-err">{formErrors.gstin}</p>}
+                  </div>
+
+                  <div>
+                    <label className="crm-label">Buyer&apos;s Order / PO No. (Optional)</label>
+                    <input
+                      type="text"
+                      value={formData.poNumber}
+                      onChange={(e) => handleFieldChange('poNumber', e.target.value)}
+                      placeholder="e.g. PO-2026-105"
+                      className="crm-control font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="crm-label">PO Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={formData.poDate}
+                      onChange={(e) => handleFieldChange('poDate', e.target.value)}
+                      className="crm-control bg-white"
+                    />
                   </div>
 
                   <div className="col-span-1 md:col-span-2 space-y-2">

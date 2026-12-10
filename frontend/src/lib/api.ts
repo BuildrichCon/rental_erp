@@ -1,5 +1,23 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
+export function resolveFileUrl(fileKey?: string | null): string {
+  if (!fileKey) return '';
+  if (
+    fileKey.startsWith('data:') ||
+    fileKey.startsWith('blob:') ||
+    fileKey.startsWith('http://') ||
+    fileKey.startsWith('https://')
+  ) {
+    return fileKey;
+  }
+  if (API_BASE.startsWith('http://') || API_BASE.startsWith('https://')) {
+    const origin = API_BASE.replace(/\/api\/v1\/?$/, '');
+    if (fileKey.startsWith('/')) return `${origin}${fileKey}`;
+    return `${origin}/api/v1/uploads/${fileKey}`;
+  }
+  return fileKey;
+}
+
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestInit = {}

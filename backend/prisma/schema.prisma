@@ -318,6 +318,8 @@ model Lead {
   customerName             String
   customerType             CustomerType            @default(PROPRIETORSHIP)
   gstin                    String?
+  poNumber                 String?
+  poDate                   DateTime?
   contactPerson            String
   contactPhone             String
   contactEmail             String?
@@ -547,6 +549,8 @@ model RentalDeal {
   companyId                 String
   customerId                String
   dealNumber                String
+  poNumber                  String?
+  poDate                    DateTime?
   status                    DealStatus                @default(DRAFT)
   siteAddress               String
   siteCity                  String

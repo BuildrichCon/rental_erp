@@ -4,6 +4,7 @@ import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { saveUploadIfDataUrl, deleteLocalUploadIfExists } from '../../common/upload-storage.js';
 
 const router = Router();
 
@@ -95,6 +96,10 @@ router.post(
       const chequeNumber = data.chequeNumber?.trim() || `CHQ-${Date.now().toString().slice(-6)}`;
       const bankName = data.bankName?.trim() || (hasPhoto ? 'Bank (From Cheque Photo)' : 'Bank Details');
 
+      const storedFileKey = data.fileKey
+        ? saveUploadIfDataUrl(data.fileKey, 'cheques', `cheque_${chequeNumber}`) || data.fileKey
+        : null;
+
       const cheque = await prisma.customerCheque.create({
         data: {
           companyId,
@@ -108,7 +113,7 @@ router.post(
           accountHolderName: data.accountHolderName || null,
           isStampedAndSigned: data.isStampedAndSigned,
           notes: data.notes || null,
-          fileKey: data.fileKey || null,
+          fileKey: storedFileKey,
           receivedByUserId: req.user!.id,
         },
         include: {
@@ -190,7 +195,15 @@ router.patch(
       if (data.accountHolderName !== undefined) updateData.accountHolderName = data.accountHolderName?.trim() || null;
       if (data.isStampedAndSigned !== undefined) updateData.isStampedAndSigned = data.isStampedAndSigned;
       if (data.notes !== undefined) updateData.notes = data.notes?.trim() || null;
-      if (data.fileKey !== undefined) updateData.fileKey = data.fileKey || null;
+      if (data.fileKey !== undefined) {
+        const storedFileKey = data.fileKey
+          ? saveUploadIfDataUrl(data.fileKey, 'cheques', `cheque_${existing.chequeNumber}`) || data.fileKey
+          : null;
+        if (existing.fileKey && existing.fileKey !== storedFileKey) {
+          deleteLocalUploadIfExists(existing.fileKey);
+        }
+        updateData.fileKey = storedFileKey;
+      }
 
       const updated = await prisma.customerCheque.update({
         where: { id: existing.id },

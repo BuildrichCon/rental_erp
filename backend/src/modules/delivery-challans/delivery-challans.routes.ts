@@ -8,6 +8,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus, TransportResponsibility } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { saveUploadIfDataUrl, deleteLocalUploadIfExists } from '../../common/upload-storage.js';
 
 export const deliveryChallansRouter = Router();
 
@@ -297,12 +298,24 @@ deliveryChallansRouter.patch('/:id/acknowledge', authenticate, authorizeRoles(Ro
 
     if (!existing) throw new AppError('Delivery challan not found', 404);
 
+    const storedStampedUrl = data.stampedCopyUrl
+      ? saveUploadIfDataUrl(
+          data.stampedCopyUrl,
+          'stamped-challans',
+          `stamped_${existing.challanNumber}`
+        ) || data.stampedCopyUrl
+      : undefined;
+
+    if (storedStampedUrl && existing.stampedCopyUrl && existing.stampedCopyUrl !== storedStampedUrl) {
+      deleteLocalUploadIfExists(existing.stampedCopyUrl);
+    }
+
     const updated = await prisma.deliveryChallan.update({
       where: { id },
       data: {
         ackStatus: data.ackStatus,
         customerSignName: data.customerSignName || existing.customerSignName,
-        stampedCopyUrl: data.stampedCopyUrl || existing.stampedCopyUrl,
+        stampedCopyUrl: storedStampedUrl || existing.stampedCopyUrl,
         dispatchEmailSent: data.dispatchEmailSent,
       },
     });

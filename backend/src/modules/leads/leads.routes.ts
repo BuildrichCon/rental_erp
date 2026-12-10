@@ -64,10 +64,13 @@ const createLeadSchema = z.object({
   customerName: z.string().min(2, 'Customer name must be at least 2 characters'),
   customerType: z.nativeEnum(CustomerType).default(CustomerType.PROPRIETORSHIP),
   gstin: z.string().optional().or(z.literal('')).nullable(),
+  poNumber: z.string().optional().or(z.literal('')).nullable(),
+  poDate: z.string().optional().or(z.literal('')).nullable(),
   contactPerson: z.string().min(2, 'Contact person must be at least 2 characters'),
   contactPhone: z.string().min(10, 'Contact mobile must be at least 10 digits'),
   contactEmail: z.string().email('Invalid email address').optional().or(z.literal('')).nullable(),
   siteAddress: z.string().min(1, 'Site address is required'),
+  billingAddress: z.string().optional().or(z.literal('')).nullable(),
   siteCity: z.string().default('Pune'),
   siteState: z.string().default('Maharashtra'),
   siteStateCode: z.string().default('27'),
@@ -112,7 +115,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
           contactPerson: data.contactPerson,
           contactPhone: data.contactPhone,
           contactEmail: data.contactEmail || null,
-          billingAddress: data.siteAddress,
+          billingAddress: data.billingAddress?.trim() || data.siteAddress,
           billingCity: data.siteCity || 'Pune',
           billingState: data.siteState || 'Maharashtra',
           billingStateCode: data.siteStateCode || '27',
@@ -127,10 +130,13 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
       });
     }
 
+    const { billingAddress: _billingAddress, ...leadCreateData } = data;
     const lead = await prisma.lead.create({
       data: {
-        ...data,
+        ...leadCreateData,
         gstin: data.gstin?.trim() || null,
+        poNumber: data.poNumber?.trim() || null,
+        poDate: data.poDate ? new Date(data.poDate) : null,
         contactEmail: data.contactEmail || null,
         companyId: req.user!.companyId,
         leadNumber,
@@ -396,6 +402,8 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
           companyId: req.user!.companyId,
           customerId: customer.id,
           dealNumber,
+          poNumber: lead.poNumber || null,
+          poDate: lead.poDate || null,
           status: DealStatus.DRAFT,
           siteAddress: lead.siteAddress,
           siteCity: lead.siteCity || 'Pune',

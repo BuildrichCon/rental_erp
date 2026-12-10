@@ -1096,35 +1096,63 @@ textarea {
 
 @media print {
   @page {
-    size: auto;
-    margin: 8mm 6mm 8mm 6mm;
+    size: A4 portrait;
+    margin: 10mm;
   }
-  body {
-    background: white !important;
-    color: black !important;
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .no-print, nav, aside, header {
+  .no-print,
+  nav,
+  aside,
+  header {
     display: none !important;
   }
   .print-only {
     display: block !important;
   }
   /* Prevent scrollbars and clipping in print */
-  .overflow-x-auto, .overflow-y-auto, .overflow-auto, .overflow-hidden {
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .overflow-auto,
+  .overflow-hidden {
     overflow: visible !important;
   }
+  .fixed.bg-slate-900\/60,
   .fixed.bg-black\/60,
   .fixed.bg-black\/50 {
     position: static !important;
-    background: transparent !important;
+    background: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     display: block !important;
+    inset: auto !important;
   }
+  .printable-sheet-container {
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+  .printable-sheet {
+    min-width: 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
+
 /* ==========================================================================
    PRINTABLE SHEET & DOCUMENT PREVIEW RESPONSIVENESS
    Ensures quotation, invoice, and delivery challan previews are responsive
@@ -1149,17 +1177,4 @@ textarea {
   .printable-sheet {
     min-width: 760px;
   }
-}
-
-@media print {
-  .printable-sheet-container {
-    overflow: visible !important;
-    padding: 0 !important;
-  }
-  .printable-sheet {
-    min-width: 100% !important;
-    box-shadow: none !important;
-    border-width: 2px !important;
-  }
-}
 }

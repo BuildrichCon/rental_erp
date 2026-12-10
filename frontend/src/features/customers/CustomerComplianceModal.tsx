@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import {
@@ -527,7 +527,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
               <div className="flex items-center space-x-2">
                 {previewDoc.fileKey && (
                   <a
-                    href={previewDoc.fileKey}
+                    href={resolveFileUrl(previewDoc.fileKey)}
                     download={previewDoc.originalName}
                     target="_blank"
                     rel="noreferrer"
@@ -548,28 +548,49 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
             </div>
 
             <div className="flex-1 overflow-auto p-4 bg-slate-900/90 flex items-center justify-center min-h-[460px]">
-              {previewDoc.fileKey?.startsWith('data:image/svg+xml') ? (
-                <div
-                  className="max-h-[72vh] w-auto max-w-full overflow-auto bg-white rounded-lg shadow-2xl p-2 border border-slate-700"
-                  dangerouslySetInnerHTML={{
-                    __html: decodeURIComponent(previewDoc.fileKey.replace(/^data:image\/svg\+xml;utf8,/, ''))
-                  }}
-                />
-              ) : previewDoc.fileKey?.startsWith('data:image/') || previewDoc.fileKey?.startsWith('http') || previewDoc.fileKey?.startsWith('blob:') ? (
-                <div className="flex flex-col items-center justify-center max-w-full">
-                  <img
-                    src={previewDoc.fileKey}
-                    alt={previewDoc.originalName}
-                    className="max-h-[70vh] w-auto max-w-full object-contain rounded-lg shadow-2xl border border-slate-700 bg-white"
-                  />
-                </div>
-              ) : previewDoc.fileKey?.startsWith('data:application/pdf') ? (
-                <iframe
-                  src={previewDoc.fileKey}
-                  title={previewDoc.originalName}
-                  className="w-full h-[70vh] rounded-lg border border-slate-700 bg-white"
-                />
-              ) : (
+              {(() => {
+                const resolvedUrl = resolveFileUrl(previewDoc.fileKey);
+                if (resolvedUrl.startsWith('data:image/svg+xml')) {
+                  return (
+                    <div
+                      className="max-h-[72vh] w-auto max-w-full overflow-auto bg-white rounded-lg shadow-2xl p-2 border border-slate-700"
+                      dangerouslySetInnerHTML={{
+                        __html: decodeURIComponent(resolvedUrl.replace(/^data:image\/svg\+xml;utf8,/, ''))
+                      }}
+                    />
+                  );
+                }
+                if (
+                  resolvedUrl.startsWith('data:image/') ||
+                  resolvedUrl.startsWith('blob:') ||
+                  /\.(png|jpe?g|webp|gif)(\?|$)/i.test(resolvedUrl)
+                ) {
+                  return (
+                    <div className="flex flex-col items-center justify-center max-w-full">
+                      <img
+                        src={resolvedUrl}
+                        alt={previewDoc.originalName}
+                        className="max-h-[70vh] w-auto max-w-full object-contain rounded-lg shadow-2xl border border-slate-700 bg-white"
+                      />
+                    </div>
+                  );
+                }
+                if (
+                  resolvedUrl.startsWith('data:application/pdf') ||
+                  /\.pdf(\?|$)/i.test(resolvedUrl) ||
+                  resolvedUrl.startsWith('http') ||
+                  resolvedUrl.startsWith('/api/v1/uploads/')
+                ) {
+                  return (
+                    <iframe
+                      src={resolvedUrl}
+                      title={previewDoc.originalName}
+                      className="w-full h-[70vh] rounded-lg border border-slate-700 bg-white"
+                    />
+                  );
+                }
+                return null;
+              })() || (
                 /* Fallback Realistic Visual Certificate Representation if only a filename/path reference is stored */
                 <div className="bg-white rounded-xl shadow-2xl p-8 max-w-lg w-full text-slate-800 border-2 border-slate-200 relative overflow-hidden">
                   {/* Decorative Header */}

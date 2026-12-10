@@ -390,7 +390,7 @@ const importLegacySchema = z.object({
 customersRouter.post(
   '/import-legacy',
   authenticate,
-  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE),
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE, Role.ACCOUNTS),
   async (req, res, next) => {
     try {
       const data = importLegacySchema.parse(req.body);
