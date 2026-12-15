@@ -14,6 +14,7 @@ import {
   Eye,
   Download,
   Building,
+  Calendar,
 } from 'lucide-react';
 
 interface CustomerComplianceModalProps {
@@ -35,6 +36,24 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
   const [rejectDocId, setRejectDocId] = useState<string | null>(null);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
+  const [followUpsByType, setFollowUpsByType] = useState<Record<string, any>>({});
+  const [editingFollowUpType, setEditingFollowUpType] = useState<string | null>(null);
+  const [followUpDate, setFollowUpDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [followUpNotes, setFollowUpNotes] = useState('');
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
+
+  const fetchDocFollowUps = () => {
+    if (!customerId) return;
+    apiRequest(`/documents/follow-ups?customerId=${customerId}`)
+      .then((res) => {
+        const map: Record<string, any> = {};
+        for (const f of res.followUps || []) {
+          map[f.documentType] = f;
+        }
+        setFollowUpsByType(map);
+      })
+      .catch(() => {});
+  };
 
   // Load customer compliance details
   const fetchCompliance = () => {
@@ -43,6 +62,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
     apiRequest(`/customers/${customerId}`)
       .then((res) => {
         setCustomerDetail(res);
+        fetchDocFollowUps();
       })
       .catch((err) => {
         console.error(err);
@@ -152,6 +172,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
           }),
         });
         toast.success(`${documentType.replace(/_/g, ' ')} uploaded successfully!`);
+        window.dispatchEvent(new Event('buildrich_refresh_alerts'));
         fetchCompliance();
         if (onUpdated) onUpdated();
       } catch (err: any) {
@@ -479,8 +500,85 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
                                   }}
                                 />
                               </label>
+
+                              {!isVerified && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const existingFu = followUpsByType[item.type];
+                                    setEditingFollowUpType(editingFollowUpType === item.type ? null : item.type);
+                                    setFollowUpDate(
+                                      existingFu?.followUpDate
+                                        ? new Date(existingFu.followUpDate).toISOString().split('T')[0]
+                                        : new Date().toISOString().split('T')[0]
+                                    );
+                                    setFollowUpNotes(existingFu?.notes || `Follow up for ${item.name}`);
+                                  }}
+                                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border flex items-center space-x-1 cursor-pointer transition-colors ${
+                                    followUpsByType[item.type]
+                                      ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                                  title="Schedule document follow-up alert"
+                                >
+                                  <Calendar className="w-3.5 h-3.5" />
+                                  <span>
+                                    {followUpsByType[item.type]
+                                      ? `Due ${new Date(followUpsByType[item.type].followUpDate).toLocaleDateString('en-IN')}`
+                                      : 'Follow-up'}
+                                  </span>
+                                </button>
+                              )}
                             </div>
                           </div>
+
+                          {editingFollowUpType === item.type && (
+                            <div className="mt-3 pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
+                              <input
+                                type="date"
+                                value={followUpDate}
+                                onChange={(e) => setFollowUpDate(e.target.value)}
+                                className="px-2 py-1 border border-slate-300 rounded bg-white"
+                              />
+                              <input
+                                type="text"
+                                value={followUpNotes}
+                                onChange={(e) => setFollowUpNotes(e.target.value)}
+                                placeholder="Follow-up note..."
+                                className="flex-1 px-2 py-1 border border-slate-300 rounded bg-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingFollowUp}
+                                onClick={async () => {
+                                  setSavingFollowUp(true);
+                                  try {
+                                    await apiRequest('/documents/follow-ups', {
+                                      method: 'POST',
+                                      body: JSON.stringify({
+                                        customerId,
+                                        documentType: item.type,
+                                        documentLabel: item.name,
+                                        followUpDate,
+                                        notes: followUpNotes,
+                                      }),
+                                    });
+                                    toast.success(`Follow-up alert scheduled for ${item.name}`);
+                                    setEditingFollowUpType(null);
+                                    fetchDocFollowUps();
+                                    window.dispatchEvent(new Event('buildrich_refresh_alerts'));
+                                  } catch (err: any) {
+                                    toast.error(err.message || 'Failed to save follow-up');
+                                  } finally {
+                                    setSavingFollowUp(false);
+                                  }
+                                }}
+                                className="px-3 py-1 rounded bg-slate-900 text-white font-medium hover:bg-slate-800 cursor-pointer"
+                              >
+                                {savingFollowUp ? 'Saving...' : 'Save Alert'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })

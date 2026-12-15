@@ -35,6 +35,12 @@ companiesRouter.get('/current', authenticate, async (req, res, next) => {
     const company = await prisma.company.findUnique({
       where: { id: req.user!.companyId },
     });
+    if (company && (company as any).templateSettings === undefined) {
+      const rows = await prisma.$queryRaw<Array<{ templateSettings: any }>>`
+        SELECT "templateSettings" FROM "Company" WHERE "id" = ${req.user!.companyId} LIMIT 1
+      `;
+      (company as any).templateSettings = rows[0]?.templateSettings ?? null;
+    }
     return res.json({ success: true, company });
   } catch (error) {
     next(error);
@@ -61,6 +67,7 @@ const updateCompanySchema = z.object({
   logoUrl: z.string().nullable().optional(),
   iconUrl: z.string().nullable().optional(),
   themeColor: z.string().optional(),
+  templateSettings: z.any().optional().nullable(),
   termsAndConditions: z.string().optional(),
   bankName: z.string().optional(),
   bankBranch: z.string().optional(),
@@ -73,12 +80,30 @@ const updateCompanySchema = z.object({
 companiesRouter.put('/current', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {
   try {
     const data = updateCompanySchema.parse(req.body);
+    const { templateSettings, ...restData } = data;
     const before = await prisma.company.findUnique({ where: { id: req.user!.companyId } });
 
-    const company = await prisma.company.update({
-      where: { id: req.user!.companyId },
-      data,
-    });
+    let company =
+      Object.keys(restData).length > 0
+        ? await prisma.company.update({
+            where: { id: req.user!.companyId },
+            data: restData,
+          })
+        : before!;
+
+    if (templateSettings !== undefined) {
+      if (templateSettings === null) {
+        await prisma.$executeRaw`
+          UPDATE "Company" SET "templateSettings" = NULL, "updatedAt" = NOW() WHERE "id" = ${req.user!.companyId}
+        `;
+      } else {
+        const jsonStr = JSON.stringify(templateSettings);
+        await prisma.$executeRaw`
+          UPDATE "Company" SET "templateSettings" = ${jsonStr}::jsonb, "updatedAt" = NOW() WHERE "id" = ${req.user!.companyId}
+        `;
+      }
+      (company as any).templateSettings = templateSettings;
+    }
 
     await recordAuditLog({
       companyId: req.user!.companyId,
@@ -273,6 +298,101 @@ companiesRouter.post('/', authenticate, authorizeRoles(Role.ADMIN), async (req, 
       success: true,
       message: `Company '${company.legalName}' created successfully with dedicated yard and stock inventory.`,
       company,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/companies/sequences - View current document serial counters (Admin)
+// ---------------------------------------------------------------------------
+companiesRouter.get('/sequences', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {
+  try {
+    const companyId = req.user!.companyId;
+    const [company, seqRows, dcCount, inCount, invCount, quoCount] = await Promise.all([
+      prisma.company.findUnique({
+        where: { id: companyId },
+        select: { dcPrefix: true, inPrefix: true, invoicePrefix: true },
+      }),
+      prisma.$queryRaw<Array<{ key: string; value: number; updatedAt: Date }>>`
+        SELECT "key", "value", "updatedAt" FROM "DocumentSequence" WHERE "companyId" = ${companyId}
+      `,
+      prisma.deliveryChallan.count({ where: { companyId } }),
+      prisma.inwardChallan.count({ where: { companyId } }),
+      prisma.invoice.count({ where: { companyId } }),
+      prisma.quotation.count({ where: { companyId } }),
+    ]);
+
+    const seqMap = new Map(seqRows.map((r) => [r.key, Number(r.value)]));
+
+    const dcLast = seqMap.has('DELIVERY_CHALLAN') ? seqMap.get('DELIVERY_CHALLAN')! : dcCount;
+    const inLast = seqMap.has('INWARD_CHALLAN') ? seqMap.get('INWARD_CHALLAN')! : inCount;
+    const invLast = seqMap.has('INVOICE') ? seqMap.get('INVOICE')! : invCount;
+    const quoLast = seqMap.has('QUOTATION') ? seqMap.get('QUOTATION')! : quoCount;
+
+    return res.json({
+      success: true,
+      prefixes: {
+        dcPrefix: company?.dcPrefix || 'DC',
+        inPrefix: company?.inPrefix || 'IN',
+        invoicePrefix: company?.invoicePrefix || 'BS',
+      },
+      sequences: {
+        DELIVERY_CHALLAN: { lastValue: dcLast, nextNumber: dcLast + 1 },
+        INWARD_CHALLAN: { lastValue: inLast, nextNumber: inLast + 1 },
+        INVOICE: { lastValue: invLast, nextNumber: invLast + 1 },
+        QUOTATION: { lastValue: quoLast, nextNumber: quoLast + 1 },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PUT /api/v1/companies/sequences - Set starting serial numbers (Admin)
+// ---------------------------------------------------------------------------
+const updateSequencesSchema = z.object({
+  DELIVERY_CHALLAN: z.number().int().min(1).optional(),
+  INWARD_CHALLAN: z.number().int().min(1).optional(),
+  INVOICE: z.number().int().min(1).optional(),
+  QUOTATION: z.number().int().min(1).optional(),
+});
+
+companiesRouter.put('/sequences', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {
+  try {
+    const data = updateSequencesSchema.parse(req.body);
+    const companyId = req.user!.companyId;
+
+    const entries: Array<[string, number]> = [];
+    if (data.DELIVERY_CHALLAN !== undefined) entries.push(['DELIVERY_CHALLAN', data.DELIVERY_CHALLAN - 1]);
+    if (data.INWARD_CHALLAN !== undefined) entries.push(['INWARD_CHALLAN', data.INWARD_CHALLAN - 1]);
+    if (data.INVOICE !== undefined) entries.push(['INVOICE', data.INVOICE - 1]);
+    if (data.QUOTATION !== undefined) entries.push(['QUOTATION', data.QUOTATION - 1]);
+
+    for (const [key, val] of entries) {
+      await prisma.$executeRaw`
+        INSERT INTO "DocumentSequence" ("id", "companyId", "key", "value", "updatedAt")
+        VALUES (gen_random_uuid()::text, ${companyId}, ${key}, ${val}, NOW())
+        ON CONFLICT ("companyId", "key")
+        DO UPDATE SET "value" = ${val}, "updatedAt" = NOW()
+      `;
+    }
+
+    await recordAuditLog({
+      companyId,
+      userId: req.user!.id,
+      entityType: 'DOCUMENT_SEQUENCE',
+      entityId: companyId,
+      action: 'UPDATE',
+      afterState: data,
+      reason: 'Document serial starting numbers updated by Admin',
+    });
+
+    return res.json({
+      success: true,
+      message: 'Document serial numbers updated! New documents will continue serially from these numbers.',
     });
   } catch (error) {
     next(error);

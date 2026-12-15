@@ -54,6 +54,7 @@ export const LeadsPage: React.FC = () => {
   const [showCompanySuggestions, setShowCompanySuggestions] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<any | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showQuotationsModal, setShowQuotationsModal] = useState(false);
@@ -107,6 +108,7 @@ export const LeadsPage: React.FC = () => {
   const [isUpdatingReqs, setIsUpdatingReqs] = useState(false);
 
   const handleOpenCreateModal = () => {
+    setEditingLeadId(null);
     setFormData({
       customerName: '',
       customerType: 'PROPRIETORSHIP',
@@ -131,6 +133,43 @@ export const LeadsPage: React.FC = () => {
     setSelectedMatId('');
     setInputQty('');
     setMatSearch('');
+    setShowCreateModal(true);
+  };
+
+  const handleOpenEditLead = (lead: any) => {
+    const companyAddr = lead.customer?.billingAddress || lead.siteAddress || '';
+    const siteDeliveryAddr = lead.siteAddress || '';
+    const isSame = Boolean(companyAddr && siteDeliveryAddr && companyAddr === siteDeliveryAddr);
+
+    setEditingLeadId(lead.id);
+    setFormData({
+      customerName: lead.customerName || '',
+      customerType: lead.customerType || lead.customer?.customerType || 'PROPRIETORSHIP',
+      gstin: lead.gstin || lead.customer?.gstin || '',
+      poNumber: lead.poNumber || '',
+      poDate: lead.poDate ? new Date(lead.poDate).toISOString().split('T')[0] : '',
+      contactPerson: lead.contactPerson || '',
+      contactPhone: lead.contactPhone || '',
+      contactEmail: lead.contactEmail || '',
+      siteAddress: companyAddr,
+      deliveryAddress: isSame ? companyAddr : siteDeliveryAddr,
+      sameAsCompanyAddress: isSame,
+      siteCity: lead.siteCity || 'Pune',
+      siteState: lead.siteState || 'Maharashtra',
+      siteStateCode: lead.siteStateCode || '27',
+      source: lead.source || 'DIRECT_VISIT',
+      transportResponsibility: lead.transportResponsibility || 'CUSTOMER_ARRANGED',
+      transportMode: lead.transportMode || 'Customer Vehicle',
+      notes: lead.notes || '',
+    } as any);
+    setFormErrors({});
+    setTouchedFields({});
+    setCreateReqItems(parseReqs(lead.requestedMaterialsJson));
+    setSelectedMatId('');
+    setInputQty('');
+    setMatSearch('');
+    setShowCompanySuggestions(false);
+    setShowDetailModal(false);
     setShowCreateModal(true);
   };
 
@@ -337,13 +376,21 @@ export const LeadsPage: React.FC = () => {
         requestedMaterialsJson: createReqItems.length > 0 ? JSON.stringify(createReqItems) : undefined,
       };
 
-      await apiRequest('/leads', {
-        method: 'POST',
+      const endpoint = editingLeadId ? `/leads/${editingLeadId}` : '/leads';
+      const method = editingLeadId ? 'PUT' : 'POST';
+
+      await apiRequest(endpoint, {
+        method,
         body: JSON.stringify(payload),
       });
 
-      toast.success('Lead and scaffolding requirements captured successfully!');
+      toast.success(
+        editingLeadId
+          ? 'Lead & requirements updated successfully!'
+          : 'Lead and scaffolding requirements captured successfully!'
+      );
       setShowCreateModal(false);
+      setEditingLeadId(null);
       setFormData({
         customerName: '',
         customerType: 'PROPRIETORSHIP',
@@ -809,6 +856,13 @@ export const LeadsPage: React.FC = () => {
                       <td className="py-3 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
+                          onClick={() => handleOpenEditLead(l)}
+                          className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleOpenLeadDetail(l)}
                           className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
                         >
@@ -876,8 +930,14 @@ export const LeadsPage: React.FC = () => {
                   <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-sm text-slate-900 tracking-tight">Capture scaffolding lead</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Capture client requirements & perform instant yard stock check</p>
+                  <h3 className="font-semibold text-sm text-slate-900 tracking-tight">
+                    {editingLeadId ? 'Edit scaffolding lead' : 'Capture scaffolding lead'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {editingLeadId
+                      ? 'Update company, GSTIN, address, PO & material requirements'
+                      : 'Capture client requirements & perform instant yard stock check'}
+                  </p>
                 </div>
               </div>
               <button
@@ -1272,7 +1332,7 @@ export const LeadsPage: React.FC = () => {
                   type="submit"
                   className="crm-btn-primary text-xs"
                 >
-                  Save lead & requirements
+                  {editingLeadId ? 'Update lead & requirements' : 'Save lead & requirements'}
                 </button>
               </div>
             </form>
@@ -1453,7 +1513,14 @@ export const LeadsPage: React.FC = () => {
 
             {/* Footer */}
             <div className="p-4 px-6 border-t border-slate-200 bg-white flex items-center justify-between shrink-0">
-              <div>
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenEditLead(selectedLead)}
+                  className="px-3 py-1.5 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  Edit Lead
+                </button>
                 {selectedLead.status !== 'WON' ? (
                   <button
                     type="button"

@@ -28,6 +28,8 @@ import {
   FileSignature,
   BookOpen,
   Palette,
+  SlidersHorizontal,
+  Hash,
   Menu,
   X,
 } from 'lucide-react';
@@ -79,6 +81,8 @@ export const Layout: React.FC = () => {
         { label: 'CA Ledger Book', to: '/ca-ledger', icon: BookOpen, roles: ['ADMIN', 'ACCOUNTS'] },
         { label: 'Users & Roles', to: '/users', icon: UserCog, roles: ['ADMIN'] },
         { label: 'Terms & Conditions', to: '/terms-conditions', icon: FileSignature, roles: ['ADMIN'] },
+        { label: 'Template Designer', to: '/template-settings', icon: SlidersHorizontal, roles: ['ADMIN'] },
+        { label: 'Document Serial Nos', to: '/document-sequences', icon: Hash, roles: ['ADMIN'] },
         { label: 'System Audit Trail', to: '/audit', icon: History, roles: ['ADMIN'] },
       ],
     },

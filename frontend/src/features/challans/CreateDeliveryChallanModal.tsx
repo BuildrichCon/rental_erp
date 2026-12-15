@@ -53,6 +53,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [sameAsCompanyAddress, setSameAsCompanyAddress] = useState(false);
   const [poDate, setPoDate] = useState('');
+  const [challanDate, setChallanDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [notes, setNotes] = useState('Material dispatched in sound condition for rental.');
 
   // Form errors
@@ -80,6 +81,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
       setErrorMsg('');
       setErrors({});
       setTouched({});
+      setChallanDate(new Date().toISOString().split('T')[0]);
       fetchEligibleDeals();
     }
   }, [isOpen]);
@@ -275,6 +277,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
     try {
       const payload = {
         dealId: selectedDealId,
+        challanDate: challanDate ? new Date(challanDate).toISOString() : undefined,
         vehicleNumber: vehicleNumber.trim().toUpperCase(),
         driverName: driverName.trim(),
         driverPhone: driverPhone.trim(),
@@ -508,7 +511,17 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="crm-label">Delivery Challan Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={challanDate}
+                  onChange={(e) => setChallanDate(e.target.value)}
+                  className="crm-control bg-white"
+                />
+              </div>
               <div>
                 <label className="crm-label">Client PO / Work Order No. (Optional)</label>
                 <input
@@ -529,7 +542,7 @@ export const CreateDeliveryChallanModal: React.FC<CreateDeliveryChallanModalProp
                   className="crm-control bg-white"
                 />
               </div>
-              <div className="md:col-span-2">
+              <div className="md:col-span-3">
                 <div className="flex items-center justify-between mb-1">
                   <label className="crm-label !mb-0">
                     Delivery Address <span className="text-rose-500">*</span>

@@ -84,6 +84,7 @@ deliveryChallansRouter.get('/:id', authenticate, async (req, res, next) => {
 // POST /api/v1/delivery-challans (Create and post dispatch transactionally)
 const createChallanSchema = z.object({
   dealId: z.string().uuid(),
+  challanDate: z.string().optional(),
   vehicleNumber: z.string().min(3),
   driverName: z.string().min(2),
   driverPhone: z.string().min(5),
@@ -179,7 +180,7 @@ deliveryChallansRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.S
           companyId: req.user!.companyId,
           dealId: data.dealId,
           challanNumber,
-          challanDate: new Date(),
+          challanDate: data.challanDate ? new Date(data.challanDate) : new Date(),
           vehicleNumber: data.vehicleNumber,
           driverName: data.driverName,
           driverPhone: data.driverPhone,
@@ -497,6 +498,153 @@ deliveryChallansRouter.post('/:id/send-to-accounts', authenticate, authorizeRole
       deliveryChallan: updatedChallan,
       deal: updatedDeal,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/v1/delivery-challans/:id (Edit Delivery Challan details, dates, PO, address, remarks & quantities)
+const updateChallanSchema = z.object({
+  challanNumber: z.string().min(1).optional(),
+  challanDate: z.string().optional(),
+  vehicleNumber: z.string().min(1).optional(),
+  driverName: z.string().min(1).optional(),
+  driverPhone: z.string().optional(),
+  transporter: z.string().optional(),
+  transportMode: z.string().optional().nullable(),
+  transportResponsibility: z.nativeEnum(TransportResponsibility).optional(),
+  siteAddress: z.string().min(1).optional(),
+  poNumber: z.string().optional().or(z.literal('')).nullable(),
+  poDate: z.string().optional().or(z.literal('')).nullable(),
+  notes: z.string().optional().or(z.literal('')).nullable(),
+  items: z
+    .array(
+      z.object({
+        id: z.string().uuid().optional(),
+        materialId: z.string().uuid(),
+        quantity: z.number().int().positive(),
+        remarks: z.string().optional().nullable(),
+      })
+    )
+    .optional(),
+});
+
+deliveryChallansRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = updateChallanSchema.parse(req.body);
+    const companyId = req.user!.companyId;
+
+    const existing = await prisma.deliveryChallan.findFirst({
+      where: { id, companyId },
+      include: { items: true },
+    });
+    if (!existing) throw new AppError('Delivery challan not found', 404);
+
+    if (data.challanNumber && data.challanNumber.trim().toLowerCase() !== existing.challanNumber.toLowerCase()) {
+      const dup = await prisma.deliveryChallan.findFirst({
+        where: {
+          companyId,
+          challanNumber: { equals: data.challanNumber.trim(), mode: 'insensitive' },
+          id: { not: id },
+        },
+      });
+      if (dup) {
+        throw new AppError(`Duplicate DC number not allowed: ${data.challanNumber.trim()} already exists.`, 400);
+      }
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (data.items && data.items.length > 0) {
+        for (const nextItem of data.items) {
+          const prevItem = existing.items.find(
+            (i) => (nextItem.id && i.id === nextItem.id) || i.materialId === nextItem.materialId
+          );
+          if (!prevItem) continue;
+
+          const delta = nextItem.quantity - prevItem.quantity;
+
+          await tx.deliveryChallanItem.update({
+            where: { id: prevItem.id },
+            data: {
+              quantity: nextItem.quantity,
+              remarks: nextItem.remarks !== undefined ? nextItem.remarks : prevItem.remarks,
+            },
+          });
+
+          if (delta !== 0 && existing.inventoryDeducted) {
+            const balance = await tx.stockBalance.findFirst({
+              where: {
+                companyId,
+                materialId: prevItem.materialId,
+                ownership: prevItem.ownership,
+                supplierId: prevItem.ownership === MaterialOwnership.SUPPLIER_OWNED ? prevItem.supplierId : null,
+              },
+            });
+
+            if (balance) {
+              if (delta > 0 && balance.availableQty < delta) {
+                throw new AppError(`Insufficient yard stock to increase quantity by ${delta} Nos.`, 400);
+              }
+              await tx.stockBalance.update({
+                where: { id: balance.id },
+                data: {
+                  availableQty: delta > 0 ? { decrement: delta } : { increment: Math.abs(delta) },
+                  rentedOutQty: delta > 0 ? { increment: delta } : { decrement: Math.abs(delta) },
+                },
+              });
+            }
+
+            const dealItem = await tx.rentalDealItem.findFirst({
+              where: { dealId: existing.dealId, materialId: prevItem.materialId },
+            });
+            if (dealItem) {
+              await tx.rentalDealItem.update({
+                where: { id: dealItem.id },
+                data: {
+                  dispatchedQty: delta > 0 ? { increment: delta } : { decrement: Math.abs(delta) },
+                },
+              });
+            }
+          }
+        }
+      }
+
+      return tx.deliveryChallan.update({
+        where: { id },
+        data: {
+          challanNumber: data.challanNumber ? data.challanNumber.trim() : existing.challanNumber,
+          challanDate: data.challanDate ? new Date(data.challanDate) : existing.challanDate,
+          vehicleNumber: data.vehicleNumber !== undefined ? data.vehicleNumber.trim().toUpperCase() : existing.vehicleNumber,
+          driverName: data.driverName !== undefined ? data.driverName.trim() : existing.driverName,
+          driverPhone: data.driverPhone !== undefined ? data.driverPhone.trim() : existing.driverPhone,
+          transporter: data.transporter !== undefined ? data.transporter.trim() : existing.transporter,
+          transportMode: data.transportMode !== undefined ? data.transportMode : existing.transportMode,
+          transportResponsibility: data.transportResponsibility ?? existing.transportResponsibility,
+          siteAddress: data.siteAddress !== undefined ? data.siteAddress.trim() : existing.siteAddress,
+          poNumber: data.poNumber !== undefined ? (data.poNumber?.trim() || null) : existing.poNumber,
+          poDate: data.poDate !== undefined ? (data.poDate ? new Date(data.poDate) : null) : existing.poDate,
+          notes: data.notes !== undefined ? (data.notes?.trim() || null) : existing.notes,
+        },
+        include: {
+          deal: { include: { customer: true } },
+          items: { include: { material: true } },
+        },
+      });
+    });
+
+    await recordAuditLog({
+      companyId,
+      userId: req.user!.id,
+      entityType: 'DELIVERY_CHALLAN',
+      entityId: updated.id,
+      action: 'UPDATE',
+      beforeState: existing,
+      afterState: updated,
+      reason: `Delivery Challan ${updated.challanNumber} edited`,
+    });
+
+    return res.json({ success: true, deliveryChallan: updated });
   } catch (error) {
     next(error);
   }

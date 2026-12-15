@@ -357,19 +357,18 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
     }
 
     // Deal Documents Policy:
-    // If security deposit > 0 is added, Rent Agreement & Work Order are OPTIONAL.
-    // If security deposit is 0 / not provided, both Rent Agreement and Work Order are COMPULSORY.
+    // Rent Agreement is always OPTIONAL.
+    // If security deposit > 0 is added, Work Order is also OPTIONAL.
+    // If security deposit is 0 / not provided, Work Order is COMPULSORY.
     const hasZeroDeposit = Number(deal.securityDeposit) === 0;
     const finalRentAgreement = rentAgreementKey || deal.rentAgreementKey;
     const finalWorkOrder = workOrderKey || deal.workOrderKey;
 
-    if (hasZeroDeposit && (!finalRentAgreement || !finalWorkOrder)) {
-      const missingDealDocs: string[] = [];
-      if (!finalRentAgreement) missingDealDocs.push('Rent Agreement');
-      if (!finalWorkOrder) missingDealDocs.push('Work Order');
+    if (hasZeroDeposit && !finalWorkOrder) {
+      const missingDealDocs: string[] = ['Work Order'];
 
       throw new AppError(
-        `Confirmation BLOCKED: No security deposit is added for this deal. Both signed Rent Agreement and Work Order are compulsory when security deposit is zero. Missing: ${missingDealDocs.join(', ')}`,
+        `Confirmation BLOCKED: No security deposit is added for this deal. Work Order is compulsory when security deposit is zero. Missing: ${missingDealDocs.join(', ')}`,
         400,
         { missingDealDocs }
       );

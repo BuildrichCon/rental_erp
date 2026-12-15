@@ -15,6 +15,7 @@ import {
   CreditCard,
   IndianRupee,
   FileCheck2,
+  Calendar,
 } from 'lucide-react';
 
 interface ConfirmDealModalProps {
@@ -39,6 +40,10 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
     deal?.workOrderKey ? { name: 'Work_Order.pdf', key: deal.workOrderKey } : null
   );
   const [previewDoc, setPreviewDoc] = useState<{ title: string; key: string } | null>(null);
+  const [followUpDocType, setFollowUpDocType] = useState<'RENT_AGREEMENT' | 'WORK_ORDER' | null>(null);
+  const [followUpDate, setFollowUpDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [followUpNotes, setFollowUpNotes] = useState('');
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
 
   // Security Deposit payment recording state
   const [recordDepositNow, setRecordDepositNow] = useState(false);
@@ -88,12 +93,12 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
   // If UTR is NOT provided, screenshot is mandatory.
   const isDepositValid = !recordDepositNow || (hasUtr || hasDepositScreenshot);
 
-  // When security deposit is added, agreements are optional. When deposit is 0, both are compulsory.
-  const canConfirm = (hasSecurityDeposit || Boolean(rentAgreement?.key && workOrder?.key)) && isDepositValid;
+  // Rent Agreement is always optional. When security deposit is 0, Work Order is compulsory.
+  const canConfirm = (hasSecurityDeposit || Boolean(workOrder?.key)) && isDepositValid;
 
   const handleConfirm = async () => {
-    if (!hasSecurityDeposit && (!rentAgreement?.key || !workOrder?.key)) {
-      toast.error('Without a security deposit, both Rent Agreement and Work Order are compulsory to confirm this deal!');
+    if (!hasSecurityDeposit && !workOrder?.key) {
+      toast.error('Without a security deposit, Work Order / PO is compulsory to confirm this deal!');
       return;
     }
 
@@ -190,7 +195,7 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                 {hasSecurityDeposit ? 'Commercial documents (Optional with deposit)' : 'Required commercial documents'}
               </span>
               <span className="text-[11px] font-medium text-slate-500">
-                {hasSecurityDeposit ? 'Optional (Deposit added)' : '2 compulsory'}
+                {hasSecurityDeposit ? 'Optional (Deposit added)' : '1 compulsory'}
               </span>
             </div>
 
@@ -215,13 +220,9 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                       <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-flex items-center">
                         <CheckCircle2 className="w-2.5 h-2.5 mr-1" /> Attached
                       </span>
-                    ) : hasSecurityDeposit ? (
+                    ) : (
                       <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
                         Optional
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
-                        Compulsory
                       </span>
                     )}
                   </div>
@@ -243,20 +244,83 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                   )}
                 </div>
 
-                <label className="shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs flex items-center space-x-1.5 cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5 text-slate-500" />
-                  <span>{rentAgreement ? 'Replace' : 'Upload agreement'}</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept=".pdf,.png,.jpg,.jpeg,.webp"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleFileUpload('RENT_AGREEMENT', file);
-                    }}
-                  />
-                </label>
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  <label className="shrink-0 px-2.5 py-1.5 text-xs font-medium rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs flex items-center space-x-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{rentAgreement ? 'Replace' : 'Upload agreement'}</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleFileUpload('RENT_AGREEMENT', file);
+                      }}
+                    />
+                  </label>
+                  {!rentAgreement && deal?.customerId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFollowUpDocType(followUpDocType === 'RENT_AGREEMENT' ? null : 'RENT_AGREEMENT');
+                        setFollowUpNotes(`Follow up for Rent Agreement (${deal.dealNumber})`);
+                      }}
+                      className="px-2 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 inline-flex items-center space-x-1 cursor-pointer"
+                      title="Schedule follow-up reminder for optional Rent Agreement"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Follow-up</span>
+                    </button>
+                  )}
+                </div>
               </div>
+              {followUpDocType === 'RENT_AGREEMENT' && (
+                <div className="mt-2.5 pt-2.5 border-t border-slate-200 flex flex-col sm:flex-row gap-2 text-xs">
+                  <input
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
+                    className="px-2 py-1 border border-slate-300 rounded bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={followUpNotes}
+                    onChange={(e) => setFollowUpNotes(e.target.value)}
+                    placeholder="Follow-up note..."
+                    className="flex-1 px-2 py-1 border border-slate-300 rounded bg-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingFollowUp}
+                    onClick={async () => {
+                      setSavingFollowUp(true);
+                      try {
+                        await apiRequest('/documents/follow-ups', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            customerId: deal.customerId,
+                            dealId: deal.id,
+                            documentType: 'RENT_AGREEMENT',
+                            documentLabel: 'Rent Agreement (Optional)',
+                            followUpDate,
+                            notes: followUpNotes,
+                          }),
+                        });
+                        toast.success('Follow-up alert scheduled for Rent Agreement!');
+                        setFollowUpDocType(null);
+                        window.dispatchEvent(new Event('buildrich_refresh_alerts'));
+                      } catch (err: any) {
+                        toast.error(err.message || 'Failed to schedule follow-up');
+                      } finally {
+                        setSavingFollowUp(false);
+                      }
+                    }}
+                    className="px-3 py-1 rounded bg-slate-900 text-white font-medium hover:bg-slate-800 cursor-pointer"
+                  >
+                    {savingFollowUp ? 'Saving...' : 'Save Alert'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Document 2: Work Order */}

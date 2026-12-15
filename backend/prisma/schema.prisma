@@ -176,6 +176,7 @@ model Company {
   logoUrl            String?
   iconUrl            String?
   themeColor         String?             @default("slate")
+  templateSettings   Json?
   termsAndConditions String?
   bankName           String?             @default("HDFC Bank Ltd")
   bankBranch         String?             @default("Wakad, Pune")
@@ -303,6 +304,24 @@ model CustomerDocument {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
+  @@index([customerId, documentType])
+}
+
+model DocumentFollowUp {
+  id              String   @id @default(uuid())
+  companyId       String
+  customerId      String
+  dealId          String?
+  documentType    String
+  documentLabel   String
+  followUpDate    DateTime
+  notes           String?
+  isCompleted     Boolean  @default(false)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, isCompleted, followUpDate])
   @@index([customerId, documentType])
 }
 

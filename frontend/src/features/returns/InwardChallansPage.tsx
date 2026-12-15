@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { CreateInwardChallanModal } from './CreateInwardChallanModal';
 import { QuarantineStockAdjustmentModal } from '../inventory/QuarantineStockAdjustmentModal';
 
@@ -689,30 +690,56 @@ export const InwardChallansPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="printable-sheet-container mt-4">
-              <div
-                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6 border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
-                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-              >
-                <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Inward Return Challan</div>
-                <div className="border border-slate-800">
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    {/* Left Column: Company, Returned From (Site), Client Account */}
-                    <div className="border-r border-slate-800 divide-y divide-slate-800">
-                      <div className="p-2 leading-snug flex items-start space-x-2.5">
-                        {selectedInward.company?.logoUrl || selectedInward.company?.iconUrl ? (
-                          <img
-                            src={selectedInward.company.logoUrl || selectedInward.company.iconUrl}
-                            alt="Company Logo"
-                            className="h-12 max-w-[110px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0">
-                            {selectedInward.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                          </div>
-                        )}
-                        <div>
-                          <div className="font-bold text-xs">{selectedInward.company?.legalName || 'Buildrich Scaffolding'}</div>
+            {(() => {
+              const tpl = resolveTemplateSettings(selectedInward.company?.templateSettings, 'INWARD');
+              return (
+                <div className="printable-sheet-container mt-4">
+                  <div
+                    className="printable-sheet bg-white text-slate-900 font-sans border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
+                    style={{
+                      fontFamily: 'Arial, Helvetica, sans-serif',
+                      fontSize: `${tpl.baseFontSizePx}px`,
+                      padding: `${tpl.sheetPaddingPx}px`,
+                    }}
+                  >
+                    <div
+                      className="font-bold mb-1.5 tracking-wide"
+                      style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
+                    >
+                      Inward Return Challan
+                    </div>
+                    <div className="border border-slate-800">
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        {/* Left Column: Company, Returned From (Site), Client Account */}
+                        <div className="border-r border-slate-800 divide-y divide-slate-800">
+                          <div
+                            className={`p-2 leading-snug flex ${
+                              tpl.logoPlacement === 'top'
+                                ? 'flex-col items-start space-y-1.5'
+                                : tpl.logoPlacement === 'right'
+                                ? 'flex-row-reverse items-start justify-between gap-2.5'
+                                : 'items-start space-x-2.5'
+                            }`}
+                          >
+                            {tpl.logoPlacement !== 'hidden' && (
+                              selectedInward.company?.logoUrl || selectedInward.company?.iconUrl ? (
+                                <img
+                                  src={selectedInward.company.logoUrl || selectedInward.company.iconUrl}
+                                  alt="Company Logo"
+                                  style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.2)}px` }}
+                                  className="object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                                />
+                              ) : (
+                                <div
+                                  style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
+                                  className="border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0"
+                                >
+                                  {selectedInward.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                                </div>
+                              )
+                            )}
+                            <div>
+                              <div className="font-bold" style={{ fontSize: `${tpl.baseFontSizePx + 1}px` }}>{selectedInward.company?.legalName || 'Buildrich Scaffolding'}</div>
                           <div>{selectedInward.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
                           <div>{selectedInward.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
                           <div>{selectedInward.company?.city ? `${selectedInward.company.city} - ${selectedInward.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
@@ -816,34 +843,37 @@ export const InwardChallansPage: React.FC = () => {
                   </div>
 
                   {/* Items Table */}
-                  <table className="w-full border-collapse text-[11px]">
+                  <table
+                    className="border-collapse mx-auto"
+                    style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
+                  >
                     <thead>
                       <tr className="border-b border-slate-800 text-center font-normal">
-                        <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
-                        <th className="p-1.5 border-r border-slate-800 text-left">Description of<br />Goods / Materials</th>
-                        <th className="p-1.5 border-r border-slate-800 w-20">HSN/SAC</th>
-                        <th className="p-1.5 border-r border-slate-800 w-20">Received</th>
-                        <th className="p-1.5 border-r border-slate-800 w-20">Accepted<br />(Good)</th>
-                        <th className="p-1.5 border-r border-slate-800 w-20">Damaged</th>
-                        <th className="p-1.5 w-20">Missing</th>
+                        <th className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
+                        <th className="border-r border-slate-800 text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>HSN/SAC</th>
+                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Received</th>
+                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Accepted<br />(Good)</th>
+                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Damaged</th>
+                        <th className="w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Missing</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedInward.items?.map((item: any, idx: number) => (
                         <tr key={item.id || idx} className="align-top">
-                          <td className="p-1.5 border-r border-slate-800 text-center">{idx + 1}</td>
-                          <td className="p-1.5 border-r border-slate-800">
+                          <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
+                          <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                             <div className="font-bold">{item.material?.name}</div>
                             {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
                           </td>
-                          <td className="p-1.5 border-r border-slate-800 text-center">{item.material?.hsnCode || '995457'}</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.receivedQty} {item.material?.uom || 'Nos'}</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">{item.acceptedQty}</td>
-                          <td className="p-1.5 border-r border-slate-800 text-right">{item.damagedQty || 0}</td>
-                          <td className="p-1.5 text-right">{item.missingQty || 0}</td>
+                          <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.material?.hsnCode || '995457'}</td>
+                          <td className="border-r border-slate-800 text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.receivedQty} {item.material?.uom || 'Nos'}</td>
+                          <td className="border-r border-slate-800 text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.acceptedQty}</td>
+                          <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.damagedQty || 0}</td>
+                          <td className="text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.missingQty || 0}</td>
                         </tr>
                       ))}
-                      <tr className="h-14">
+                      <tr style={{ height: `${tpl.tableSpacerPx}px` }}>
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
                         <td className="border-r border-slate-800"></td>
@@ -853,19 +883,19 @@ export const InwardChallansPage: React.FC = () => {
                         <td></td>
                       </tr>
                       <tr className="border-t border-b border-slate-800 font-bold">
-                        <td className="p-1.5 border-r border-slate-800"></td>
-                        <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
-                        <td className="p-1.5 border-r border-slate-800"></td>
-                        <td className="p-1.5 border-r border-slate-800 text-right">
+                        <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
+                        <td className="border-r border-slate-800 text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
+                        <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
+                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.receivedQty || 0), 0)} Nos
                         </td>
-                        <td className="p-1.5 border-r border-slate-800 text-right">
+                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.acceptedQty || 0), 0)}
                         </td>
-                        <td className="p-1.5 border-r border-slate-800 text-right">
+                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.damagedQty || 0), 0)}
                         </td>
-                        <td className="p-1.5 text-right">
+                        <td className="text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.missingQty || 0), 0)}
                         </td>
                       </tr>
@@ -873,14 +903,16 @@ export const InwardChallansPage: React.FC = () => {
                   </table>
 
                   {/* Terms & Inspection Notes */}
-                  <div className="p-2 border-b border-slate-800 text-[10px]">
-                    <div className="underline mb-0.5 font-semibold">Inspection &amp; Return Terms</div>
-                    <ol className="list-decimal pl-4 space-y-0.5">
-                      <li>Accepted (Good) quantity is credited back to site balance from the return date.</li>
-                      <li>Damaged / bent or missing materials will be assessed and billed as per rental agreement.</li>
-                      <li>This receipt is subject to final physical count &amp; quality inspection at yard.</li>
-                    </ol>
-                  </div>
+                  {tpl.showTerms && (
+                    <div className="p-2 border-b border-slate-800 text-[10px]">
+                      <div className="underline mb-0.5 font-semibold">Inspection &amp; Return Terms</div>
+                      <ol className="list-decimal pl-4 space-y-0.5">
+                        <li>Accepted (Good) quantity is credited back to site balance from the return date.</li>
+                        <li>Damaged / bent or missing materials will be assessed and billed as per rental agreement.</li>
+                        <li>This receipt is subject to final physical count &amp; quality inspection at yard.</li>
+                      </ol>
+                    </div>
+                  )}
 
                   {/* Signatures Footer */}
                   <div className="grid grid-cols-2">
@@ -895,11 +927,15 @@ export const InwardChallansPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="text-center text-[10px] text-slate-700 mt-1.5">
-                  This is a Computer Generated Inward Return Challan
-                </div>
+                {tpl.showFooterNote && (
+                  <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                    This is a Computer Generated Inward Return Challan
+                  </div>
+                )}
               </div>
             </div>
+              );
+            })()}
           </div>
         </div>
       )}

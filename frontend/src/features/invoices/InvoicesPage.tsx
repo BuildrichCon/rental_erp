@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
+import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -1014,29 +1015,55 @@ export const InvoicesPage: React.FC = () => {
             </div>
 
             {/* Printable Tax Invoice Sheet (Exact Tally A4 GST Format) */}
-            <div className="printable-sheet-container">
-              <div
-                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6"
-                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-              >
-                <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Tax Invoice</div>
-                <div className="border border-slate-800">
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    <div className="border-r border-slate-800 divide-y divide-slate-800">
-                      <div className="p-2 leading-snug flex items-start space-x-2.5">
-                        {selectedInvoice.company?.logoUrl || selectedInvoice.company?.iconUrl ? (
-                          <img
-                            src={selectedInvoice.company.logoUrl || selectedInvoice.company.iconUrl}
-                            alt="Company Logo"
-                            className="h-12 max-w-[110px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0">
-                            {selectedInvoice.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                          </div>
-                        )}
-                        <div>
-                          <div className="font-bold text-xs">{selectedInvoice.company?.legalName || 'Buildrich Scaffolding'}</div>
+            {(() => {
+              const tpl = resolveTemplateSettings(selectedInvoice.company?.templateSettings, 'INVOICE');
+              return (
+                <div className="printable-sheet-container">
+                  <div
+                    className="printable-sheet bg-white text-slate-900 font-sans"
+                    style={{
+                      fontFamily: 'Arial, Helvetica, sans-serif',
+                      fontSize: `${tpl.baseFontSizePx}px`,
+                      padding: `${tpl.sheetPaddingPx}px`,
+                    }}
+                  >
+                    <div
+                      className="font-bold mb-1.5 tracking-wide"
+                      style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
+                    >
+                      Tax Invoice
+                    </div>
+                    <div className="border border-slate-800">
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        <div className="border-r border-slate-800 divide-y divide-slate-800">
+                          <div
+                            className={`p-2 leading-snug flex ${
+                              tpl.logoPlacement === 'top'
+                                ? 'flex-col items-start space-y-1.5'
+                                : tpl.logoPlacement === 'right'
+                                ? 'flex-row-reverse items-start justify-between gap-2.5'
+                                : 'items-start space-x-2.5'
+                            }`}
+                          >
+                            {tpl.logoPlacement !== 'hidden' && (
+                              selectedInvoice.company?.logoUrl || selectedInvoice.company?.iconUrl ? (
+                                <img
+                                  src={selectedInvoice.company.logoUrl || selectedInvoice.company.iconUrl}
+                                  alt="Company Logo"
+                                  style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.2)}px` }}
+                                  className="object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                                />
+                              ) : (
+                                <div
+                                  style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
+                                  className="border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0"
+                                >
+                                  {selectedInvoice.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                                </div>
+                              )
+                            )}
+                            <div>
+                              <div className="font-bold" style={{ fontSize: `${tpl.baseFontSizePx + 1}px` }}>{selectedInvoice.company?.legalName || 'Buildrich Scaffolding'}</div>
                           <div>{selectedInvoice.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
                           <div>{selectedInvoice.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
                           <div>{selectedInvoice.company?.city ? `${selectedInvoice.company.city} - ${selectedInvoice.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
@@ -1317,11 +1344,15 @@ export const InvoicesPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="text-center text-[10px] text-slate-700 mt-1.5">
-                  This is a Computer Generated Invoice
-                </div>
+                {tpl.showFooterNote && (
+                  <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                    This is a Computer Generated Invoice
+                  </div>
+                )}
               </div>
             </div>
+              );
+            })()}
           </div>
         </div>
       )}

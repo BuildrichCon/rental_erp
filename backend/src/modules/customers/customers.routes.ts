@@ -511,7 +511,10 @@ customersRouter.post(
         // 4. Create historical Delivery Challans
         for (const dc of data.deliveryChallans) {
           const dup = await tx.deliveryChallan.findFirst({
-            where: { companyId, challanNumber: dc.challanNumber.trim() },
+            where: {
+              companyId,
+              challanNumber: { equals: dc.challanNumber.trim(), mode: 'insensitive' },
+            },
           });
           if (dup) {
             throw new AppError(`Delivery Challan number ${dc.challanNumber} already exists.`, 400);

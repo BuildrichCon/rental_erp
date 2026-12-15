@@ -24,6 +24,8 @@ import { PublicQuotationViewPage } from './features/quotations/PublicQuotationVi
 import { PublicInvoiceViewPage } from './features/invoices/PublicInvoiceViewPage';
 import { UsersPage } from './features/admin/UsersPage';
 import { TermsAndConditionsPage } from './features/admin/TermsAndConditionsPage';
+import { TemplateSettingsPage } from './features/settings/TemplateSettingsPage';
+import { DocumentSequencesPage } from './features/settings/DocumentSequencesPage';
 import { HomePage } from './features/home/HomePage';
 import { ProjectsPage } from './features/home/ProjectsPage';
 
@@ -207,6 +209,22 @@ export default function App() {
                 element={
                   <RoleRoute allowedRoles={['ADMIN']}>
                     <TermsAndConditionsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="template-settings"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN']}>
+                    <TemplateSettingsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="document-sequences"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN']}>
+                    <DocumentSequencesPage />
                   </RoleRoute>
                 }
               />

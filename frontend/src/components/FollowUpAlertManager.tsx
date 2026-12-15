@@ -2,17 +2,20 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { BellRing, X, Phone, Calendar, ArrowRight, Volume2 } from 'lucide-react';
+import { BellRing, X, Phone, Calendar, ArrowRight, Volume2, Upload, Check } from 'lucide-react';
 
 interface DueAlert {
   id: string;
-  type: 'LEAD' | 'BILLING';
+  type: 'LEAD' | 'BILLING' | 'DOCUMENT';
   title: string;
   subtitle: string;
   note: string;
   dueDate: string;
   phone?: string;
   route: string;
+  followUpId?: string;
+  customerId?: string;
+  documentType?: string;
 }
 
 /** Play a clean two-tone notification chime using Web Audio API */
@@ -134,6 +137,33 @@ export const FollowUpAlertManager: React.FC = () => {
       }
     }
 
+    // 3. Check Pending / Optional Document Follow-ups (for ADMIN, RENTAL_LEAD, ACCOUNTS, STORE)
+    try {
+      const res = await apiRequest('/documents/follow-ups?due=1');
+      const docFollowUps = res.followUps || [];
+      for (const df of docFollowUps) {
+        const fDate = new Date(df.followUpDate);
+        const id = `doc-${df.id}`;
+        if (!dismissed.has(id)) {
+          found.push({
+            id,
+            type: 'DOCUMENT',
+            title: `Document Pending: ${df.documentLabel}`,
+            subtitle: `${df.customerName || 'Client'} ${df.customerCode ? `(${df.customerCode})` : ''}`,
+            note: df.notes || `Scheduled follow-up for pending optional/statutory document (${df.documentLabel}).`,
+            dueDate: fDate.toLocaleDateString('en-GB'),
+            phone: df.customerPhone,
+            route: '/customers',
+            followUpId: df.id,
+            customerId: df.customerId,
+            documentType: df.documentType,
+          });
+        }
+      }
+    } catch {
+      // Ignore silent polling errors
+    }
+
     // Play chime if any brand-new due alert appeared
     const hasNew = found.some((a) => !playedIdsRef.current.has(a.id));
     if (hasNew && found.length > 0) {
@@ -147,7 +177,12 @@ export const FollowUpAlertManager: React.FC = () => {
   useEffect(() => {
     checkDueFollowUps();
     const timer = setInterval(checkDueFollowUps, 60000);
-    return () => clearInterval(timer);
+    const onRefresh = () => checkDueFollowUps();
+    window.addEventListener('buildrich_refresh_alerts', onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('buildrich_refresh_alerts', onRefresh);
+    };
   }, [user?.id, user?.role]);
 
   if (alerts.length === 0) return null;
@@ -166,10 +201,16 @@ export const FollowUpAlertManager: React.FC = () => {
                 className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
                   alert.type === 'LEAD'
                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                    : alert.type === 'DOCUMENT'
+                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                     : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}
               >
-                {alert.type === 'LEAD' ? 'Lead Follow-up' : 'Billing Follow-up'}
+                {alert.type === 'LEAD'
+                  ? 'Lead Follow-up'
+                  : alert.type === 'DOCUMENT'
+                  ? 'Document Follow-up'
+                  : 'Billing Follow-up'}
               </span>
               <button
                 type="button"
@@ -214,17 +255,73 @@ export const FollowUpAlertManager: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                dismissAlert(alert.id);
-                navigate(alert.route);
-              }}
-              className="inline-flex items-center space-x-1 font-semibold text-slate-900 hover:underline cursor-pointer"
-            >
-              <span>Open</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
+            <div className="flex items-center space-x-2">
+              {alert.type === 'DOCUMENT' && alert.customerId && alert.documentType && (
+                <label className="inline-flex items-center space-x-1 font-semibold text-indigo-700 hover:underline cursor-pointer">
+                  <Upload className="w-3 h-3" />
+                  <span>Upload</span>
+                  <input
+                    type="file"
+                    className="hidden"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = async () => {
+                        try {
+                          await apiRequest('/documents/upload', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              customerId: alert.customerId,
+                              documentType: alert.documentType,
+                              originalName: file.name,
+                              mimeType: file.type || 'application/pdf',
+                              fileSize: file.size,
+                              fileKey: reader.result as string,
+                            }),
+                          });
+                          dismissAlert(alert.id);
+                          checkDueFollowUps();
+                        } catch {
+                          // fallback: user can open page
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              )}
+              {alert.type === 'DOCUMENT' && alert.followUpId && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiRequest(`/documents/follow-ups/${alert.followUpId}/resolve`, { method: 'PATCH' });
+                    } catch {
+                      // ignore
+                    }
+                    dismissAlert(alert.id);
+                  }}
+                  className="inline-flex items-center space-x-0.5 font-semibold text-emerald-700 hover:underline cursor-pointer"
+                  title="Mark follow-up as done"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>Done</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  dismissAlert(alert.id);
+                  navigate(alert.route);
+                }}
+                className="inline-flex items-center space-x-1 font-semibold text-slate-900 hover:underline cursor-pointer"
+              >
+                <span>Open</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
           </div>
         </div>
       ))}

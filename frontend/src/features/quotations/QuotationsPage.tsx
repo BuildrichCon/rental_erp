@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { useToast } from '../../context/ToastContext';
 import { ShareQuotationModal } from './ShareQuotationModal';
 import {
@@ -1029,22 +1030,45 @@ export const QuotationsPage: React.FC = () => {
           </div>
 
           {/* Printable Proposal Document */}
-          <div className="printable-sheet-container">
-            <div className="printable-sheet border-2 border-slate-900 p-4 sm:p-8 text-slate-800 bg-white">
-            {/* Header */}
-            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
-              <div className="flex items-center space-x-3">
-                {selectedQuotation.company?.logoUrl || selectedQuotation.company?.iconUrl ? (
-                  <img
-                    src={selectedQuotation.company.logoUrl || selectedQuotation.company.iconUrl}
-                    alt="Company Logo"
-                    className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
-                  />
-                ) : (
-                  <div className="w-12 h-12 bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded">
-                    {selectedQuotation.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                  </div>
-                )}
+          {(() => {
+            const tpl = resolveTemplateSettings(selectedQuotation.company?.templateSettings, 'QUOTATION');
+            return (
+              <div className="printable-sheet-container">
+                <div
+                  className="printable-sheet border-2 border-slate-900 text-slate-800 bg-white"
+                  style={{
+                    fontSize: `${tpl.baseFontSizePx}px`,
+                    padding: `${tpl.sheetPaddingPx}px`,
+                  }}
+                >
+                {/* Header */}
+                <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+                  <div
+                    className={`flex ${
+                      tpl.logoPlacement === 'top'
+                        ? 'flex-col items-start space-y-2'
+                        : tpl.logoPlacement === 'right'
+                        ? 'flex-row-reverse items-center gap-3'
+                        : 'items-center space-x-3'
+                    }`}
+                  >
+                    {tpl.logoPlacement !== 'hidden' && (
+                      selectedQuotation.company?.logoUrl || selectedQuotation.company?.iconUrl ? (
+                        <img
+                          src={selectedQuotation.company.logoUrl || selectedQuotation.company.iconUrl}
+                          alt="Company Logo"
+                          style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.5)}px` }}
+                          className="object-contain rounded border border-slate-300 p-1 bg-white"
+                        />
+                      ) : (
+                        <div
+                          style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
+                          className="bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded"
+                        >
+                          {selectedQuotation.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                        </div>
+                      )
+                    )}
                 <div>
                   <div className="flex items-center space-x-2">
                     <span className="text-2xl font-black uppercase tracking-tight text-slate-900">
@@ -1075,7 +1099,10 @@ export const QuotationsPage: React.FC = () => {
             </div>
 
             {/* Document Title */}
-            <div className="text-center py-2.5 my-3 bg-slate-100 border border-slate-300 font-black tracking-widest text-sm uppercase">
+            <div
+              className="py-2.5 my-3 bg-slate-100 border border-slate-300 font-black tracking-widest uppercase"
+              style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
+            >
               COMMERCIAL RENTAL RATE QUOTATION
             </div>
 
@@ -1203,6 +1230,8 @@ export const QuotationsPage: React.FC = () => {
             </div>
           </div>
         </div>
+              );
+            })()}
       </div>
       )}
 

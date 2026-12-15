@@ -184,26 +184,36 @@ leadsRouter.get('/:id', authenticate, async (req, res, next) => {
 });
 
 // PUT /api/v1/leads/:id
-const updateLeadSchema = z.object({
-  customerName: z.string().min(2).optional(),
-  contactPerson: z.string().min(2).optional(),
-  contactPhone: z.string().min(10).optional(),
-  contactEmail: z.string().email().optional().or(z.literal('')).nullable(),
-  siteAddress: z.string().min(1).optional(),
-  siteCity: z.string().optional(),
-  siteState: z.string().optional(),
-  siteStateCode: z.string().optional(),
-  source: z.nativeEnum(LeadSource).optional(),
-  expectedStartDate: z.string().optional().or(z.literal('')).nullable(),
-  expectedDurationDays: z.number().int().optional(),
-  requestedMaterialsJson: z.string().optional().nullable(),
-  transportResponsibility: z.nativeEnum(TransportResponsibility).optional(),
-  transportMode: z.string().optional(),
-  estimatedTransportCharge: z.number().optional(),
-  followUpDate: z.string().optional().or(z.literal('')).nullable(),
-  notes: z.string().optional(),
-  status: z.nativeEnum(LeadStatus).optional(),
-});
+const updateLeadSchema = z
+  .object({
+    customerName: z.string().min(2).optional(),
+    customerType: z.nativeEnum(CustomerType).optional(),
+    gstin: z.string().optional().or(z.literal('')).nullable(),
+    poNumber: z.string().optional().or(z.literal('')).nullable(),
+    poDate: z.string().optional().or(z.literal('')).nullable(),
+    contactPerson: z.string().min(2).optional(),
+    contactPhone: z.string().min(10).optional(),
+    contactEmail: z.string().email().optional().or(z.literal('')).nullable(),
+    billingAddress: z.string().optional().or(z.literal('')).nullable(),
+    siteAddress: z.string().min(1).optional(),
+    siteCity: z.string().optional(),
+    siteState: z.string().optional(),
+    siteStateCode: z.string().optional(),
+    source: z.nativeEnum(LeadSource).optional(),
+    expectedStartDate: z.string().optional().or(z.literal('')).nullable(),
+    expectedDurationDays: z.number().int().optional(),
+    requestedMaterialsJson: z.string().optional().nullable(),
+    transportResponsibility: z.nativeEnum(TransportResponsibility).optional(),
+    transportMode: z.string().optional(),
+    estimatedTransportCharge: z.number().optional(),
+    followUpDate: z.string().optional().or(z.literal('')).nullable(),
+    notes: z.string().optional(),
+    status: z.nativeEnum(LeadStatus).optional(),
+  })
+  .refine((d) => d.customerType !== 'REGISTERED' || (d.gstin && d.gstin.trim().length > 0), {
+    message: 'GSTIN is required when Constitution Type is Registered',
+    path: ['gstin'],
+  });
 
 leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
   try {
@@ -215,15 +225,38 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
     });
     if (!lead) throw new AppError('Lead not found', 404);
 
+    const { billingAddress, ...leadUpdateData } = data;
+
     const updated = await prisma.lead.update({
       where: { id: lead.id },
       data: {
-        ...data,
+        ...leadUpdateData,
+        gstin: data.gstin !== undefined ? (data.gstin?.trim() || null) : lead.gstin,
+        poNumber: data.poNumber !== undefined ? (data.poNumber?.trim() || null) : lead.poNumber,
+        poDate: data.poDate !== undefined ? (data.poDate ? new Date(data.poDate) : null) : lead.poDate,
         contactEmail: data.contactEmail !== undefined ? (data.contactEmail || null) : lead.contactEmail,
         expectedStartDate: data.expectedStartDate ? new Date(data.expectedStartDate) : lead.expectedStartDate,
         followUpDate: data.followUpDate ? new Date(data.followUpDate) : lead.followUpDate,
       },
     });
+
+    // Keep linked Customer record in sync when Lead details are edited
+    if (lead.convertedCustomerId) {
+      await prisma.customer.updateMany({
+        where: { id: lead.convertedCustomerId, companyId: req.user!.companyId },
+        data: {
+          ...(data.customerName ? { legalName: data.customerName } : {}),
+          ...(data.customerType ? { customerType: data.customerType } : {}),
+          ...(data.gstin !== undefined ? { gstin: data.gstin?.trim() || null } : {}),
+          ...(data.contactPerson ? { contactPerson: data.contactPerson } : {}),
+          ...(data.contactPhone ? { contactPhone: data.contactPhone } : {}),
+          ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail || null } : {}),
+          ...(billingAddress?.trim() ? { billingAddress: billingAddress.trim() } : {}),
+          ...(data.siteAddress ? { shippingAddress: data.siteAddress } : {}),
+          ...(data.siteCity ? { shippingCity: data.siteCity } : {}),
+        },
+      });
+    }
 
     await recordAuditLog({
       companyId: req.user!.companyId,

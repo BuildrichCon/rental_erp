@@ -96,6 +96,16 @@ documentsRouter.post('/upload', authenticate, authorizeRoles(Role.ADMIN, Role.RE
       reason: `Uploaded ${data.documentType} for ${customer.legalName}`,
     });
 
+    // Auto-complete any pending follow-ups for this customer & documentType
+    await prisma.$executeRaw`
+      UPDATE "DocumentFollowUp"
+      SET "isCompleted" = true, "updatedAt" = NOW()
+      WHERE "companyId" = ${req.user!.companyId}
+        AND "customerId" = ${data.customerId}
+        AND "documentType" = ${data.documentType}
+        AND "isCompleted" = false
+    `;
+
     return res.status(201).json({ success: true, document: doc });
   } catch (error) {
     next(error);
@@ -206,6 +216,126 @@ documentsRouter.post('/:id/reject', authenticate, authorizeRoles(Role.ADMIN, Rol
     });
 
     return res.json({ success: true, document: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/documents/follow-ups - List scheduled document follow-ups (optionally filter due=1 or customerId)
+documentsRouter.get('/follow-ups', authenticate, async (req, res, next) => {
+  try {
+    const companyId = req.user!.companyId;
+    const { due, customerId } = req.query;
+
+    const rows = await prisma.$queryRaw<any[]>`
+      SELECT df.*, c."legalName" as "customerName", c."contactPhone" as "customerPhone", c."customerCode" as "customerCode"
+      FROM "DocumentFollowUp" df
+      LEFT JOIN "Customer" c ON c."id" = df."customerId"
+      WHERE df."companyId" = ${companyId}
+        AND df."isCompleted" = false
+      ORDER BY df."followUpDate" ASC
+    `;
+
+    const nowEndOfDay = new Date();
+    nowEndOfDay.setHours(23, 59, 59, 999);
+
+    const filtered = rows.filter((r) => {
+      if (customerId && r.customerId !== String(customerId)) return false;
+      if (due === '1' && new Date(r.followUpDate) > nowEndOfDay) return false;
+      return true;
+    });
+
+    return res.json({ success: true, followUps: filtered });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/documents/follow-ups - Create or update a follow-up reminder for a pending/optional document
+const createDocFollowUpSchema = z.object({
+  customerId: z.string().uuid(),
+  dealId: z.string().uuid().optional().nullable(),
+  documentType: z.string().min(2),
+  documentLabel: z.string().min(2),
+  followUpDate: z.string().min(1),
+  notes: z.string().optional().nullable(),
+});
+
+documentsRouter.post(
+  '/follow-ups',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.ACCOUNTS, Role.STORE),
+  async (req, res, next) => {
+    try {
+      const data = createDocFollowUpSchema.parse(req.body);
+      const companyId = req.user!.companyId;
+      const fDate = new Date(data.followUpDate);
+
+      // Upsert active follow-up for same customer + documentType
+      const existing = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "DocumentFollowUp"
+        WHERE "companyId" = ${companyId}
+          AND "customerId" = ${data.customerId}
+          AND "documentType" = ${data.documentType}
+          AND "isCompleted" = false
+        LIMIT 1
+      `;
+
+      let followUpId: string;
+      if (existing.length > 0) {
+        followUpId = existing[0].id;
+        await prisma.$executeRaw`
+          UPDATE "DocumentFollowUp"
+          SET "followUpDate" = ${fDate},
+              "documentLabel" = ${data.documentLabel},
+              "dealId" = ${data.dealId || null},
+              "notes" = ${data.notes?.trim() || null},
+              "updatedAt" = NOW()
+          WHERE "id" = ${followUpId}
+        `;
+      } else {
+        const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+          INSERT INTO "DocumentFollowUp" (
+            "id", "companyId", "customerId", "dealId", "documentType",
+            "documentLabel", "followUpDate", "notes", "isCompleted", "createdByUserId", "createdAt", "updatedAt"
+          )
+          VALUES (
+            gen_random_uuid()::text, ${companyId}, ${data.customerId}, ${data.dealId || null}, ${data.documentType},
+            ${data.documentLabel}, ${fDate}, ${data.notes?.trim() || null}, false, ${req.user!.id}, NOW(), NOW()
+          )
+          RETURNING "id"
+        `;
+        followUpId = rows[0].id;
+      }
+
+      return res.status(201).json({
+        success: true,
+        followUp: {
+          id: followUpId,
+          customerId: data.customerId,
+          dealId: data.dealId || null,
+          documentType: data.documentType,
+          documentLabel: data.documentLabel,
+          followUpDate: fDate,
+          notes: data.notes?.trim() || null,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/documents/follow-ups/:id/resolve - Mark a document follow-up as completed
+documentsRouter.patch('/follow-ups/:id/resolve', authenticate, async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    await prisma.$executeRaw`
+      UPDATE "DocumentFollowUp"
+      SET "isCompleted" = true, "updatedAt" = NOW()
+      WHERE "id" = ${id} AND "companyId" = ${req.user!.companyId}
+    `;
+    return res.json({ success: true });
   } catch (error) {
     next(error);
   }

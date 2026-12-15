@@ -12,6 +12,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { resolveTemplateSettings } from '../../lib/templateSettings';
 
 interface ChallanPreviewAndShareModalProps {
   isOpen: boolean;
@@ -183,202 +184,254 @@ ${challanUrl}
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-50/60 print:bg-white print:p-0 print:overflow-visible">
-          {activeTab === 'preview' ? (
-            /* PREVIEW TAB: Official Challan Sheet (Exact Tally A4 Format) */
-            <div className="printable-sheet-container max-w-3xl mx-auto print:max-w-none">
-              <div
-                className="printable-sheet bg-white text-slate-900 font-sans text-[11px] p-4 sm:p-6 border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
-                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-              >
-                <div className="text-center font-bold text-sm mb-1.5 tracking-wide">Delivery Challan</div>
-                <div className="border border-slate-800">
+          {activeTab === 'preview' ? (() => {
+              const tpl = resolveTemplateSettings(challan.company?.templateSettings, 'DC');
+              const leftPartyCol = (
+                <div className={`${tpl.headerPlacement === 'company-left' ? 'border-r' : ''} border-slate-800 divide-y divide-slate-800`}>
+                  <div
+                    className={`p-2 leading-snug flex ${
+                      tpl.logoPlacement === 'top'
+                        ? 'flex-col items-start space-y-1.5'
+                        : tpl.logoPlacement === 'right'
+                        ? 'flex-row-reverse items-start justify-between gap-2.5'
+                        : 'items-start space-x-2.5'
+                    }`}
+                  >
+                    {tpl.logoPlacement !== 'hidden' && (
+                      challan.company?.logoUrl || challan.company?.iconUrl ? (
+                        <img
+                          src={challan.company.logoUrl || challan.company.iconUrl}
+                          alt="Company Logo"
+                          style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.2)}px` }}
+                          className="object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                        />
+                      ) : (
+                        <div
+                          style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
+                          className="border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0"
+                        >
+                          {challan.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                        </div>
+                      )
+                    )}
+                    <div>
+                      <div className="font-bold" style={{ fontSize: `${tpl.baseFontSizePx + 1}px` }}>{challan.company?.legalName || 'Buildrich Scaffolding'}</div>
+                      <div>{challan.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
+                      <div>{challan.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
+                      <div>{challan.company?.city ? `${challan.company.city} - ${challan.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
+                      <div>GSTIN/UIN: <span className="font-semibold">{challan.company?.gstin || '27BXXPS0749B1Z0'}</span></div>
+                      <div>State Name : {challan.company?.state || 'Maharashtra'}, Code : {challan.company?.stateCode || '27'}</div>
+                    </div>
+                  </div>
+
+                  <div className="p-2 leading-snug">
+                    <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
+                    <div className="font-bold">{challan.deal?.customer?.legalName}</div>
+                    <div>{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.customer?.shippingAddress || challan.deal?.customer?.billingAddress}</div>
+                    <div>{challan.deal?.siteCity || challan.deal?.customer?.shippingCity || challan.deal?.customer?.billingCity || 'Pune'}</div>
+                    <div className="grid grid-cols-[90px_1fr]">
+                      <span>GSTIN/UIN</span>
+                      <span>: {challan.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
+                    </div>
+                    <div className="grid grid-cols-[90px_1fr]">
+                      <span>State Name</span>
+                      <span>: {challan.deal?.customer?.shippingState || challan.deal?.customer?.billingState || 'Maharashtra'}, Code : {challan.deal?.customer?.shippingStateCode || challan.deal?.customer?.billingStateCode || '27'}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-2 leading-snug">
+                    <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
+                    <div className="font-bold">{challan.deal?.customer?.legalName}</div>
+                    <div>{challan.deal?.customer?.billingAddress || challan.deal?.siteAddress}</div>
+                    <div>{challan.deal?.customer?.billingCity || challan.deal?.siteCity || 'Pune'}</div>
+                    <div className="grid grid-cols-[90px_1fr]">
+                      <span>GSTIN/UIN</span>
+                      <span>: {challan.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
+                    </div>
+                    <div className="grid grid-cols-[90px_1fr]">
+                      <span>State Name</span>
+                      <span>: {challan.deal?.customer?.billingState || 'Maharashtra'}, Code : {challan.deal?.customer?.billingStateCode || '27'}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+
+              const rightMetaCol = (
+                <div className={`${tpl.headerPlacement === 'company-right' ? 'border-r border-slate-800' : ''} flex flex-col`}>
                   <div className="grid grid-cols-2 border-b border-slate-800">
-                    {/* Left Column: Seller, Consignee (Ship to), Buyer (Bill to) */}
-                    <div className="border-r border-slate-800 divide-y divide-slate-800">
-                      <div className="p-2 leading-snug flex items-start space-x-2.5">
-                        {challan.company?.logoUrl || challan.company?.iconUrl ? (
-                          <img
-                            src={challan.company.logoUrl || challan.company.iconUrl}
-                            alt="Company Logo"
-                            className="h-12 max-w-[110px] object-contain border border-slate-300 p-0.5 bg-white shrink-0"
-                          />
+                    <div className="p-1.5 border-r border-slate-800">
+                      <div className="text-[10px] text-slate-600">Delivery Challan No.</div>
+                      <div className="font-bold">{challan.challanNumber}</div>
+                    </div>
+                    <div className="p-1.5">
+                      <div className="text-[10px] text-slate-600">Dated</div>
+                      <div className="font-bold">{new Date(challan.challanDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="p-1.5 border-r border-slate-800">
+                      <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
+                      <div className="font-bold">{challan.poNumber || challan.deal?.poNumber || challan.deal?.dealNumber || ''}</div>
+                    </div>
+                    <div className="p-1.5">
+                      <div className="text-[10px] text-slate-600">Dated</div>
+                      <div className="font-bold">
+                        {(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
+                          ? new Date(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
+                              .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
+                              .replace(/ /g, '-')
+                          : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="p-1.5 border-r border-slate-800">
+                      <div className="text-[10px] text-slate-600">Vehicle No.</div>
+                      <div className="font-bold">{challan.vehicleNumber || '-'}</div>
+                    </div>
+                    <div className="p-1.5">
+                      <div className="text-[10px] text-slate-600">Driver Name &amp; Phone</div>
+                      <div className="font-bold">{challan.driverName || '-'} {challan.driverPhone ? `(${challan.driverPhone})` : ''}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="p-1.5 border-r border-slate-800">
+                      <div className="text-[10px] text-slate-600">Dispatched through</div>
+                      <div className="font-bold">{challan.transporterName || 'Road Transport'}</div>
+                    </div>
+                    <div className="p-1.5">
+                      <div className="text-[10px] text-slate-600">Destination</div>
+                      <div className="font-bold">{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.siteCity || ''}</div>
+                    </div>
+                  </div>
+
+                  <div className="p-1.5 flex-1">
+                    <div className="text-[10px] text-slate-600">Terms of Delivery</div>
+                    <div className="text-[10px] mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
+                  </div>
+                </div>
+              );
+
+              return (
+                <div className="printable-sheet-container max-w-3xl mx-auto print:max-w-none">
+                  <div
+                    className="printable-sheet bg-white text-slate-900 font-sans border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
+                    style={{
+                      fontFamily: 'Arial, Helvetica, sans-serif',
+                      fontSize: `${tpl.baseFontSizePx}px`,
+                      padding: `${tpl.sheetPaddingPx}px`,
+                    }}
+                  >
+                    <div
+                      className="font-bold mb-1.5 tracking-wide"
+                      style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
+                    >
+                      Delivery Challan
+                    </div>
+                    <div className="border border-slate-800">
+                      <div className="grid grid-cols-2 border-b border-slate-800">
+                        {tpl.headerPlacement === 'company-left' ? (
+                          <>
+                            {leftPartyCol}
+                            {rightMetaCol}
+                          </>
                         ) : (
-                          <div className="w-10 h-10 border border-slate-800 text-slate-900 flex items-center justify-center font-bold text-sm shrink-0">
-                            {challan.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                          </div>
+                          <>
+                            {rightMetaCol}
+                            {leftPartyCol}
+                          </>
                         )}
-                        <div>
-                          <div className="font-bold text-xs">{challan.company?.legalName || 'Buildrich Scaffolding'}</div>
-                          <div>{challan.company?.addressLine1 || 'Sr No. 31/5/1, Besides Akemi Business School,'}</div>
-                          <div>{challan.company?.addressLine2 || 'Marunji Road, Marunji (Wakad),'}</div>
-                          <div>{challan.company?.city ? `${challan.company.city} - ${challan.company.pincode || '411057'}` : 'Tal. Mulshi, Dist. Pune - 411057'}</div>
-                          <div>GSTIN/UIN: <span className="font-semibold">{challan.company?.gstin || '27BXXPS0749B1Z0'}</span></div>
-                          <div>State Name : {challan.company?.state || 'Maharashtra'}, Code : {challan.company?.stateCode || '27'}</div>
-                        </div>
                       </div>
 
-                      <div className="p-2 leading-snug">
-                        <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
-                        <div className="font-bold">{challan.deal?.customer?.legalName}</div>
-                        <div>{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.customer?.shippingAddress || challan.deal?.customer?.billingAddress}</div>
-                        <div>{challan.deal?.siteCity || challan.deal?.customer?.shippingCity || challan.deal?.customer?.billingCity || 'Pune'}</div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>GSTIN/UIN</span>
-                          <span>: {challan.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
-                        </div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>State Name</span>
-                          <span>: {challan.deal?.customer?.shippingState || challan.deal?.customer?.billingState || 'Maharashtra'}, Code : {challan.deal?.customer?.shippingStateCode || challan.deal?.customer?.billingStateCode || '27'}</span>
-                        </div>
-                      </div>
+                      {/* Items Table */}
+                      <table
+                        className="border-collapse mx-auto"
+                        style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
+                      >
+                        <thead>
+                          <tr className="border-b border-slate-800 text-center font-normal">
+                            <th className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
+                            <th className="border-r border-slate-800 text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                            <th className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.qtyColWidthPx}px` }}>Quantity</th>
+                            {tpl.showRemarkColumn && (
+                              <th className="text-left" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.remarkColWidthPx}px` }}>Remark</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {challan.items?.map((item: any, idx: number) => (
+                            <tr key={item.id || idx} className="align-top">
+                              <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
+                              <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                <div className="font-bold">{item.material?.name}</div>
+                                {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
+                              </td>
+                              <td className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right font-bold`} style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {Number(item.quantity ?? item.dispatchedQty ?? 0)} {item.material?.uom || item.uom || 'Nos'}
+                              </td>
+                              {tpl.showRemarkColumn && (
+                                <td className="text-left text-[10px] text-slate-700" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                  {item.remarks && !/^good condition$/i.test(item.remarks.trim()) ? item.remarks : ''}
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                          <tr style={{ height: `${tpl.tableSpacerPx}px` }}>
+                            <td className="border-r border-slate-800"></td>
+                            <td className="border-r border-slate-800"></td>
+                            <td className={tpl.showRemarkColumn ? 'border-r border-slate-800' : ''}></td>
+                            {tpl.showRemarkColumn && <td></td>}
+                          </tr>
+                          <tr className="border-t border-b border-slate-800 font-bold">
+                            <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
+                            <td className="border-r border-slate-800 text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
+                            <td className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              {challan.items?.reduce((sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0), 0)} Nos
+                            </td>
+                            {tpl.showRemarkColumn && (
+                              <td className="text-center text-[10px] font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>RETURNABLE MATERIAL</td>
+                            )}
+                          </tr>
+                        </tbody>
+                      </table>
 
-                      <div className="p-2 leading-snug">
-                        <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
-                        <div className="font-bold">{challan.deal?.customer?.legalName}</div>
-                        <div>{challan.deal?.customer?.billingAddress || challan.deal?.siteAddress}</div>
-                        <div>{challan.deal?.customer?.billingCity || challan.deal?.siteCity || 'Pune'}</div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>GSTIN/UIN</span>
-                          <span>: {challan.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
+                      {/* Terms & Declaration */}
+                      {tpl.showTerms && (
+                        <div className="p-2 border-b border-slate-800 text-[10px]">
+                          <div className="underline mb-0.5 font-semibold">Terms &amp; Conditions</div>
+                          <ol className="list-decimal pl-4 space-y-0.5">
+                            <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
+                            <li>Material should not be shifted from one site to another without permission.</li>
+                            <li>Transportation (both side), loading, unloading, and installation in client scope.</li>
+                          </ol>
                         </div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>State Name</span>
-                          <span>: {challan.deal?.customer?.billingState || 'Maharashtra'}, Code : {challan.deal?.customer?.billingStateCode || '27'}</span>
-                        </div>
-                      </div>
-                    </div>
+                      )}
 
-                    {/* Right Column: Challan Metadata Grid */}
-                    <div className="flex flex-col">
-                      <div className="grid grid-cols-2 border-b border-slate-800">
-                        <div className="p-1.5 border-r border-slate-800">
-                          <div className="text-[10px] text-slate-600">Delivery Challan No.</div>
-                          <div className="font-bold">{challan.challanNumber}</div>
+                      {/* Signatures Footer */}
+                      <div className="grid grid-cols-2">
+                        <div className="p-2 border-r border-slate-800 text-[10px] space-y-3">
+                          <div>Name of Receiver: __________________________</div>
+                          <div>Contact No: _______________________________</div>
+                          <div>Receiver Sign &amp; Seal: _______________________</div>
                         </div>
-                        <div className="p-1.5">
-                          <div className="text-[10px] text-slate-600">Dated</div>
-                          <div className="font-bold">{new Date(challan.challanDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
+                        <div className="p-2 flex flex-col justify-between text-right min-h-[75px]">
+                          <div className="font-bold text-[10px]">for {challan.company?.legalName || 'Buildrich Scaffolding'}</div>
+                          <div className="text-[10px] mt-8">Authorised Signatory</div>
                         </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 border-b border-slate-800">
-                        <div className="p-1.5 border-r border-slate-800">
-                          <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
-                          <div className="font-bold">{challan.poNumber || challan.deal?.poNumber || challan.deal?.dealNumber || ''}</div>
-                        </div>
-                        <div className="p-1.5">
-                          <div className="text-[10px] text-slate-600">Dated</div>
-                          <div className="font-bold">
-                            {(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
-                              ? new Date(challan.poDate || challan.deal?.poDate || challan.deal?.createdAt)
-                                  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
-                                  .replace(/ /g, '-')
-                              : ''}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 border-b border-slate-800">
-                        <div className="p-1.5 border-r border-slate-800">
-                          <div className="text-[10px] text-slate-600">Vehicle No.</div>
-                          <div className="font-bold">{challan.vehicleNumber || '-'}</div>
-                        </div>
-                        <div className="p-1.5">
-                          <div className="text-[10px] text-slate-600">Driver Name &amp; Phone</div>
-                          <div className="font-bold">{challan.driverName || '-'} {challan.driverPhone ? `(${challan.driverPhone})` : ''}</div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 border-b border-slate-800">
-                        <div className="p-1.5 border-r border-slate-800">
-                          <div className="text-[10px] text-slate-600">Dispatched through</div>
-                          <div className="font-bold">{challan.transporterName || 'Road Transport'}</div>
-                        </div>
-                        <div className="p-1.5">
-                          <div className="text-[10px] text-slate-600">Destination</div>
-                          <div className="font-bold">{challan.siteAddress || challan.deal?.siteAddress || challan.deal?.siteCity || ''}</div>
-                        </div>
-                      </div>
-
-                      <div className="p-1.5 flex-1">
-                        <div className="text-[10px] text-slate-600">Terms of Delivery</div>
-                        <div className="text-[10px] mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Items Table */}
-                  <table className="w-full border-collapse text-[11px]">
-                    <thead>
-                      <tr className="border-b border-slate-800 text-center font-normal">
-                        <th className="p-1.5 border-r border-slate-800 w-10">Sl<br />No.</th>
-                        <th className="p-1.5 border-r border-slate-800 text-left">Description of<br />Goods / Materials</th>
-                        <th className="p-1.5 border-r border-slate-800 w-24 text-right">Quantity</th>
-                        <th className="p-1.5 w-36 text-left">Remark</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {challan.items?.map((item: any, idx: number) => (
-                        <tr key={item.id || idx} className="align-top">
-                          <td className="p-1.5 border-r border-slate-800 text-center">{idx + 1}</td>
-                          <td className="p-1.5 border-r border-slate-800">
-                            <div className="font-bold">{item.material?.name}</div>
-                            {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
-                          </td>
-                          <td className="p-1.5 border-r border-slate-800 text-right font-bold">
-                            {Number(item.quantity ?? item.dispatchedQty ?? 0)} {item.material?.uom || item.uom || 'Nos'}
-                          </td>
-                          <td className="p-1.5 text-left text-[10px] text-slate-700">
-                            {item.remarks && !/^good condition$/i.test(item.remarks.trim()) ? item.remarks : ''}
-                          </td>
-                        </tr>
-                      ))}
-                      <tr className="h-8">
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td></td>
-                      </tr>
-                      <tr className="border-t border-b border-slate-800 font-bold">
-                        <td className="p-1.5 border-r border-slate-800"></td>
-                        <td className="p-1.5 border-r border-slate-800 text-right font-normal">Total</td>
-                        <td className="p-1.5 border-r border-slate-800 text-right">
-                          {challan.items?.reduce((sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0), 0)} Nos
-                        </td>
-                        <td className="p-1.5 text-center text-[10px] font-bold">RETURNABLE MATERIAL</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  {/* Terms & Declaration */}
-                  <div className="p-2 border-b border-slate-800 text-[10px]">
-                    <div className="underline mb-0.5 font-semibold">Terms &amp; Conditions</div>
-                    <ol className="list-decimal pl-4 space-y-0.5">
-                      <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
-                      <li>Material should not be shifted from one site to another without permission.</li>
-                      <li>Transportation (both side), loading, unloading, and installation in client scope.</li>
-                    </ol>
-                  </div>
-
-                  {/* Signatures Footer */}
-                  <div className="grid grid-cols-2">
-                    <div className="p-2 border-r border-slate-800 text-[10px] space-y-3">
-                      <div>Name of Receiver: __________________________</div>
-                      <div>Contact No: _______________________________</div>
-                      <div>Receiver Sign &amp; Seal: _______________________</div>
-                    </div>
-                    <div className="p-2 flex flex-col justify-between text-right min-h-[75px]">
-                      <div className="font-bold text-[10px]">for {challan.company?.legalName || 'Buildrich Scaffolding'}</div>
-                      <div className="text-[10px] mt-8">Authorised Signatory</div>
-                    </div>
+                    {tpl.showFooterNote && (
+                      <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                        This is a Computer Generated Delivery Challan
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div className="text-center text-[10px] text-slate-700 mt-1.5">
-                  This is a Computer Generated Delivery Challan
-                </div>
-              </div>
-            </div>
-          ) : (
+              );
+              })() : (
             /* SHARE TAB: WhatsApp / Email / Public Link */
             <div className="max-w-xl mx-auto space-y-4">
               {/* Summary Card */}
