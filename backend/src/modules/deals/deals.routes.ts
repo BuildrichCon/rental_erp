@@ -691,10 +691,22 @@ dealsRouter.patch('/:id/commercials', authenticate, authorizeRoles(Role.ADMIN, R
 
     const deal = await prisma.rentalDeal.findFirst({
       where: { id, companyId: req.user!.companyId },
-      include: { items: true },
+      include: {
+        items: true,
+        _count: { select: { invoices: true } },
+      },
     });
 
     if (!deal) throw new AppError('Rental deal not found', 404);
+
+    const reviewMap = await getCommercialsReviewMap(req.user!.companyId, [id]);
+    const isAlreadyConfirmed = Boolean(reviewMap.get(id));
+    if (isAlreadyConfirmed || (deal._count?.invoices ?? 0) > 0) {
+      throw new AppError(
+        'Deal is locked and cannot be modified once forwarded to invoice generation.',
+        400
+      );
+    }
 
     const updateDealData: any = {};
     if (data.rentalStartDate) updateDealData.rentalStartDate = new Date(data.rentalStartDate);

@@ -11,6 +11,66 @@ import { evaluateCustomerCompliance } from '../../common/compliance.js';
 
 export const leadsRouter = Router();
 
+interface ParsedDealItem {
+  materialId: string;
+  ownership: MaterialOwnership;
+  requestedQty: number;
+  approvedQty: number;
+  agreedMonthlyRate: number;
+  agreedDailyRate: number;
+  hsnCode: string;
+}
+
+/** Parses Lead requestedMaterialsJson and resolves company Material records into RentalDealItem payloads. */
+async function buildDealItemsFromRequirements(
+  companyId: string,
+  requestedMaterialsJson?: string | null
+): Promise<ParsedDealItem[] | null> {
+  if (!requestedMaterialsJson) return null;
+  try {
+    const reqs = JSON.parse(requestedMaterialsJson);
+    if (!Array.isArray(reqs)) return null;
+
+    const materialIds = reqs
+      .map((r: any) => r?.materialId)
+      .filter((id: any): id is string => typeof id === 'string' && id.length > 0);
+    const mats = materialIds.length
+      ? await prisma.material.findMany({
+          where: { id: { in: materialIds }, companyId },
+        })
+      : [];
+    const matById = new Map(mats.map((m) => [m.id, m]));
+
+    const items: ParsedDealItem[] = [];
+    for (const r of reqs) {
+      const mat = matById.get(r?.materialId);
+      if (!mat) continue;
+      const monthlyRate =
+        r.monthlyRate !== undefined && r.monthlyRate !== null && !isNaN(Number(r.monthlyRate))
+          ? Number(r.monthlyRate)
+          : Number(mat.defaultMonthlyRate || 150);
+      const dailyRate =
+        r.dailyRate !== undefined && r.dailyRate !== null && !isNaN(Number(r.dailyRate))
+          ? Number(r.dailyRate)
+          : Number((monthlyRate / 30).toFixed(2));
+      const qty = Number(r.requestedQty) || 1;
+
+      items.push({
+        materialId: mat.id,
+        ownership: MaterialOwnership.OWNED,
+        requestedQty: qty,
+        approvedQty: qty,
+        agreedMonthlyRate: monthlyRate,
+        agreedDailyRate: dailyRate,
+        hsnCode: mat.hsnCode || '995457',
+      });
+    }
+    return items;
+  } catch {
+    return null;
+  }
+}
+
 // GET /api/v1/leads
 leadsRouter.get('/', authenticate, async (req, res, next) => {
   try {
@@ -33,6 +93,28 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     });
 
+    const dealIds = leads.map((l) => l.convertedDealId).filter((id): id is string => Boolean(id));
+    const linkedDeals = dealIds.length
+      ? await prisma.rentalDeal.findMany({
+          where: { id: { in: dealIds }, companyId: req.user!.companyId },
+          select: {
+            id: true,
+            status: true,
+            isSentToAccounts: true,
+            _count: { select: { deliveryChallans: true, invoices: true } },
+          },
+        })
+      : [];
+    const dealById = new Map(linkedDeals.map((d) => [d.id, d]));
+    const LOCKED_DEAL_STATUSES: string[] = [
+      DealStatus.PARTIALLY_DISPATCHED,
+      DealStatus.DISPATCHED,
+      DealStatus.ACTIVE_RENTAL,
+      DealStatus.PARTIALLY_RETURNED,
+      DealStatus.RETURNED_PENDING_SETTLEMENT,
+      DealStatus.SETTLED,
+    ];
+
     const enrichedLeads = leads.map((lead) => {
       let isDocsVerified = false;
       let missingDocs: string[] = [];
@@ -46,10 +128,20 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
         missingDocs = compliance.missingDocs;
       }
 
+      const linkedDeal = lead.convertedDealId ? dealById.get(lead.convertedDealId) : undefined;
+      const isDealLocked = Boolean(
+        linkedDeal &&
+          (linkedDeal.isSentToAccounts ||
+            linkedDeal._count.deliveryChallans > 0 ||
+            linkedDeal._count.invoices > 0 ||
+            LOCKED_DEAL_STATUSES.includes(linkedDeal.status))
+      );
+
       return {
         ...lead,
         isDocsVerified,
         missingDocs,
+        isDealLocked,
       };
     });
 
@@ -225,6 +317,37 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
     });
     if (!lead) throw new AppError('Lead not found', 404);
 
+    if (lead.convertedDealId) {
+      const checkDeal = await prisma.rentalDeal.findFirst({
+        where: { id: lead.convertedDealId, companyId: req.user!.companyId },
+        select: {
+          status: true,
+          isSentToAccounts: true,
+          _count: { select: { deliveryChallans: true, invoices: true } },
+        },
+      });
+      const lockedStatuses: string[] = [
+        DealStatus.PARTIALLY_DISPATCHED,
+        DealStatus.DISPATCHED,
+        DealStatus.ACTIVE_RENTAL,
+        DealStatus.PARTIALLY_RETURNED,
+        DealStatus.RETURNED_PENDING_SETTLEMENT,
+        DealStatus.SETTLED,
+      ];
+      if (
+        checkDeal &&
+        (checkDeal.isSentToAccounts ||
+          checkDeal._count.deliveryChallans > 0 ||
+          checkDeal._count.invoices > 0 ||
+          lockedStatuses.includes(checkDeal.status))
+      ) {
+        throw new AppError(
+          'Cannot edit lead or change rates once the deal has gone for dispatch or been forwarded to Accounts / Invoice.',
+          400
+        );
+      }
+    }
+
     const { billingAddress, ...leadUpdateData } = data;
 
     const updated = await prisma.lead.update({
@@ -256,6 +379,70 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
           ...(data.siteCity ? { shippingCity: data.siteCity } : {}),
         },
       });
+    }
+
+    // If Lead has a linked deal and requirements/rates were updated, sync items, quantities (DRAFT), and rates to the deal
+    if (data.requestedMaterialsJson) {
+      const linkedDeal = lead.convertedDealId
+        ? await prisma.rentalDeal.findFirst({
+            where: { id: lead.convertedDealId, companyId: req.user!.companyId },
+            include: { items: true },
+          })
+        : lead.convertedCustomerId
+        ? await prisma.rentalDeal.findFirst({
+            where: {
+              companyId: req.user!.companyId,
+              customerId: lead.convertedCustomerId,
+              siteAddress: lead.siteAddress,
+            },
+            include: { items: true },
+            orderBy: { createdAt: 'desc' },
+          })
+        : null;
+
+      if (linkedDeal) {
+        const parsedItems = await buildDealItemsFromRequirements(req.user!.companyId, data.requestedMaterialsJson);
+        if (parsedItems) {
+          const requestedMaterialIds = new Set(parsedItems.map((item) => item.materialId));
+
+          if (linkedDeal.status === DealStatus.DRAFT) {
+            const itemsToDelete = linkedDeal.items.filter(
+              (di) => !requestedMaterialIds.has(di.materialId) && di.dispatchedQty === 0
+            );
+            if (itemsToDelete.length > 0) {
+              await prisma.rentalDealItem.deleteMany({
+                where: { id: { in: itemsToDelete.map((d) => d.id) } },
+              });
+            }
+          }
+
+          for (const item of parsedItems) {
+            const existingItem = linkedDeal.items.find((di) => di.materialId === item.materialId);
+            if (existingItem) {
+              await prisma.rentalDealItem.update({
+                where: { id: existingItem.id },
+                data: {
+                  agreedMonthlyRate: item.agreedMonthlyRate,
+                  agreedDailyRate: item.agreedDailyRate,
+                  ...(linkedDeal.status === DealStatus.DRAFT
+                    ? {
+                        requestedQty: item.requestedQty,
+                        approvedQty: item.approvedQty,
+                      }
+                    : {}),
+                },
+              });
+            } else {
+              await prisma.rentalDealItem.create({
+                data: {
+                  dealId: linkedDeal.id,
+                  ...item,
+                },
+              });
+            }
+          }
+        }
+      }
     }
 
     await recordAuditLog({
@@ -291,6 +478,37 @@ leadsRouter.post('/:id/activity', authenticate, authorizeRoles(Role.ADMIN, Role.
       where: { id, companyId: req.user!.companyId },
     });
     if (!lead) throw new AppError('Lead not found', 404);
+
+    if (lead.convertedDealId) {
+      const checkDeal = await prisma.rentalDeal.findFirst({
+        where: { id: lead.convertedDealId, companyId: req.user!.companyId },
+        select: {
+          status: true,
+          isSentToAccounts: true,
+          _count: { select: { deliveryChallans: true, invoices: true } },
+        },
+      });
+      const lockedStatuses: string[] = [
+        DealStatus.PARTIALLY_DISPATCHED,
+        DealStatus.DISPATCHED,
+        DealStatus.ACTIVE_RENTAL,
+        DealStatus.PARTIALLY_RETURNED,
+        DealStatus.RETURNED_PENDING_SETTLEMENT,
+        DealStatus.SETTLED,
+      ];
+      if (
+        checkDeal &&
+        (checkDeal.isSentToAccounts ||
+          checkDeal._count.deliveryChallans > 0 ||
+          checkDeal._count.invoices > 0 ||
+          lockedStatuses.includes(checkDeal.status))
+      ) {
+        throw new AppError(
+          'Cannot edit lead or change rates once the deal has gone for dispatch or been forwarded to Accounts / Invoice.',
+          400
+        );
+      }
+    }
 
     const activity = await prisma.leadActivity.create({
       data: {
@@ -335,6 +553,37 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
       where: { id, companyId: req.user!.companyId },
     });
     if (!lead) throw new AppError('Lead not found', 404);
+
+    if (lead.convertedDealId) {
+      const checkDeal = await prisma.rentalDeal.findFirst({
+        where: { id: lead.convertedDealId, companyId: req.user!.companyId },
+        select: {
+          status: true,
+          isSentToAccounts: true,
+          _count: { select: { deliveryChallans: true, invoices: true } },
+        },
+      });
+      const lockedStatuses: string[] = [
+        DealStatus.PARTIALLY_DISPATCHED,
+        DealStatus.DISPATCHED,
+        DealStatus.ACTIVE_RENTAL,
+        DealStatus.PARTIALLY_RETURNED,
+        DealStatus.RETURNED_PENDING_SETTLEMENT,
+        DealStatus.SETTLED,
+      ];
+      if (
+        checkDeal &&
+        (checkDeal.isSentToAccounts ||
+          checkDeal._count.deliveryChallans > 0 ||
+          checkDeal._count.invoices > 0 ||
+          lockedStatuses.includes(checkDeal.status))
+      ) {
+        throw new AppError(
+          'Cannot edit lead or change rates once the deal has gone for dispatch or been forwarded to Accounts / Invoice.',
+          400
+        );
+      }
+    }
 
     if (lead.status === LeadStatus.WON) {
       throw new AppError('Lead has already been converted', 400);
@@ -397,38 +646,7 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
       );
 
       // Parse material requirements from lead if present
-      let itemsToCreate: any[] = [];
-      if (lead.requestedMaterialsJson) {
-        try {
-          const reqs = JSON.parse(lead.requestedMaterialsJson);
-          if (Array.isArray(reqs)) {
-            // One query for all requested materials (scoped to this company) instead of one per line
-            const materialIds = reqs.map((r: any) => r?.materialId).filter((id: any) => typeof id === 'string');
-            const mats = materialIds.length
-              ? await prisma.material.findMany({
-                  where: { id: { in: materialIds }, companyId: req.user!.companyId },
-                })
-              : [];
-            const matById = new Map(mats.map((m) => [m.id, m]));
-            for (const r of reqs) {
-              const mat = matById.get(r?.materialId);
-              if (mat) {
-                itemsToCreate.push({
-                  materialId: mat.id,
-                  ownership: MaterialOwnership.OWNED,
-                  requestedQty: Number(r.requestedQty) || 1,
-                  approvedQty: Number(r.requestedQty) || 1,
-                  agreedMonthlyRate: mat.defaultMonthlyRate || 150,
-                  agreedDailyRate: mat.defaultDailyRate || 6,
-                  hsnCode: mat.hsnCode || '995457',
-                });
-              }
-            }
-          }
-        } catch (e) {
-          console.error('Failed to parse requested materials for deal creation', e);
-        }
-      }
+      const itemsToCreate = (await buildDealItemsFromRequirements(req.user!.companyId, lead.requestedMaterialsJson)) ?? [];
 
       deal = await prisma.rentalDeal.create({
         data: {

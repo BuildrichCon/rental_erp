@@ -516,11 +516,20 @@ export const DeliveryChallansPage: React.FC = () => {
                       )}
                       {isStoreUser && (
                         <button
-                          onClick={() => openEditModal(c)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition-colors cursor-pointer"
-                          title="Edit Delivery Challan details, date, PO, address & remarks"
+                          disabled={Boolean(c.isSentToAccounts || c.deal?.isSentToAccounts)}
+                          onClick={() => !(c.isSentToAccounts || c.deal?.isSentToAccounts) && openEditModal(c)}
+                          className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
+                            c.isSentToAccounts || c.deal?.isSentToAccounts
+                              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-200 cursor-pointer'
+                          }`}
+                          title={
+                            c.isSentToAccounts || c.deal?.isSentToAccounts
+                              ? 'Locked: Forwarded to Accounts / Invoice'
+                              : 'Edit Delivery Challan details, date, PO, address & remarks'
+                          }
                         >
-                          <Edit2 className="w-3.5 h-3.5 text-slate-600" />
+                          <Edit2 className="w-3.5 h-3.5" />
                           <span>Edit</span>
                         </button>
                       )}

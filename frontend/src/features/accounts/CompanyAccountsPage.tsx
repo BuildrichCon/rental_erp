@@ -22,9 +22,11 @@ import {
   Download,
   Calendar,
   Plus,
+  Upload,
 } from 'lucide-react';
 import { CustomerAccountModal } from '../customers/CustomerAccountModal';
 import { ImportLegacyAccountModal } from './ImportLegacyAccountModal';
+import { BulkImportLegacyModal, CSV_TEMPLATE_HEADERS, escapeCsvCell } from './BulkImportLegacyModal';
 
 export const CompanyAccountsPage: React.FC = () => {
   const { toast } = useToast();
@@ -36,6 +38,8 @@ export const CompanyAccountsPage: React.FC = () => {
   // Selected account for deep-dive drawer / modal
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [showLegacyImportModal, setShowLegacyImportModal] = useState(false);
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const fetchAccounts = () => {
     setLoading(true);
@@ -83,6 +87,108 @@ export const CompanyAccountsPage: React.FC = () => {
     });
   }, [customers, searchQuery, statusFilter]);
 
+  const handleExportCompanyDataCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const [dcRes, inRes] = await Promise.all([
+        apiRequest('/delivery-challans'),
+        apiRequest('/returns'),
+      ]);
+      const dcs = dcRes.challans || [];
+      const inwards = inRes.inwardChallans || [];
+      const custById = new Map<string, any>(customers.map((c) => [c.id, c]));
+
+      const csvRows: string[][] = [CSV_TEMPLATE_HEADERS];
+
+      for (const dc of dcs) {
+        const cust = dc.deal?.customer || custById.get(dc.deal?.customerId);
+        const dcDate = dc.challanDate ? new Date(dc.challanDate).toISOString().split('T')[0] : '';
+        for (const it of dc.items || []) {
+          csvRows.push([
+            cust?.legalName || '',
+            cust?.customerType || 'PROPRIETORSHIP',
+            cust?.gstin || '',
+            cust?.contactPerson || '',
+            cust?.contactPhone || '',
+            cust?.billingAddress || '',
+            dc.siteAddress || dc.deal?.siteAddress || cust?.shippingAddress || '',
+            'DC',
+            dc.challanNumber || '',
+            dcDate,
+            dc.vehicleNumber || '',
+            dc.driverName || '',
+            it.material?.code || it.material?.name || '',
+            String(it.quantity ?? it.dispatchedQty ?? 0),
+            '',
+          ]);
+        }
+      }
+
+      for (const ic of inwards) {
+        const cust = ic.deal?.customer || custById.get(ic.deal?.customerId);
+        const icDate = ic.returnDate ? new Date(ic.returnDate).toISOString().split('T')[0] : '';
+        for (const it of ic.items || []) {
+          csvRows.push([
+            cust?.legalName || '',
+            cust?.customerType || 'PROPRIETORSHIP',
+            cust?.gstin || '',
+            cust?.contactPerson || '',
+            cust?.contactPhone || '',
+            cust?.billingAddress || '',
+            ic.deal?.siteAddress || cust?.shippingAddress || '',
+            'INWARD',
+            ic.challanNumber || '',
+            icDate,
+            ic.vehicleNumber || '',
+            ic.driverName || '',
+            it.material?.code || it.material?.name || '',
+            String(it.receivedQty ?? 0),
+            '',
+          ]);
+        }
+      }
+
+      if (csvRows.length === 1) {
+        // Fallback: export company master rows if no challans exist yet
+        for (const cust of customers) {
+          csvRows.push([
+            cust.legalName || '',
+            cust.customerType || 'PROPRIETORSHIP',
+            cust.gstin || '',
+            cust.contactPerson || '',
+            cust.contactPhone || '',
+            cust.billingAddress || '',
+            cust.shippingAddress || '',
+            'DC',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+          ]);
+        }
+      }
+
+      const csvContent = csvRows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Company_Accounts_Data_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success('Exported company accounts & challan data to CSV!');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to export CSV');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   // Aggregate high-level stats across all company accounts
   const totalCompaniesCount = customers.length;
   const verifiedCompaniesCount = customers.filter((c) => c.isVerified).length;
@@ -104,11 +210,28 @@ export const CompanyAccountsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={exportingCsv}
+            onClick={handleExportCompanyDataCsv}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{exportingCsv ? 'Exporting...' : 'Export CSV'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBulkImportModal(true)}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Bulk Import CSV</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowLegacyImportModal(true)}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Old Company / Legacy Data</span>
@@ -318,6 +441,15 @@ export const CompanyAccountsPage: React.FC = () => {
       <ImportLegacyAccountModal
         isOpen={showLegacyImportModal}
         onClose={() => setShowLegacyImportModal(false)}
+        onSuccess={() => {
+          fetchAccounts();
+        }}
+      />
+
+      {/* 7. Bulk CSV Import Modal */}
+      <BulkImportLegacyModal
+        isOpen={showBulkImportModal}
+        onClose={() => setShowBulkImportModal(false)}
         onSuccess={() => {
           fetchAccounts();
         }}

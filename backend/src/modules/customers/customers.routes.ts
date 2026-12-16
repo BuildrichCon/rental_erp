@@ -4,7 +4,7 @@ import { prisma } from '../../common/prisma.js';
 import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
-import { Role, CustomerType, DocumentVerificationStatus, DealStatus, MaterialOwnership } from '@prisma/client';
+import { Role, CustomerType, DocumentVerificationStatus, DealStatus, MaterialOwnership, Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
@@ -387,47 +387,45 @@ const importLegacySchema = z.object({
   path: ['gstin'],
 });
 
-customersRouter.post(
-  '/import-legacy',
-  authenticate,
-  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE, Role.ACCOUNTS),
-  async (req, res, next) => {
-    try {
-      const data = importLegacySchema.parse(req.body);
-      const companyId = req.user!.companyId;
+async function executeLegacyImport(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  userId: string,
+  data: z.infer<typeof importLegacySchema>
+) {
+  if (!data.customerId && !data.legalName) {
+    throw new AppError('Provide either an existing customerId or a company legalName.', 400);
+  }
 
-      if (!data.customerId && !data.legalName) {
-        throw new AppError('Provide either an existing customerId or a company legalName.', 400);
-      }
+  // 1. Resolve or create Customer (reuse by customerId or case-insensitive legalName)
+  let customer = data.customerId
+    ? await tx.customer.findFirst({ where: { id: data.customerId, companyId } })
+    : await tx.customer.findFirst({
+        where: { companyId, legalName: { equals: data.legalName!.trim(), mode: 'insensitive' } },
+      });
 
-      const result = await prisma.$transaction(async (tx) => {
-        // 1. Resolve or create Customer
-        let customer = data.customerId
-          ? await tx.customer.findFirst({ where: { id: data.customerId, companyId } })
-          : null;
-
-        if (!customer) {
-          const customerCode = await DocumentNumbers.customerCode(companyId, tx);
-          const billAddr = data.billingAddress || data.shippingAddress || data.siteAddress || 'Pune';
-          const shipAddr = data.shippingAddress || data.siteAddress || billAddr;
-          customer = await tx.customer.create({
-            data: {
-              companyId,
-              customerCode,
-              customerType: data.customerType,
-              legalName: data.legalName!,
-              gstin: data.gstin || null,
-              billingAddress: billAddr,
-              billingCity: 'Pune',
-              billingState: 'Maharashtra',
-              billingStateCode: '27',
-              billingPincode: '411057',
-              shippingAddress: shipAddr,
-              shippingCity: 'Pune',
-              shippingState: 'Maharashtra',
-              shippingStateCode: '27',
-              shippingPincode: '411057',
-              contactPerson: data.contactPerson || 'Authorized Signatory',
+  if (!customer) {
+    const customerCode = await DocumentNumbers.customerCode(companyId, tx);
+    const billAddr = data.billingAddress || data.shippingAddress || data.siteAddress || 'Pune';
+    const shipAddr = data.shippingAddress || data.siteAddress || billAddr;
+    customer = await tx.customer.create({
+      data: {
+        companyId,
+        customerCode,
+        customerType: data.customerType,
+        legalName: data.legalName!.trim(),
+        gstin: data.gstin || null,
+        billingAddress: billAddr,
+        billingCity: 'Pune',
+        billingState: 'Maharashtra',
+        billingStateCode: '27',
+        billingPincode: '411057',
+        shippingAddress: shipAddr,
+        shippingCity: 'Pune',
+        shippingState: 'Maharashtra',
+        shippingStateCode: '27',
+        shippingPincode: '411057',
+        contactPerson: data.contactPerson || 'Authorized Signatory',
               contactPhone: data.contactPhone || '0000000000',
               contactEmail: data.contactEmail || null,
               isVerified: true,
@@ -537,7 +535,7 @@ customersRouter.post(
               inventoryDeducted: data.syncMainStock,
               inventoryDeductedAt: data.syncMainStock ? new Date() : null,
               notes: dc.notes || 'Historical DC imported with opening data',
-              createdByUserId: req.user!.id,
+              createdByUserId: userId,
               items: {
                 create: dc.items.map((it) => ({
                   materialId: it.materialId,
@@ -571,7 +569,7 @@ customersRouter.post(
               transporter: 'Historical / Legacy Import',
               isInspected: true,
               notes: ic.notes || 'Historical Inward imported with opening data',
-              receivedByUserId: req.user!.id,
+              receivedByUserId: userId,
               items: {
                 create: ic.items.map((it) => ({
                   materialId: it.materialId,
@@ -644,14 +642,24 @@ customersRouter.post(
                 referenceType: 'DEAL',
                 referenceId: deal.id,
                 notes: `Legacy import dispatch for ${customer.legalName} (${dealNumber})`,
-                performedByUserId: req.user!.id,
+                performedByUserId: userId,
               },
             });
           }
         }
 
         return { customer, deal };
-      });
+}
+
+customersRouter.post(
+  '/import-legacy',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE, Role.ACCOUNTS),
+  async (req, res, next) => {
+    try {
+      const data = importLegacySchema.parse(req.body);
+      const companyId = req.user!.companyId;
+      const result = await prisma.$transaction((tx) => executeLegacyImport(tx, companyId, req.user!.id, data));
 
       await recordAuditLog({
         companyId,
@@ -668,6 +676,53 @@ customersRouter.post(
         message: `Saved historical data for ${result.customer.legalName} (${result.deal.dealNumber})`,
         customer: result.customer,
         deal: result.deal,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const bulkImportLegacySchema = z.object({
+  companies: z.array(importLegacySchema).min(1),
+});
+
+customersRouter.post(
+  '/bulk-import-legacy',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE, Role.ACCOUNTS),
+  async (req, res, next) => {
+    try {
+      const { companies } = bulkImportLegacySchema.parse(req.body);
+      const companyId = req.user!.companyId;
+
+      const results = await prisma.$transaction(async (tx) => {
+        const imported: Array<{ customerId: string; legalName: string; dealNumber: string }> = [];
+        for (const entry of companies) {
+          const r = await executeLegacyImport(tx, companyId, req.user!.id, entry);
+          imported.push({
+            customerId: r.customer.id,
+            legalName: r.customer.legalName,
+            dealNumber: r.deal.dealNumber,
+          });
+        }
+        return imported;
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'CUSTOMER',
+        entityId: companyId,
+        action: 'BULK_IMPORT',
+        afterState: { count: results.length, results },
+        reason: `Bulk imported ${results.length} old company account(s) with historical challans`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Successfully imported ${results.length} company account(s) & historical challans!`,
+        imported: results,
       });
     } catch (error) {
       next(error);

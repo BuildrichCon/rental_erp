@@ -42,6 +42,8 @@ interface MaterialReq {
   requestedQty: number;
   availableQty: number;
   isAvailable: boolean;
+  monthlyRate: number;
+  dailyRate: number;
 }
 
 export const LeadsPage: React.FC = () => {
@@ -278,6 +280,14 @@ export const LeadsPage: React.FC = () => {
         const mat = matList.find((m) => m.id === item.materialId);
         const liveAvail = mat ? (mat.ownedAvailable ?? 0) : (item.availableQty ?? 0);
         const reqQty = Number(item.requestedQty) || 0;
+        const mRate =
+          item.monthlyRate !== undefined && item.monthlyRate !== null && !isNaN(Number(item.monthlyRate))
+            ? Number(item.monthlyRate)
+            : Number(mat?.defaultMonthlyRate || 0);
+        const dRate =
+          item.dailyRate !== undefined && item.dailyRate !== null && !isNaN(Number(item.dailyRate))
+            ? Number(item.dailyRate)
+            : Number(mat?.defaultDailyRate ?? (mRate / 30).toFixed(2));
         return {
           materialId: item.materialId,
           materialCode: item.materialCode || mat?.code || 'MAT',
@@ -286,6 +296,8 @@ export const LeadsPage: React.FC = () => {
           requestedQty: reqQty,
           availableQty: liveAvail,
           isAvailable: liveAvail >= reqQty,
+          monthlyRate: mRate,
+          dailyRate: dRate,
         };
       });
     } catch {
@@ -306,6 +318,8 @@ export const LeadsPage: React.FC = () => {
     const requested = Number(inputQty);
     const existingIndex = createReqItems.findIndex((x) => x.materialId === mat.id);
 
+    const mRate = Number(mat.defaultMonthlyRate || 0);
+    const dRate = Number(mat.defaultDailyRate ?? (mRate / 30).toFixed(2));
     const newItem: MaterialReq = {
       materialId: mat.id,
       materialCode: mat.code,
@@ -314,6 +328,8 @@ export const LeadsPage: React.FC = () => {
       requestedQty: requested,
       availableQty: available,
       isAvailable: available >= requested,
+      monthlyRate: mRate,
+      dailyRate: dRate,
     };
 
     if (existingIndex >= 0) {
@@ -442,6 +458,8 @@ export const LeadsPage: React.FC = () => {
     const requested = Number(viewInputQty);
     const existingIndex = viewReqItems.findIndex((x) => x.materialId === mat.id);
 
+    const mRate = Number(mat.defaultMonthlyRate || 0);
+    const dRate = Number(mat.defaultDailyRate ?? (mRate / 30).toFixed(2));
     const newItem: MaterialReq = {
       materialId: mat.id,
       materialCode: mat.code,
@@ -450,6 +468,8 @@ export const LeadsPage: React.FC = () => {
       requestedQty: requested,
       availableQty: available,
       isAvailable: available >= requested,
+      monthlyRate: mRate,
+      dailyRate: dRate,
     };
 
     if (existingIndex >= 0) {
@@ -856,8 +876,18 @@ export const LeadsPage: React.FC = () => {
                       <td className="py-3 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => handleOpenEditLead(l)}
-                          className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                          disabled={Boolean(l.isDealLocked)}
+                          onClick={() => !l.isDealLocked && handleOpenEditLead(l)}
+                          title={
+                            l.isDealLocked
+                              ? 'Locked: Deal has been dispatched or forwarded to Accounts/Invoice'
+                              : 'Edit lead details & rates'
+                          }
+                          className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors ${
+                            l.isDealLocked
+                              ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
+                          }`}
                         >
                           Edit
                         </button>
@@ -1273,6 +1303,7 @@ export const LeadsPage: React.FC = () => {
                         <tr>
                           <th className="p-2 px-3">Material description</th>
                           <th className="p-2 text-right">Required</th>
+                          <th className="p-2 text-right">Rate / Mo (₹)</th>
                           <th className="p-2 text-right">Yard stock</th>
                           <th className="p-2 text-center">Status</th>
                           <th className="p-2 text-right px-3">Remove</th>
@@ -1287,6 +1318,28 @@ export const LeadsPage: React.FC = () => {
                             </td>
                             <td className="p-2 text-right font-bold text-slate-900 tabular-nums">
                               {item.requestedQty} {item.uom}
+                            </td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={item.monthlyRate}
+                                onChange={(e) => {
+                                  const rate = Math.max(0, parseFloat(e.target.value) || 0);
+                                  setCreateReqItems((prev) =>
+                                    prev.map((x) =>
+                                      x.materialId === item.materialId
+                                        ? { ...x, monthlyRate: rate, dailyRate: Number((rate / 30).toFixed(2)) }
+                                        : x
+                                    )
+                                  );
+                                }}
+                                className="w-20 px-1.5 py-0.5 text-right font-mono font-semibold border border-slate-200 rounded bg-white text-slate-900"
+                              />
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                ₹{item.dailyRate}/day
+                              </div>
                             </td>
                             <td className="p-2 text-right font-mono text-slate-600 tabular-nums">
                               {item.availableQty} {item.uom}
@@ -1460,6 +1513,7 @@ export const LeadsPage: React.FC = () => {
                         <tr>
                           <th className="p-2 px-3">Material description</th>
                           <th className="p-2 text-right">Required</th>
+                          <th className="p-2 text-right">Rate / Mo (₹)</th>
                           <th className="p-2 text-right">Yard balance</th>
                           <th className="p-2 text-center">Status</th>
                           <th className="p-2 text-right px-3">Remove</th>
@@ -1474,6 +1528,28 @@ export const LeadsPage: React.FC = () => {
                             </td>
                             <td className="p-2 text-right font-bold text-slate-900 tabular-nums">
                               {item.requestedQty} {item.uom}
+                            </td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={item.monthlyRate}
+                                onChange={(e) => {
+                                  const rate = Math.max(0, parseFloat(e.target.value) || 0);
+                                  setViewReqItems((prev) =>
+                                    prev.map((x) =>
+                                      x.materialId === item.materialId
+                                        ? { ...x, monthlyRate: rate, dailyRate: Number((rate / 30).toFixed(2)) }
+                                        : x
+                                    )
+                                  );
+                                }}
+                                className="w-20 px-1.5 py-0.5 text-right font-mono font-semibold border border-slate-200 rounded bg-white text-slate-900"
+                              />
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                ₹{item.dailyRate}/day
+                              </div>
                             </td>
                             <td className="p-2 text-right font-mono text-slate-600 tabular-nums">
                               {item.availableQty} {item.uom}
@@ -1516,10 +1592,20 @@ export const LeadsPage: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <button
                   type="button"
-                  onClick={() => handleOpenEditLead(selectedLead)}
-                  className="px-3 py-1.5 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  disabled={Boolean(selectedLead.isDealLocked)}
+                  onClick={() => !selectedLead.isDealLocked && handleOpenEditLead(selectedLead)}
+                  title={
+                    selectedLead.isDealLocked
+                      ? 'Locked: Deal has been dispatched or forwarded to Accounts/Invoice'
+                      : 'Edit lead details & rates'
+                  }
+                  className={`px-3 py-1.5 text-xs font-medium rounded border transition-colors ${
+                    selectedLead.isDealLocked
+                      ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
+                  }`}
                 >
-                  Edit Lead
+                  {selectedLead.isDealLocked ? 'Locked (Dispatched / Invoiced)' : 'Edit Lead'}
                 </button>
                 {selectedLead.status !== 'WON' ? (
                   <button

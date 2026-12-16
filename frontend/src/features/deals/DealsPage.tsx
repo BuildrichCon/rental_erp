@@ -433,16 +433,15 @@ export const DealsPage: React.FC = () => {
                               </button>
                             ) : (
                               <>
-                                <button
-                                  onClick={() => handleOpenCommercialReview(d.id)}
-                                  className="crm-tag crm-tag--ok hover:bg-emerald-100 transition-colors cursor-pointer"
-                                  title={`Commercial terms confirmed on ${
+                                <span
+                                  className="crm-tag crm-tag--ok cursor-default"
+                                  title={`Locked: Commercial terms confirmed on ${
                                     d.commercialsReviewedAt ? new Date(d.commercialsReviewedAt).toLocaleDateString('en-GB') : ''
-                                  }. Click to re-check or edit terms.`}
+                                  } & forwarded to invoice generation.`}
                                 >
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                                   <span>Terms Confirmed</span>
-                                </button>
+                                </span>
                                 <button
                                   onClick={() => navigate('/invoices')}
                                   className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
@@ -740,7 +739,10 @@ export const DealsPage: React.FC = () => {
                     </button>
                   )}
 
-                  {isAccountsUser && selectedDeal.isSentToAccounts && (
+                  {isAccountsUser &&
+                    selectedDeal.isSentToAccounts &&
+                    !selectedDeal.isCommercialsReviewed &&
+                    (selectedDeal._count?.invoices ?? 0) === 0 && (
                     <button
                       onClick={() => {
                         const dToReview = selectedDeal;
@@ -751,11 +753,7 @@ export const DealsPage: React.FC = () => {
                       className="crm-btn-primary flex items-center space-x-1.5 bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
                     >
                       <CreditCard className="w-4 h-4" />
-                      <span>
-                        {selectedDeal.isCommercialsReviewed
-                          ? 'Edit Commercial Terms'
-                          : 'Review & Confirm Commercials'}
-                      </span>
+                      <span>Review &amp; Confirm Commercials</span>
                     </button>
                   )}
 

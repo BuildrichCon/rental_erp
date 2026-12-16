@@ -537,9 +537,16 @@ deliveryChallansRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role
 
     const existing = await prisma.deliveryChallan.findFirst({
       where: { id, companyId },
-      include: { items: true },
+      include: {
+        items: true,
+        deal: { include: { _count: { select: { invoices: true } } } },
+      },
     });
     if (!existing) throw new AppError('Delivery challan not found', 404);
+
+    if (existing.isSentToAccounts || existing.deal?.isSentToAccounts || (existing.deal?._count?.invoices ?? 0) > 0) {
+      throw new AppError('Cannot edit Delivery Challan once it has been forwarded to Accounts / Invoice.', 400);
+    }
 
     if (data.challanNumber && data.challanNumber.trim().toLowerCase() !== existing.challanNumber.toLowerCase()) {
       const dup = await prisma.deliveryChallan.findFirst({

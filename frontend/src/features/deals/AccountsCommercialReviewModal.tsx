@@ -115,8 +115,14 @@ export const AccountsCommercialReviewModal: React.FC<AccountsCommercialReviewMod
     return sum + qty * item.agreedMonthlyRate;
   }, 0);
 
+  const isLocked = Boolean(deal?.isCommercialsReviewed || (deal?._count?.invoices ?? 0) > 0);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked) {
+      toast.error('Deal is locked and cannot be modified once forwarded to invoice generation.');
+      return;
+    }
     setErrorMsg('');
 
     if (!rentalStartDate) {
@@ -211,6 +217,12 @@ export const AccountsCommercialReviewModal: React.FC<AccountsCommercialReviewMod
             </div>
           )}
 
+          {isLocked && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-medium">
+              This deal has already been forwarded to Invoice Generation and is locked (read-only).
+            </div>
+          )}
+          <fieldset disabled={isLocked} className="space-y-5">
           {/* Section 1: Dates & Billing Cycle */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <h4 className="font-bold text-slate-900 uppercase text-[10px] tracking-wider flex items-center space-x-1.5">
@@ -412,6 +424,7 @@ export const AccountsCommercialReviewModal: React.FC<AccountsCommercialReviewMod
               </div>
             </div>
           </div>
+          </fieldset>
 
           {/* Footer Buttons */}
           <div className="flex justify-between items-center pt-3 border-t border-slate-100">
@@ -421,16 +434,18 @@ export const AccountsCommercialReviewModal: React.FC<AccountsCommercialReviewMod
               disabled={isSubmitting}
               className="crm-btn-ghost px-4 py-1.5"
             >
-              Cancel
+              {isLocked ? 'Close' : 'Cancel'}
             </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="crm-btn-primary bg-indigo-600 hover:bg-indigo-700 flex items-center space-x-2 px-5 py-2 shadow-sm font-bold"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{isSubmitting ? 'Confirming Commercials...' : 'Confirm & Forward to Billing & Invoices'}</span>
-            </button>
+            {!isLocked && (
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="crm-btn-primary bg-indigo-600 hover:bg-indigo-700 flex items-center space-x-2 px-5 py-2 shadow-sm font-bold"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{isSubmitting ? 'Confirming Commercials...' : 'Confirm & Forward to Billing & Invoices'}</span>
+              </button>
+            )}
           </div>
         </form>
       </div>
