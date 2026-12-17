@@ -6,24 +6,38 @@ import { BellRing, X, Phone, Calendar, ArrowRight, Volume2, Upload, Check } from
 
 interface DueAlert {
   id: string;
-  type: 'LEAD' | 'BILLING' | 'DOCUMENT';
+  type: 'LEAD' | 'DISPATCH' | 'CHALLAN' | 'ACCOUNTS' | 'BILLING' | 'DOCUMENT';
   title: string;
   subtitle: string;
   note: string;
   dueDate: string;
   phone?: string;
   route: string;
+  severity?: 'critical' | 'warning' | 'info';
   followUpId?: string;
   customerId?: string;
   documentType?: string;
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
 /** Play a clean two-tone notification chime using Web Audio API */
 function playAlertChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
 
     const playTone = (freq: number, startOffset: number, duration: number) => {
       const osc = ctx.createOscillator();
@@ -31,7 +45,7 @@ function playAlertChime() {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
       gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + startOffset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -41,6 +55,7 @@ function playAlertChime() {
 
     playTone(587.33, 0, 0.18); // D5
     playTone(880.0, 0.16, 0.28); // A5
+    playTone(1046.5, 0.32, 0.28); // C6
   } catch {
     // Ignore autoplay restrictions if user hasn't interacted yet
   }
@@ -70,74 +85,42 @@ export const FollowUpAlertManager: React.FC = () => {
 
   const checkDueFollowUps = async () => {
     if (!user || document.visibilityState === 'hidden') return;
-    const now = new Date();
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     const dismissed = getDismissedIds();
     const found: DueAlert[] = [];
 
-    // 1. Check Lead Follow-ups (for ADMIN & RENTAL_LEAD)
-    if (user.role === 'ADMIN' || user.role === 'RENTAL_LEAD') {
-      try {
-        const res = await apiRequest('/leads');
-        const leads = res.leads || [];
-        for (const l of leads) {
-          if (l.status === 'WON' || l.status === 'LOST') continue;
-          const fDateStr = l.nextFollowUpDate || l.followUpDate;
-          if (!fDateStr) continue;
-          const fDate = new Date(fDateStr);
-          if (fDate <= endOfToday) {
-            const id = `lead-${l.id}-${fDateStr}`;
-            if (!dismissed.has(id)) {
-              found.push({
-                id,
-                type: 'LEAD',
-                title: `Lead Follow-up: ${l.customerName}`,
-                subtitle: `${l.leadNumber} • ${l.contactPerson || ''}`,
-                note: l.notes || 'Scheduled lead follow-up is due.',
-                dueDate: fDate.toLocaleDateString('en-GB'),
-                phone: l.contactPhone,
-                route: '/leads',
-              });
-            }
-          }
-        }
-      } catch {
-        // Ignore silent polling errors
+    // 1. Centralized Role-Aware Notifications (Leads/KYC, Deals, Store Dispatches, Stamped DCs, Accounts/Invoices/Payments)
+    try {
+      const res = await apiRequest('/dashboard/notifications');
+      const items = res.notifications || [];
+      for (const n of items) {
+        if (dismissed.has(n.id)) continue;
+        const alertType: DueAlert['type'] =
+          n.category === 'DISPATCH'
+            ? 'DISPATCH'
+            : n.category === 'CHALLAN'
+            ? 'CHALLAN'
+            : n.category === 'ACCOUNTS'
+            ? 'ACCOUNTS'
+            : n.category === 'PAYMENT' || n.category === 'RECOVERY'
+            ? 'BILLING'
+            : 'LEAD';
+
+        found.push({
+          id: n.id,
+          type: alertType,
+          title: n.title,
+          subtitle: n.overdueText || n.actionLabel || '',
+          note: n.message,
+          dueDate: n.deadline ? new Date(n.deadline).toLocaleDateString('en-GB') : 'Action Required',
+          route: n.link || '/dashboard',
+          severity: n.severity,
+        });
       }
+    } catch {
+      // Ignore silent polling errors
     }
 
-    // 2. Check Billing / Recovery Follow-ups (for ADMIN & ACCOUNTS)
-    if (user.role === 'ADMIN' || user.role === 'ACCOUNTS') {
-      try {
-        const res = await apiRequest('/recovery');
-        const activities = res.activities || res.recoveries || [];
-        for (const act of activities) {
-          if (act.isCommitmentMet) continue;
-          const fDateStr = act.nextFollowUpDate || act.commitmentDate;
-          if (!fDateStr) continue;
-          const fDate = new Date(fDateStr);
-          if (fDate <= endOfToday) {
-            const id = `billing-${act.id}-${fDateStr}`;
-            if (!dismissed.has(id)) {
-              found.push({
-                id,
-                type: 'BILLING',
-                title: `Billing Follow-up: ${act.customer?.legalName || 'Client'}`,
-                subtitle: act.invoice?.invoiceNumber ? `Invoice ${act.invoice.invoiceNumber}` : 'Payment Recovery',
-                note: act.notes || act.remarks || 'Scheduled payment follow-up is due.',
-                dueDate: fDate.toLocaleDateString('en-GB'),
-                phone: act.customer?.contactPhone,
-                route: '/payments',
-              });
-            }
-          }
-        }
-      } catch {
-        // Ignore silent polling errors
-      }
-    }
-
-    // 3. Check Pending / Optional Document Follow-ups (for ADMIN, RENTAL_LEAD, ACCOUNTS, STORE)
+    // 2. Pending / Optional Document Follow-ups (for ADMIN, RENTAL_LEAD, ACCOUNTS, STORE)
     try {
       const res = await apiRequest('/documents/follow-ups?due=1');
       const docFollowUps = res.followUps || [];
@@ -175,15 +158,25 @@ export const FollowUpAlertManager: React.FC = () => {
   };
 
   useEffect(() => {
+    const unlockAudio = () => {
+      getAudioContext();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
     checkDueFollowUps();
-    const timer = setInterval(checkDueFollowUps, 60000);
+    const timer = setInterval(checkDueFollowUps, 30000);
     const onRefresh = () => checkDueFollowUps();
     window.addEventListener('buildrich_refresh_alerts', onRefresh);
+    window.addEventListener('focus', onRefresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
       window.removeEventListener('buildrich_refresh_alerts', onRefresh);
+      window.removeEventListener('focus', onRefresh);
     };
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, user?.currentCompany?.id]);
 
   if (alerts.length === 0) return null;
 
@@ -201,16 +194,28 @@ export const FollowUpAlertManager: React.FC = () => {
                 className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
                   alert.type === 'LEAD'
                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                    : alert.type === 'DISPATCH'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : alert.type === 'CHALLAN'
+                    ? 'bg-orange-50 text-orange-700 border border-orange-200'
+                    : alert.type === 'ACCOUNTS'
+                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
                     : alert.type === 'DOCUMENT'
                     ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                     : 'bg-amber-50 text-amber-800 border border-amber-200'
                 }`}
               >
                 {alert.type === 'LEAD'
-                  ? 'Lead Follow-up'
+                  ? 'Lead / KYC Alert'
+                  : alert.type === 'DISPATCH'
+                  ? 'Store Dispatch'
+                  : alert.type === 'CHALLAN'
+                  ? 'Stamped DC Follow-up'
+                  : alert.type === 'ACCOUNTS'
+                  ? 'Accounts / Invoice'
                   : alert.type === 'DOCUMENT'
                   ? 'Document Follow-up'
-                  : 'Billing Follow-up'}
+                  : 'Payment Follow-up'}
               </span>
               <button
                 type="button"

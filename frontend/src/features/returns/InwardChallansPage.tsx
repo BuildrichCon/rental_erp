@@ -695,21 +695,22 @@ export const InwardChallansPage: React.FC = () => {
               return (
                 <div className="printable-sheet-container mt-4">
                   <div
-                    className="printable-sheet bg-white text-slate-900 font-sans border border-slate-300 shadow-xs print:border-none print:shadow-none print:p-0"
+                    className="printable-sheet bg-white text-black font-sans border border-slate-300 shadow-xs min-h-[274mm] flex flex-col print:border-none print:shadow-none print:p-0"
                     style={{
                       fontFamily: 'Arial, Helvetica, sans-serif',
                       fontSize: `${tpl.baseFontSizePx}px`,
                       padding: `${tpl.sheetPaddingPx}px`,
+                      color: '#000000',
                     }}
                   >
                     <div
-                      className="font-bold mb-1.5 tracking-wide"
+                      className="font-bold mb-1.5 tracking-wide shrink-0"
                       style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
                     >
                       Inward Return Challan
                     </div>
-                    <div className="border border-slate-800">
-                      <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="border border-black flex-1 flex flex-col">
+                      <div className="grid grid-cols-2 border-b border-black shrink-0">
                         {/* Left Column: Company, Returned From (Site), Client Account */}
                         <div className="border-r border-slate-800 divide-y divide-slate-800">
                           <div
@@ -844,58 +845,72 @@ export const InwardChallansPage: React.FC = () => {
 
                   {/* Items Table */}
                   <table
-                    className="border-collapse mx-auto"
+                    className="border-collapse mx-auto shrink-0"
                     style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
                   >
                     <thead>
-                      <tr className="border-b border-slate-800 text-center font-normal">
-                        <th className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
-                        <th className="border-r border-slate-800 text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
-                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>HSN/SAC</th>
-                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Received</th>
-                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Accepted<br />(Good)</th>
-                        <th className="border-r border-slate-800 w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Damaged</th>
+                      <tr className="border-b border-black text-center font-normal">
+                        <th className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
+                        <th className="border-r border-black text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                        <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>HSN/SAC</th>
+                        <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Received</th>
+                        <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Accepted<br />(Good)</th>
+                        <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Damaged</th>
                         <th className="w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Missing</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedInward.items?.map((item: any, idx: number) => (
                         <tr key={item.id || idx} className="align-top">
-                          <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
-                          <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                          <td className="border-r border-black text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
+                          <td className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                             <div className="font-bold">{item.material?.name}</div>
                             {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
                           </td>
-                          <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.material?.hsnCode || '995457'}</td>
-                          <td className="border-r border-slate-800 text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.receivedQty} {item.material?.uom || 'Nos'}</td>
-                          <td className="border-r border-slate-800 text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.acceptedQty}</td>
-                          <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.damagedQty || 0}</td>
+                          <td className="border-r border-black text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.material?.hsnCode || '995457'}</td>
+                          <td className="border-r border-black text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.receivedQty} {item.material?.uom || 'Nos'}</td>
+                          <td className="border-r border-black text-right font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.acceptedQty}</td>
+                          <td className="border-r border-black text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.damagedQty || 0}</td>
                           <td className="text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>{item.missingQty || 0}</td>
                         </tr>
                       ))}
-                      <tr style={{ height: `${tpl.tableSpacerPx}px` }}>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td className="border-r border-slate-800"></td>
-                        <td></td>
-                      </tr>
-                      <tr className="border-t border-b border-slate-800 font-bold">
-                        <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
-                        <td className="border-r border-slate-800 text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
-                        <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
-                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                    </tbody>
+                  </table>
+
+                  {/* Empty table space expanding to push Total & Terms to bottom of A4 page */}
+                  <div
+                    className="flex-1 flex mx-auto"
+                    style={{ width: `${tpl.tableWidthPct}%`, minHeight: `${tpl.tableSpacerPx}px` }}
+                  >
+                    <div className="border-r border-black shrink-0" style={{ width: `${tpl.slColWidthPx}px` }} />
+                    <div className="border-r border-black flex-1" />
+                    <div className="border-r border-black w-20 shrink-0" />
+                    <div className="border-r border-black w-20 shrink-0" />
+                    <div className="border-r border-black w-20 shrink-0" />
+                    <div className="border-r border-black w-20 shrink-0" />
+                    <div className="w-20 shrink-0" />
+                  </div>
+
+                  {/* Total Row */}
+                  <table
+                    className="border-collapse mx-auto shrink-0"
+                    style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
+                  >
+                    <tbody>
+                      <tr className="border-t border-b border-black font-bold">
+                        <td className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}></td>
+                        <td className="border-r border-black text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
+                        <td className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
+                        <td className="border-r border-black w-20 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.receivedQty || 0), 0)} Nos
                         </td>
-                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                        <td className="border-r border-black w-20 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.acceptedQty || 0), 0)}
                         </td>
-                        <td className="border-r border-slate-800 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                        <td className="border-r border-black w-20 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.damagedQty || 0), 0)}
                         </td>
-                        <td className="text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                        <td className="w-20 text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                           {selectedInward.items?.reduce((sum: number, it: any) => sum + Number(it.missingQty || 0), 0)}
                         </td>
                       </tr>
@@ -904,7 +919,7 @@ export const InwardChallansPage: React.FC = () => {
 
                   {/* Terms & Inspection Notes */}
                   {tpl.showTerms && (
-                    <div className="p-2 border-b border-slate-800 text-[10px]">
+                    <div className="p-2 border-b border-black text-[10px] shrink-0">
                       <div className="underline mb-0.5 font-semibold">Inspection &amp; Return Terms</div>
                       <ol className="list-decimal pl-4 space-y-0.5">
                         <li>Accepted (Good) quantity is credited back to site balance from the return date.</li>
@@ -915,8 +930,8 @@ export const InwardChallansPage: React.FC = () => {
                   )}
 
                   {/* Signatures Footer */}
-                  <div className="grid grid-cols-2">
-                    <div className="p-2 border-r border-slate-800 text-[10px] space-y-3">
+                  <div className="grid grid-cols-2 shrink-0">
+                    <div className="p-2 border-r border-black text-[10px] space-y-3">
                       <div>Returned By (Driver / Rep): ___________________</div>
                       <div>Contact No: _______________________________</div>
                       <div>Driver Sign: ______________________________</div>

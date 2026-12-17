@@ -21,9 +21,11 @@ import {
   Search,
   RefreshCw,
   Edit2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { ChallanPreviewAndShareModal } from './ChallanPreviewAndShareModal';
 import { CreateDeliveryChallanModal } from './CreateDeliveryChallanModal';
+import { BulkImportLegacyModal } from '../accounts/BulkImportLegacyModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
 
 export const DeliveryChallansPage: React.FC = () => {
@@ -36,6 +38,7 @@ export const DeliveryChallansPage: React.FC = () => {
   const [selectedChallan, setSelectedChallan] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
 
   useEffect(() => {
     if (searchParams.get('create') === '1' && isStoreUser) {
@@ -287,13 +290,23 @@ export const DeliveryChallansPage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
           {isStoreUser && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New delivery challan</span>
-            </button>
+            <>
+              <button
+                onClick={() => setShowBulkImportModal(true)}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                title="Bulk import delivery & inward challans from dynamic Stock CSV"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Bulk Import CSV</span>
+              </button>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New delivery challan</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -652,8 +665,8 @@ export const DeliveryChallansPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-2 leading-snug">
-                    <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
+                  <div className="p-2 leading-snug text-black">
+                    <div className="text-[10px] font-bold text-black">Consignee (Ship to)</div>
                     <div className="font-bold">{selectedChallan.deal?.customer?.legalName}</div>
                     <div>{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.customer?.shippingAddress || selectedChallan.deal?.customer?.billingAddress}</div>
                     <div>{selectedChallan.deal?.siteCity || selectedChallan.deal?.customer?.shippingCity || selectedChallan.deal?.customer?.billingCity || 'Pune'}</div>
@@ -665,10 +678,22 @@ export const DeliveryChallansPage: React.FC = () => {
                       <span>State Name</span>
                       <span>: {selectedChallan.deal?.customer?.shippingState || selectedChallan.deal?.customer?.billingState || 'Maharashtra'}, Code : {selectedChallan.deal?.customer?.shippingStateCode || selectedChallan.deal?.customer?.billingStateCode || '27'}</span>
                     </div>
+                    {(selectedChallan.deal?.customer?.contactPerson || selectedChallan.deal?.customer?.contactPhone) && (
+                      <div className="grid grid-cols-[90px_1fr]">
+                        <span>Contact</span>
+                        <span>: {[selectedChallan.deal?.customer?.contactPerson, selectedChallan.deal?.customer?.contactPhone].filter(Boolean).join(' • ')}</span>
+                      </div>
+                    )}
+                    {selectedChallan.deal?.customer?.contactEmail && (
+                      <div className="grid grid-cols-[90px_1fr]">
+                        <span>Email ID</span>
+                        <span className="break-all">: {selectedChallan.deal?.customer?.contactEmail}</span>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="p-2 leading-snug">
-                    <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
+                  <div className="p-2 leading-snug text-black">
+                    <div className="text-[10px] font-bold text-black">Buyer (Bill to)</div>
                     <div className="font-bold">{selectedChallan.deal?.customer?.legalName}</div>
                     <div>{selectedChallan.deal?.customer?.billingAddress || selectedChallan.deal?.siteAddress}</div>
                     <div>{selectedChallan.deal?.customer?.billingCity || selectedChallan.deal?.siteCity || 'Pune'}</div>
@@ -685,26 +710,26 @@ export const DeliveryChallansPage: React.FC = () => {
               );
 
               const rightMetaCol = (
-                <div className={`${tpl.headerPlacement === 'company-right' ? 'border-r border-slate-800' : ''} flex flex-col`}>
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    <div className="p-1.5 border-r border-slate-800">
-                      <div className="text-[10px] text-slate-600">Delivery Challan No.</div>
-                      <div className="font-bold">{selectedChallan.challanNumber}</div>
+                <div className={`${tpl.headerPlacement === 'company-right' ? 'border-r border-black' : ''} flex flex-col text-black`}>
+                  <div className="grid grid-cols-2 border-b border-black">
+                    <div className="p-1.5 border-r border-black">
+                      <div className="text-[10px] font-bold text-black">Delivery Challan No.</div>
+                      <div className="font-normal text-black">{selectedChallan.challanNumber}</div>
                     </div>
                     <div className="p-1.5">
-                      <div className="text-[10px] text-slate-600">Dated</div>
-                      <div className="font-bold">{new Date(selectedChallan.challanDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
+                      <div className="text-[10px] font-bold text-black">Dated</div>
+                      <div className="font-normal text-black">{new Date(selectedChallan.challanDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }).replace(/ /g, '-')}</div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    <div className="p-1.5 border-r border-slate-800">
-                      <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
-                      <div className="font-bold">{selectedChallan.poNumber || selectedChallan.deal?.poNumber || selectedChallan.deal?.dealNumber || ''}</div>
+                  <div className="grid grid-cols-2 border-b border-black">
+                    <div className="p-1.5 border-r border-black">
+                      <div className="text-[10px] font-bold text-black">Buyer&apos;s Order / Deal No.</div>
+                      <div className="font-normal text-black">{selectedChallan.poNumber || selectedChallan.deal?.poNumber || selectedChallan.deal?.dealNumber || ''}</div>
                     </div>
                     <div className="p-1.5">
-                      <div className="text-[10px] text-slate-600">Dated</div>
-                      <div className="font-bold">
+                      <div className="text-[10px] font-bold text-black">Dated</div>
+                      <div className="font-normal text-black">
                         {(selectedChallan.poDate || selectedChallan.deal?.poDate || selectedChallan.deal?.createdAt)
                           ? new Date(selectedChallan.poDate || selectedChallan.deal?.poDate || selectedChallan.deal?.createdAt)
                               .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
@@ -714,31 +739,39 @@ export const DeliveryChallansPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    <div className="p-1.5 border-r border-slate-800">
-                      <div className="text-[10px] text-slate-600">Vehicle No.</div>
-                      <div className="font-bold">{selectedChallan.vehicleNumber || '-'}</div>
+                  <div className="grid grid-cols-2 border-b border-black">
+                    <div className="p-1.5 border-r border-black">
+                      <div className="text-[10px] font-bold text-black">Vehicle No.</div>
+                      <div className="font-normal text-black">{selectedChallan.vehicleNumber || '-'}</div>
                     </div>
                     <div className="p-1.5">
-                      <div className="text-[10px] text-slate-600">Driver Name &amp; Phone</div>
-                      <div className="font-bold">{selectedChallan.driverName || '-'} {selectedChallan.driverPhone ? `(${selectedChallan.driverPhone})` : ''}</div>
+                      <div className="text-[10px] font-bold text-black">Driver Name &amp; Phone</div>
+                      <div className="font-normal text-black">{selectedChallan.driverName || '-'} {selectedChallan.driverPhone ? `(${selectedChallan.driverPhone})` : ''}</div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 border-b border-slate-800">
-                    <div className="p-1.5 border-r border-slate-800">
-                      <div className="text-[10px] text-slate-600">Dispatched through</div>
-                      <div className="font-bold">{selectedChallan.transporterName || 'Road Transport'}</div>
+                  <div className="grid grid-cols-2 border-b border-black">
+                    <div className="p-1.5 border-r border-black">
+                      <div className="text-[10px] font-bold text-black">Dispatched through</div>
+                      <div className="font-normal text-black">{selectedChallan.transporterName || 'Road Transport'}</div>
                     </div>
                     <div className="p-1.5">
-                      <div className="text-[10px] text-slate-600">Destination</div>
-                      <div className="font-bold">{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.siteCity || ''}</div>
+                      <div className="text-[10px] font-bold text-black">Destination</div>
+                      <div className="font-normal text-black">{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.siteCity || ''}</div>
                     </div>
                   </div>
 
-                  <div className="p-1.5 flex-1">
-                    <div className="text-[10px] text-slate-600">Terms of Delivery</div>
-                    <div className="text-[10px] mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
+                  <div className="p-1.5 flex-1 flex flex-col">
+                    <div className="text-[10px] font-bold text-black">Terms of Delivery</div>
+                    <div className="text-[10px] text-black mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
+                    <div className="flex-1 flex items-center justify-center py-2">
+                      <span
+                        className="inline-block border-2 border-red-600 text-red-600 font-black uppercase tracking-widest text-[11px] px-3 py-1 rounded-xs -rotate-2 select-none"
+                        style={{ color: '#dc2626', borderColor: '#dc2626' }}
+                      >
+                        RETURNABLE MATERIAL
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -746,21 +779,22 @@ export const DeliveryChallansPage: React.FC = () => {
               return (
                 <div className="printable-sheet-container">
                   <div
-                    className="printable-sheet bg-white text-slate-900 font-sans"
+                    className="printable-sheet bg-white text-black font-sans min-h-[274mm] flex flex-col"
                     style={{
                       fontFamily: 'Arial, Helvetica, sans-serif',
                       fontSize: `${tpl.baseFontSizePx}px`,
                       padding: `${tpl.sheetPaddingPx}px`,
+                      color: '#000000',
                     }}
                   >
                     <div
-                      className="font-bold mb-1.5 tracking-wide"
+                      className="font-bold mb-1.5 tracking-wide shrink-0"
                       style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
                     >
                       Delivery Challan
                     </div>
-                    <div className="border border-slate-800">
-                      <div className="grid grid-cols-2 border-b border-slate-800">
+                    <div className="border border-black flex-1 flex flex-col">
+                      <div className="grid grid-cols-2 border-b border-black shrink-0">
                         {tpl.headerPlacement === 'company-left' ? (
                           <>
                             {leftPartyCol}
@@ -776,14 +810,14 @@ export const DeliveryChallansPage: React.FC = () => {
 
                       {/* Items Table */}
                       <table
-                        className="border-collapse mx-auto"
+                        className="border-collapse mx-auto shrink-0"
                         style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
                       >
                         <thead>
-                          <tr className="border-b border-slate-800 text-center font-normal">
-                            <th className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
-                            <th className="border-r border-slate-800 text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
-                            <th className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.qtyColWidthPx}px` }}>Quantity</th>
+                          <tr className="border-b border-black text-center font-normal">
+                            <th className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}>Sl<br />No.</th>
+                            <th className="border-r border-black text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                            <th className={`${tpl.showRemarkColumn ? 'border-r border-black' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.qtyColWidthPx}px` }}>Quantity</th>
                             {tpl.showRemarkColumn && (
                               <th className="text-left" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.remarkColWidthPx}px` }}>Remark</th>
                             )}
@@ -792,35 +826,54 @@ export const DeliveryChallansPage: React.FC = () => {
                         <tbody>
                           {selectedChallan.items?.map((item: any, idx: number) => (
                             <tr key={item.id} className="align-top">
-                              <td className="border-r border-slate-800 text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
-                              <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              <td className="border-r border-black text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
+                              <td className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                                 <div className="font-bold">{item.material?.name}</div>
                                 {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
                               </td>
-                              <td className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right font-bold`} style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              <td className={`${tpl.showRemarkColumn ? 'border-r border-black' : ''} text-right font-bold`} style={{ padding: `${tpl.tablePaddingPx}px` }}>
                                 {Number(item.quantity ?? item.dispatchedQty ?? 0)} {item.material?.uom || item.uom || 'Nos'}
                               </td>
                               {tpl.showRemarkColumn && (
-                                <td className="text-left text-[10px] text-slate-700" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                <td className="text-left text-[10px] text-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>
                                   {item.remarks && !/^good condition$/i.test(item.remarks.trim()) ? item.remarks : ''}
                                 </td>
                               )}
                             </tr>
                           ))}
-                          <tr style={{ height: `${tpl.tableSpacerPx}px` }}>
-                            <td className="border-r border-slate-800"></td>
-                            <td className="border-r border-slate-800"></td>
-                            <td className={tpl.showRemarkColumn ? 'border-r border-slate-800' : ''}></td>
-                            {tpl.showRemarkColumn && <td></td>}
-                          </tr>
-                          <tr className="border-t border-b border-slate-800 font-bold">
-                            <td className="border-r border-slate-800" style={{ padding: `${tpl.tablePaddingPx}px` }}></td>
-                            <td className="border-r border-slate-800 text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
-                            <td className={`${tpl.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                        </tbody>
+                      </table>
+
+                      {/* Empty table space expanding to push Total & Terms to bottom of A4 page */}
+                      <div
+                        className="flex-1 flex mx-auto"
+                        style={{ width: `${tpl.tableWidthPct}%`, minHeight: `${tpl.tableSpacerPx}px` }}
+                      >
+                        <div className="border-r border-black shrink-0" style={{ width: `${tpl.slColWidthPx}px` }} />
+                        <div className="border-r border-black flex-1" />
+                        <div
+                          className={`${tpl.showRemarkColumn ? 'border-r border-black' : ''} shrink-0`}
+                          style={{ width: `${tpl.qtyColWidthPx}px` }}
+                        />
+                        {tpl.showRemarkColumn && (
+                          <div className="shrink-0" style={{ width: `${tpl.remarkColWidthPx}px` }} />
+                        )}
+                      </div>
+
+                      {/* Total Row */}
+                      <table
+                        className="border-collapse mx-auto shrink-0"
+                        style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
+                      >
+                        <tbody>
+                          <tr className="border-t border-b border-black font-bold">
+                            <td className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.slColWidthPx}px` }}></td>
+                            <td className="border-r border-black text-right font-normal" style={{ padding: `${tpl.tablePaddingPx}px` }}>Total</td>
+                            <td className={`${tpl.showRemarkColumn ? 'border-r border-black' : ''} text-right`} style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.qtyColWidthPx}px` }}>
                               {selectedChallan.items?.reduce((sum: number, it: any) => sum + Number(it.quantity ?? it.dispatchedQty ?? 0), 0)} Nos
                             </td>
                             {tpl.showRemarkColumn && (
-                              <td className="text-center text-[10px] font-bold" style={{ padding: `${tpl.tablePaddingPx}px` }}>RETURNABLE MATERIAL</td>
+                              <td className="text-center text-[10px] font-bold" style={{ padding: `${tpl.tablePaddingPx}px`, width: `${tpl.remarkColWidthPx}px` }}>RETURNABLE MATERIAL</td>
                             )}
                           </tr>
                         </tbody>
@@ -828,7 +881,7 @@ export const DeliveryChallansPage: React.FC = () => {
 
                       {/* Terms & Declaration */}
                       {tpl.showTerms && (
-                        <div className="p-2 border-b border-slate-800 text-[10px]">
+                        <div className="p-2 border-b border-black text-[10px] shrink-0">
                           <div className="underline mb-0.5 font-semibold">Terms &amp; Conditions</div>
                           <ol className="list-decimal pl-4 space-y-0.5">
                             <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
@@ -839,15 +892,20 @@ export const DeliveryChallansPage: React.FC = () => {
                       )}
 
                       {/* Signatures Footer */}
-                      <div className="grid grid-cols-2">
-                        <div className="p-2 border-r border-slate-800 text-[10px] space-y-3">
+                      <div className="grid grid-cols-2 shrink-0">
+                        <div className="p-2 border-r border-black text-[10px] space-y-3">
                           <div>Name of Receiver: __________________________</div>
                           <div>Contact No: _______________________________</div>
                           <div>Receiver Sign &amp; Seal: _______________________</div>
                         </div>
-                        <div className="p-2 flex flex-col justify-between text-right min-h-[75px]">
-                          <div className="font-bold text-[10px]">for {selectedChallan.company?.legalName || 'Buildrich Scaffolding'}</div>
-                          <div className="text-[10px] mt-8">Authorised Signatory</div>
+                        <div className="p-2 flex flex-col justify-between min-h-[75px]">
+                          <div className="font-bold text-[10px] text-right">for {selectedChallan.company?.legalName || 'Buildrich Scaffolding'}</div>
+                          <div className="flex items-end justify-between text-[10px] mt-8 gap-2">
+                            <div className="text-left">
+                              <span className="font-semibold">Prepared By:</span> {selectedChallan.createdByName || user?.name || 'Store Dept'}
+                            </div>
+                            <div className="text-right">Authorised Signatory</div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1004,6 +1062,17 @@ export const DeliveryChallansPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Bulk Import CSV Modal */}
+      {showBulkImportModal && (
+        <BulkImportLegacyModal
+          isOpen={showBulkImportModal}
+          onClose={() => setShowBulkImportModal(false)}
+          onSuccess={() => {
+            fetchChallans();
+          }}
+        />
       )}
 
       {/* New Delivery Challan Dispatch Modal */}

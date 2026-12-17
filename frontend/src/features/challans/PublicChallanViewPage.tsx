@@ -186,7 +186,7 @@ export const PublicChallanViewPage: React.FC = () => {
             <div className="pt-1">
               <span className="font-bold">Contact Detail: </span>
               <span>
-                {challan.deal?.customer?.contactPerson} : {challan.deal?.customer?.contactPhone}
+                {[challan.deal?.customer?.contactPerson, challan.deal?.customer?.contactPhone, challan.deal?.customer?.contactEmail].filter(Boolean).join(' • ')}
               </span>
             </div>
           </div>

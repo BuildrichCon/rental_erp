@@ -139,7 +139,14 @@ export default function App() {
                   </RoleRoute>
                 }
               />
-              <Route path="deals" element={<DealsPage />} />
+              <Route
+                path="deals"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'RENTAL_LEAD', 'ACCOUNTS']}>
+                    <DealsPage />
+                  </RoleRoute>
+                }
+              />
               <Route
                 path="inventory"
                 element={

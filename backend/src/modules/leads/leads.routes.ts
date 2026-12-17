@@ -71,6 +71,52 @@ async function buildDealItemsFromRequirements(
   }
 }
 
+/** Syncs Lead requestedMaterialsJson into a pre-dispatch RentalDeal's items (create, update qty/rate, delete removed). */
+async function syncRequirementsToDeal(
+  companyId: string,
+  linkedDeal: { id: string; items: Array<{ id: string; materialId: string; dispatchedQty: number }> },
+  requestedMaterialsJson?: string | null
+) {
+  const parsedItems = await buildDealItemsFromRequirements(companyId, requestedMaterialsJson);
+  if (!parsedItems) return;
+
+  const requestedMaterialIds = new Set(parsedItems.map((item) => item.materialId));
+  const itemsToDelete = linkedDeal.items.filter(
+    (di) => !requestedMaterialIds.has(di.materialId) && di.dispatchedQty === 0
+  );
+  if (itemsToDelete.length > 0) {
+    await prisma.rentalDealItem.deleteMany({
+      where: { id: { in: itemsToDelete.map((d) => d.id) } },
+    });
+  }
+
+  for (const item of parsedItems) {
+    const existingItem = linkedDeal.items.find((di) => di.materialId === item.materialId);
+    if (existingItem) {
+      await prisma.rentalDealItem.update({
+        where: { id: existingItem.id },
+        data: {
+          agreedMonthlyRate: item.agreedMonthlyRate,
+          agreedDailyRate: item.agreedDailyRate,
+          ...(existingItem.dispatchedQty === 0
+            ? {
+                requestedQty: item.requestedQty,
+                approvedQty: item.approvedQty,
+              }
+            : {}),
+        },
+      });
+    } else {
+      await prisma.rentalDealItem.create({
+        data: {
+          dealId: linkedDeal.id,
+          ...item,
+        },
+      });
+    }
+  }
+}
+
 // GET /api/v1/leads
 leadsRouter.get('/', authenticate, async (req, res, next) => {
   try {
@@ -381,8 +427,8 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
       });
     }
 
-    // If Lead has a linked deal and requirements/rates were updated, sync items, quantities (DRAFT), and rates to the deal
-    if (data.requestedMaterialsJson) {
+    // If Lead has a linked deal and requirements/rates were updated, sync items, quantities (pre-dispatch), and rates to the deal
+    if (data.requestedMaterialsJson !== undefined) {
       const linkedDeal = lead.convertedDealId
         ? await prisma.rentalDeal.findFirst({
             where: { id: lead.convertedDealId, companyId: req.user!.companyId },
@@ -401,47 +447,20 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
         : null;
 
       if (linkedDeal) {
-        const parsedItems = await buildDealItemsFromRequirements(req.user!.companyId, data.requestedMaterialsJson);
-        if (parsedItems) {
-          const requestedMaterialIds = new Set(parsedItems.map((item) => item.materialId));
-
-          if (linkedDeal.status === DealStatus.DRAFT) {
-            const itemsToDelete = linkedDeal.items.filter(
-              (di) => !requestedMaterialIds.has(di.materialId) && di.dispatchedQty === 0
-            );
-            if (itemsToDelete.length > 0) {
-              await prisma.rentalDealItem.deleteMany({
-                where: { id: { in: itemsToDelete.map((d) => d.id) } },
-              });
-            }
-          }
-
-          for (const item of parsedItems) {
-            const existingItem = linkedDeal.items.find((di) => di.materialId === item.materialId);
-            if (existingItem) {
-              await prisma.rentalDealItem.update({
-                where: { id: existingItem.id },
-                data: {
-                  agreedMonthlyRate: item.agreedMonthlyRate,
-                  agreedDailyRate: item.agreedDailyRate,
-                  ...(linkedDeal.status === DealStatus.DRAFT
-                    ? {
-                        requestedQty: item.requestedQty,
-                        approvedQty: item.approvedQty,
-                      }
-                    : {}),
-                },
-              });
-            } else {
-              await prisma.rentalDealItem.create({
-                data: {
-                  dealId: linkedDeal.id,
-                  ...item,
-                },
-              });
-            }
-          }
+        // Keep Deal siteAddress / PO details in sync with Lead edits (before dispatch)
+        if (data.siteAddress || data.poNumber !== undefined || data.poDate !== undefined) {
+          await prisma.rentalDeal.update({
+            where: { id: linkedDeal.id },
+            data: {
+              ...(data.siteAddress ? { siteAddress: data.siteAddress } : {}),
+              ...(data.siteCity ? { siteCity: data.siteCity } : {}),
+              ...(data.poNumber !== undefined ? { poNumber: data.poNumber?.trim() || null } : {}),
+              ...(data.poDate !== undefined ? { poDate: data.poDate ? new Date(data.poDate) : null } : {}),
+            },
+          });
         }
+
+        await syncRequirementsToDeal(req.user!.companyId, linkedDeal, data.requestedMaterialsJson);
       }
     }
 
@@ -679,6 +698,8 @@ leadsRouter.post('/:id/convert', authenticate, authorizeRoles(Role.ADMIN, Role.R
         afterState: deal,
         reason: `Draft Deal ${deal.dealNumber} automatically generated from Lead ${lead.leadNumber}`,
       });
+    } else if (lead.requestedMaterialsJson && !deal.isSentToAccounts && deal.items.every((i) => i.dispatchedQty === 0)) {
+      await syncRequirementsToDeal(req.user!.companyId, deal, lead.requestedMaterialsJson);
     }
 
     await prisma.lead.update({

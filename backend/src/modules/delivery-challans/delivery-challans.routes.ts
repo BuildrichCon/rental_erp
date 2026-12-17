@@ -32,7 +32,11 @@ deliveryChallansRouter.get('/public/:id', async (req, res, next) => {
 
     if (!challan) throw new AppError('Delivery challan not found', 404);
 
-    return res.json({ success: true, challan });
+    const creator = challan.createdByUserId
+      ? await prisma.user.findUnique({ where: { id: challan.createdByUserId }, select: { name: true } })
+      : null;
+
+    return res.json({ success: true, challan: { ...challan, createdByName: creator?.name || null } });
   } catch (error) {
     next(error);
   }
@@ -54,7 +58,19 @@ deliveryChallansRouter.get('/', authenticate, async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    return res.json({ success: true, challans });
+    const userIds = Array.from(new Set(challans.map((c) => c.createdByUserId).filter((uid): uid is string => Boolean(uid))));
+    const users = userIds.length
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+      : [];
+    const userNameById = new Map(users.map((u) => [u.id, u.name]));
+
+    return res.json({
+      success: true,
+      challans: challans.map((c) => ({
+        ...c,
+        createdByName: c.createdByUserId ? userNameById.get(c.createdByUserId) || null : null,
+      })),
+    });
   } catch (error) {
     next(error);
   }
@@ -75,7 +91,11 @@ deliveryChallansRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!challan) throw new AppError('Delivery challan not found', 404);
 
-    return res.json({ success: true, challan });
+    const creator = challan.createdByUserId
+      ? await prisma.user.findUnique({ where: { id: challan.createdByUserId }, select: { name: true } })
+      : null;
+
+    return res.json({ success: true, challan: { ...challan, createdByName: creator?.name || null } });
   } catch (error) {
     next(error);
   }

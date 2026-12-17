@@ -32,3 +32,4 @@ Thumbs.db
 backend/uploads/
 uploads/
 tmp/
+*.csv

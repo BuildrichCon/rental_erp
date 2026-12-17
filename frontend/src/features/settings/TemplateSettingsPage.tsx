@@ -169,8 +169,8 @@ export const TemplateSettingsPage: React.FC = () => {
   const leftPartyBlock = (
     <div className={`${settings.headerPlacement === 'company-left' ? 'border-r' : ''} border-slate-800 divide-y divide-slate-800`}>
       {companyHeaderBlock}
-      <div className="p-2 leading-snug">
-        <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
+      <div className="p-2 leading-snug text-black">
+        <div className="text-[10px] font-bold text-black">Consignee (Ship to)</div>
         <div className="font-bold">D S Enterprise</div>
         <div>Manipal Hospital Juhu, Mumbai</div>
         <div className="grid grid-cols-[90px_1fr]">
@@ -181,9 +181,17 @@ export const TemplateSettingsPage: React.FC = () => {
           <span>State Name</span>
           <span>: Maharashtra, Code : 27</span>
         </div>
+        <div className="grid grid-cols-[90px_1fr]">
+          <span>Contact</span>
+          <span>: Rajesh Patil • 9876543210</span>
+        </div>
+        <div className="grid grid-cols-[90px_1fr]">
+          <span>Email ID</span>
+          <span>: projects@dsenterprise.in</span>
+        </div>
       </div>
-      <div className="p-2 leading-snug">
-        <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
+      <div className="p-2 leading-snug text-black">
+        <div className="text-[10px] font-bold text-black">Buyer (Bill to)</div>
         <div className="font-bold">D S Enterprise</div>
         <div>Raigad - 410218</div>
         <div className="grid grid-cols-[90px_1fr]">
@@ -195,50 +203,58 @@ export const TemplateSettingsPage: React.FC = () => {
   );
 
   const rightMetaBlock = (
-    <div className={`${settings.headerPlacement === 'company-right' ? 'border-r border-slate-800' : ''} flex flex-col`}>
-      <div className="grid grid-cols-2 border-b border-slate-800">
-        <div className="p-1.5 border-r border-slate-800">
-          <div className="text-[10px] text-slate-600">Delivery Challan No.</div>
-          <div className="font-bold">DC/348/2026-27</div>
+    <div className={`${settings.headerPlacement === 'company-right' ? 'border-r border-black' : ''} flex flex-col text-black`}>
+      <div className="grid grid-cols-2 border-b border-black">
+        <div className="p-1.5 border-r border-black">
+          <div className="text-[10px] font-bold text-black">Delivery Challan No.</div>
+          <div className="font-normal text-black">DC/348/2026-27</div>
         </div>
         <div className="p-1.5">
-          <div className="text-[10px] text-slate-600">Dated</div>
-          <div className="font-bold">15-Dec-26</div>
+          <div className="text-[10px] font-bold text-black">Dated</div>
+          <div className="font-normal text-black">15-Dec-26</div>
         </div>
       </div>
-      <div className="grid grid-cols-2 border-b border-slate-800">
-        <div className="p-1.5 border-r border-slate-800">
-          <div className="text-[10px] text-slate-600">Buyer&apos;s Order / Deal No.</div>
-          <div className="font-bold">PO-2026-105</div>
+      <div className="grid grid-cols-2 border-b border-black">
+        <div className="p-1.5 border-r border-black">
+          <div className="text-[10px] font-bold text-black">Buyer&apos;s Order / Deal No.</div>
+          <div className="font-normal text-black">PO-2026-105</div>
         </div>
         <div className="p-1.5">
-          <div className="text-[10px] text-slate-600">Dated</div>
-          <div className="font-bold">08-Oct-26</div>
+          <div className="text-[10px] font-bold text-black">Dated</div>
+          <div className="font-normal text-black">08-Oct-26</div>
         </div>
       </div>
-      <div className="grid grid-cols-2 border-b border-slate-800">
-        <div className="p-1.5 border-r border-slate-800">
-          <div className="text-[10px] text-slate-600">Vehicle No.</div>
-          <div className="font-bold">MH03ES1438</div>
+      <div className="grid grid-cols-2 border-b border-black">
+        <div className="p-1.5 border-r border-black">
+          <div className="text-[10px] font-bold text-black">Vehicle No.</div>
+          <div className="font-normal text-black">MH03ES1438</div>
         </div>
         <div className="p-1.5">
-          <div className="text-[10px] text-slate-600">Driver Name &amp; Phone</div>
-          <div className="font-bold">Dinesh Gaikwad (8828221438)</div>
+          <div className="text-[10px] font-bold text-black">Driver Name &amp; Phone</div>
+          <div className="font-normal text-black">Dinesh Gaikwad (8828221438)</div>
         </div>
       </div>
-      <div className="grid grid-cols-2 border-b border-slate-800">
-        <div className="p-1.5 border-r border-slate-800">
-          <div className="text-[10px] text-slate-600">Dispatched through</div>
-          <div className="font-bold">Road Transport</div>
+      <div className="grid grid-cols-2 border-b border-black">
+        <div className="p-1.5 border-r border-black">
+          <div className="text-[10px] font-bold text-black">Dispatched through</div>
+          <div className="font-normal text-black">Road Transport</div>
         </div>
         <div className="p-1.5">
-          <div className="text-[10px] text-slate-600">Destination</div>
-          <div className="font-bold">Manipal Hospital Juhu</div>
+          <div className="text-[10px] font-bold text-black">Destination</div>
+          <div className="font-normal text-black">Manipal Hospital Juhu</div>
         </div>
       </div>
-      <div className="p-1.5 flex-1">
-        <div className="text-[10px] text-slate-600">Terms of Delivery</div>
-        <div className="mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
+      <div className="p-1.5 flex-1 flex flex-col">
+        <div className="text-[10px] font-bold text-black">Terms of Delivery</div>
+        <div className="text-black mt-0.5">Returnable Scaffolding Material - Not For Sale</div>
+        <div className="flex-1 flex items-center justify-center py-2">
+          <span
+            className="inline-block border-2 border-red-600 text-red-600 font-black uppercase tracking-widest text-[11px] px-3 py-1 rounded-xs -rotate-2 select-none"
+            style={{ color: '#dc2626', borderColor: '#dc2626' }}
+          >
+            RETURNABLE MATERIAL
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -647,8 +663,8 @@ export const TemplateSettingsPage: React.FC = () => {
                 : 'Delivery Challan'}
             </div>
 
-            <div className="border border-slate-800">
-              <div className="grid grid-cols-2 border-b border-slate-800">
+            <div className="border border-black flex-1 flex flex-col">
+              <div className="grid grid-cols-2 border-b border-black shrink-0">
                 {settings.headerPlacement === 'company-left' ? (
                   <>
                     {leftPartyBlock}
@@ -663,22 +679,22 @@ export const TemplateSettingsPage: React.FC = () => {
               </div>
 
               <table
-                className="border-collapse mx-auto"
+                className="border-collapse mx-auto shrink-0"
                 style={{ fontSize: `${settings.baseFontSizePx}px`, width: `${settings.tableWidthPct}%` }}
               >
                 <thead>
-                  <tr className="border-b border-slate-800 text-center font-normal">
+                  <tr className="border-b border-black text-center font-normal">
                     <th
-                      className="border-r border-slate-800"
+                      className="border-r border-black"
                       style={{ padding: `${settings.tablePaddingPx}px`, width: `${settings.slColWidthPx}px` }}
                     >
                       Sl No.
                     </th>
-                    <th className="border-r border-slate-800 text-left" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                    <th className="border-r border-black text-left" style={{ padding: `${settings.tablePaddingPx}px` }}>
                       Description of Goods / Materials
                     </th>
                     <th
-                      className={`${settings.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`}
+                      className={`${settings.showRemarkColumn ? 'border-r border-black' : ''} text-right`}
                       style={{ padding: `${settings.tablePaddingPx}px`, width: `${settings.qtyColWidthPx}px` }}
                     >
                       Quantity
@@ -696,15 +712,15 @@ export const TemplateSettingsPage: React.FC = () => {
                 <tbody>
                   {sampleItems.map((it, idx) => (
                     <tr key={idx} className="align-top">
-                      <td className="border-r border-slate-800 text-center" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                      <td className="border-r border-black text-center" style={{ padding: `${settings.tablePaddingPx}px` }}>
                         {idx + 1}
                       </td>
-                      <td className="border-r border-slate-800" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                      <td className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px` }}>
                         <div className="font-bold">{it.name}</div>
                         <div className="italic text-[10px]">{it.size}</div>
                       </td>
                       <td
-                        className={`${settings.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right font-bold`}
+                        className={`${settings.showRemarkColumn ? 'border-r border-black' : ''} text-right font-bold`}
                         style={{ padding: `${settings.tablePaddingPx}px` }}
                       >
                         {it.qty} {it.uom}
@@ -716,25 +732,42 @@ export const TemplateSettingsPage: React.FC = () => {
                       )}
                     </tr>
                   ))}
-                  <tr style={{ height: `${settings.tableSpacerPx}px` }}>
-                    <td className="border-r border-slate-800" />
-                    <td className="border-r border-slate-800" />
-                    <td className={settings.showRemarkColumn ? 'border-r border-slate-800' : ''} />
-                    {settings.showRemarkColumn && <td />}
-                  </tr>
-                  <tr className="border-t border-b border-slate-800 font-bold">
-                    <td className="border-r border-slate-800" style={{ padding: `${settings.tablePaddingPx}px` }} />
-                    <td className="border-r border-slate-800 text-right font-normal" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                </tbody>
+              </table>
+
+              <div
+                className="flex-1 flex mx-auto"
+                style={{ width: `${settings.tableWidthPct}%`, minHeight: `${settings.tableSpacerPx}px` }}
+              >
+                <div className="border-r border-black shrink-0" style={{ width: `${settings.slColWidthPx}px` }} />
+                <div className="border-r border-black flex-1" />
+                <div
+                  className={`${settings.showRemarkColumn ? 'border-r border-black' : ''} shrink-0`}
+                  style={{ width: `${settings.qtyColWidthPx}px` }}
+                />
+                {settings.showRemarkColumn && (
+                  <div className="shrink-0" style={{ width: `${settings.remarkColWidthPx}px` }} />
+                )}
+              </div>
+
+              <table
+                className="border-collapse mx-auto shrink-0"
+                style={{ fontSize: `${settings.baseFontSizePx}px`, width: `${settings.tableWidthPct}%` }}
+              >
+                <tbody>
+                  <tr className="border-t border-b border-black font-bold">
+                    <td className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px`, width: `${settings.slColWidthPx}px` }} />
+                    <td className="border-r border-black text-right font-normal" style={{ padding: `${settings.tablePaddingPx}px` }}>
                       Total
                     </td>
                     <td
-                      className={`${settings.showRemarkColumn ? 'border-r border-slate-800' : ''} text-right`}
-                      style={{ padding: `${settings.tablePaddingPx}px` }}
+                      className={`${settings.showRemarkColumn ? 'border-r border-black' : ''} text-right`}
+                      style={{ padding: `${settings.tablePaddingPx}px`, width: `${settings.qtyColWidthPx}px` }}
                     >
                       110 Nos
                     </td>
                     {settings.showRemarkColumn && (
-                      <td className="text-center text-[10px] font-bold" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                      <td className="text-center text-[10px] font-bold" style={{ padding: `${settings.tablePaddingPx}px`, width: `${settings.remarkColWidthPx}px` }}>
                         RETURNABLE MATERIAL
                       </td>
                     )}
@@ -743,7 +776,7 @@ export const TemplateSettingsPage: React.FC = () => {
               </table>
 
               {settings.showTerms && (
-                <div className="p-2 border-b border-slate-800 text-[10px]">
+                <div className="p-2 border-b border-black text-[10px] shrink-0">
                   <div className="underline mb-0.5 font-semibold">Terms &amp; Conditions</div>
                   <ol className="list-decimal pl-4 space-y-0.5">
                     <li>If any scaffolding material is found damaged/scrap/lost, client has to pay replacement value.</li>
@@ -759,9 +792,14 @@ export const TemplateSettingsPage: React.FC = () => {
                   <div>Contact No: _______________________________</div>
                   <div>Receiver Sign &amp; Seal: _______________________</div>
                 </div>
-                <div className="p-2 flex flex-col justify-between text-right min-h-[75px]">
-                  <div className="font-bold text-[10px]">for {compName}</div>
-                  <div className="text-[10px] mt-8">Authorised Signatory</div>
+                <div className="p-2 flex flex-col justify-between min-h-[75px]">
+                  <div className="font-bold text-[10px] text-right">for {compName}</div>
+                  <div className="flex items-end justify-between text-[10px] mt-8 gap-2">
+                    <div className="text-left">
+                      <span className="font-semibold">Prepared By:</span> Somnath Storekeeper
+                    </div>
+                    <div className="text-right">Authorised Signatory</div>
+                  </div>
                 </div>
               </div>
             </div>

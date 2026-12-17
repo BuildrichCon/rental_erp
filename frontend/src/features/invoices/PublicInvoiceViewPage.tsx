@@ -186,6 +186,18 @@ export const PublicInvoiceViewPage: React.FC = () => {
               <span className="font-bold">State / Code:</span>
               <span>Maharashtra (27)</span>
             </div>
+            {(customer?.contactPerson || customer?.contactPhone) && (
+              <div className="flex justify-between">
+                <span className="font-bold">Contact:</span>
+                <span>{[customer?.contactPerson, customer?.contactPhone].filter(Boolean).join(' • ')}</span>
+              </div>
+            )}
+            {customer?.contactEmail && (
+              <div className="flex justify-between">
+                <span className="font-bold">Email ID:</span>
+                <span className="break-all">{customer.contactEmail}</span>
+              </div>
+            )}
           </div>
         </div>
 

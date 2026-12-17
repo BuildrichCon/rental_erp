@@ -126,23 +126,47 @@ export const DashboardPage: React.FC = () => {
           </button>
 
           {/* Actions */}
-          <button
-            type="button"
-            onClick={() => navigate('/leads?create=1')}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New lead</span>
-          </button>
+          {user?.role === 'STORE' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate('/delivery-challans?create=1')}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New delivery challan</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => navigate('/deals')}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
-          >
-            <Building2 className="w-3.5 h-3.5 text-slate-500" />
-            <span>Deals</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => navigate('/inventory')}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <Package className="w-3.5 h-3.5 text-slate-500" />
+                <span>Stock &amp; Inventory</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate('/leads?create=1')}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New lead</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate('/deals')}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <Building2 className="w-3.5 h-3.5 text-slate-500" />
+                <span>Deals</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -192,7 +216,7 @@ export const DashboardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => navigate('/deals')}
+                  onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
                   className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-left transition-colors space-y-1 block"
                 >
                   <div className="text-xs text-slate-600 font-medium">Approved for dispatch</div>
@@ -220,7 +244,7 @@ export const DashboardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => navigate('/deals')}
+                  onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
                   className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-left transition-colors space-y-1 block"
                 >
                   <div className="text-xs text-slate-600 font-medium">Deposits to verify</div>
@@ -304,7 +328,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Active Rentals */}
         <div
-          onClick={() => navigate('/deals')}
+          onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
           className="crm-card p-4 hover:border-slate-300 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">

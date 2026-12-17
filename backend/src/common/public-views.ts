@@ -51,6 +51,7 @@ export const publicCustomerSelect = {
   shippingPincode: true,
   contactPerson: true,
   contactPhone: true,
+  contactEmail: true,
 } as const;
 
 export const publicMaterialSelect = {

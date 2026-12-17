@@ -74,12 +74,16 @@ export const NotificationsPopover: React.FC = () => {
 
   useEffect(() => {
     fetchNotifications();
-    // Refresh alerts periodically every 60 seconds
     const interval = setInterval(() => {
       fetchNotifications();
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [user?.currentCompany?.id]);
+    }, 30000);
+    const onRefresh = () => fetchNotifications();
+    window.addEventListener('buildrich_refresh_alerts', onRefresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('buildrich_refresh_alerts', onRefresh);
+    };
+  }, [user?.currentCompany?.id, user?.role]);
 
   // Click outside to close popover
   useEffect(() => {

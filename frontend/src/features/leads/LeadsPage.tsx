@@ -389,7 +389,11 @@ export const LeadsPage: React.FC = () => {
         contactEmail: formData.contactEmail?.trim() || undefined,
         billingAddress: companyAddr,
         siteAddress: siteDeliveryAddr,
-        requestedMaterialsJson: createReqItems.length > 0 ? JSON.stringify(createReqItems) : undefined,
+        requestedMaterialsJson: editingLeadId
+          ? JSON.stringify(createReqItems)
+          : createReqItems.length > 0
+          ? JSON.stringify(createReqItems)
+          : undefined,
       };
 
       const endpoint = editingLeadId ? `/leads/${editingLeadId}` : '/leads';
@@ -1662,11 +1666,11 @@ export const LeadsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSaveUpdatedRequirements}
-                  disabled={isUpdatingReqs}
+                  disabled={isUpdatingReqs || Boolean(selectedLead.isDealLocked)}
                   style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
-                  className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isUpdatingReqs ? 'Saving...' : 'Save requirements'}
+                  {isUpdatingReqs ? 'Saving...' : selectedLead.isDealLocked ? 'Locked' : 'Save requirements'}
                 </button>
               </div>
             </div>

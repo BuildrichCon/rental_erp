@@ -1145,11 +1145,20 @@ textarea {
     min-width: 100% !important;
     width: 100% !important;
     max-width: 100% !important;
+    min-height: 274mm !important;
+    display: flex !important;
+    flex-direction: column !important;
     background: #ffffff !important;
     box-shadow: none !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
+  }
+  .printable-sheet,
+  .printable-sheet * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
   }
 }
 

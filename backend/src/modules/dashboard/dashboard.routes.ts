@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../../common/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
-import { MaterialOwnership, InvoiceStatus, DealStatus } from '@prisma/client';
+import { Role, MaterialOwnership, InvoiceStatus, DealStatus } from '@prisma/client';
 import { getCommercialsReviewMap } from '../../common/commercials.js';
 
 export const dashboardRouter = Router();
@@ -199,7 +199,13 @@ dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
 dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
   try {
     const companyId = req.user!.companyId;
+    const userRole = req.user!.role;
+    const canSeeLeadsDeals = userRole === Role.ADMIN || userRole === Role.RENTAL_LEAD;
+    const canSeeStore = userRole === Role.ADMIN || userRole === Role.STORE;
+    const canSeeAccounts = userRole === Role.ADMIN || userRole === Role.ACCOUNTS;
+
     const now = new Date();
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     const notifications: Array<{
       id: string;
       type: 'MISSED_DEADLINE' | 'OVERDUE_PAYMENT' | 'MISSED_FOLLOWUP' | 'PENDING_DISPATCH' | 'MISSING_STAMP' | 'KYC_PENDING' | 'PENDING_ACTION';
@@ -216,106 +222,174 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
 
     const customerName = { select: { legalName: true } } as const;
 
-    // All notification sources are independent: fetch them in parallel and only
-    // select the columns the messages need (previously 7+N sequential queries
-    // pulling full customer/deal/invoice rows).
+    // Fetch role-relevant notification sources in parallel
     const [
       missedCommitments,
       overdueInvoices,
       undistributedInvoices,
       overdueLeads,
-      delayedDispatches,
+      kycPendingLeads,
+      kycPendingDeals,
+      readyForDispatchDeals,
       pendingStampedChallans,
       dealsInAccounts,
     ] = await Promise.all([
-      // 1. Missed Recovery Payment Commitments (SOP 24)
-      prisma.recoveryActivity.findMany({
-        where: { companyId, commitmentDate: { lt: now }, isCommitmentMet: false },
-        select: {
-          id: true,
-          commitmentDate: true,
-          commitmentAmount: true,
-          discussedSummary: true,
-          createdAt: true,
-          customer: customerName,
-        },
-        orderBy: { commitmentDate: 'asc' },
-      }),
-      // 2. Overdue / Due Invoices (Rule E)
-      prisma.invoice.findMany({
-        where: {
-          companyId,
-          status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
-          outstandingAmount: { gt: 0 },
-          dueDate: { lt: now },
-        },
-        select: {
-          id: true,
-          invoiceNumber: true,
-          dueDate: true,
-          outstandingAmount: true,
-          createdAt: true,
-          customer: customerName,
-          deal: { select: { siteAddress: true } },
-        },
-        orderBy: { dueDate: 'asc' },
-      }),
-      // 3. Undistributed Invoices (SOP 18)
-      prisma.invoice.findMany({
-        where: { companyId, status: InvoiceStatus.ISSUED, distributionMode: null },
-        select: { id: true, invoiceNumber: true, issuedAt: true, createdAt: true, customer: customerName },
-        orderBy: { issuedAt: 'asc' },
-      }),
-      // 4. Overdue Leads (SOP 1)
-      prisma.lead.findMany({
-        where: {
-          companyId,
-          OR: [
-            { status: 'NEW', createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
-            { followUpDate: { lt: now }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
-          ],
-        },
-        select: {
-          id: true,
-          status: true,
-          leadNumber: true,
-          customerName: true,
-          contactPhone: true,
-          followUpDate: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'asc' },
-        take: 8,
-      }),
-      // 5. Missed Dispatch Start Date / Pending Deliveries
-      prisma.rentalDeal.findMany({
-        where: {
-          companyId,
-          status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED, DealStatus.READY_FOR_DISPATCH] },
-          rentalStartDate: { lte: now },
-        },
-        select: { id: true, dealNumber: true, siteAddress: true, rentalStartDate: true, createdAt: true, customer: customerName },
-        orderBy: { rentalStartDate: 'asc' },
-        take: 8,
-      }),
-      // 6. DCs Awaiting Customer Signed & Stamped Copy (SOP 11)
-      prisma.deliveryChallan.findMany({
-        where: { companyId, ackStatus: 'PENDING_ACK' },
-        select: {
-          id: true,
-          challanNumber: true,
-          challanDate: true,
-          createdAt: true,
-          deal: { select: { customer: customerName } },
-        },
-        orderBy: { challanDate: 'asc' },
-        take: 8,
-      }),
-      // 7. Deals handed to Accounts (commercials review checked below in one batch)
-      prisma.rentalDeal.findMany({
-        where: { companyId, isSentToAccounts: true },
-        select: { id: true, dealNumber: true, sentToAccountsAt: true, updatedAt: true, customer: customerName },
-      }),
+      // 1. Missed / Due Recovery Payment Commitments (Accounts / Admin)
+      canSeeAccounts
+        ? prisma.recoveryActivity.findMany({
+            where: { companyId, commitmentDate: { lte: endOfToday }, isCommitmentMet: false },
+            select: {
+              id: true,
+              commitmentDate: true,
+              commitmentAmount: true,
+              discussedSummary: true,
+              createdAt: true,
+              customer: customerName,
+            },
+            orderBy: { commitmentDate: 'asc' },
+          })
+        : Promise.resolve([]),
+      // 2. Overdue / Due Invoices (Accounts / Admin)
+      canSeeAccounts
+        ? prisma.invoice.findMany({
+            where: {
+              companyId,
+              status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+              outstandingAmount: { gt: 0 },
+              dueDate: { lte: endOfToday },
+            },
+            select: {
+              id: true,
+              invoiceNumber: true,
+              dueDate: true,
+              outstandingAmount: true,
+              createdAt: true,
+              customer: customerName,
+              deal: { select: { siteAddress: true } },
+            },
+            orderBy: { dueDate: 'asc' },
+          })
+        : Promise.resolve([]),
+      // 3. Newly Generated / Undistributed Invoices (Accounts / Admin)
+      canSeeAccounts
+        ? prisma.invoice.findMany({
+            where: { companyId, status: InvoiceStatus.ISSUED, distributionMode: null },
+            select: { id: true, invoiceNumber: true, issuedAt: true, createdAt: true, customer: customerName },
+            orderBy: { issuedAt: 'asc' },
+          })
+        : Promise.resolve([]),
+      // 4. Overdue / Due Leads (Rental Lead / Admin)
+      canSeeLeadsDeals
+        ? prisma.lead.findMany({
+            where: {
+              companyId,
+              OR: [
+                { status: 'NEW', createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
+                { followUpDate: { lte: endOfToday }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
+              ],
+            },
+            select: {
+              id: true,
+              status: true,
+              leadNumber: true,
+              customerName: true,
+              contactPhone: true,
+              followUpDate: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      // 5. Leads needing KYC completion as per follow-up time (Rental Lead / Admin)
+      canSeeLeadsDeals
+        ? prisma.lead.findMany({
+            where: {
+              companyId,
+              status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] },
+              OR: [
+                { followUpDate: { lte: endOfToday } },
+                { followUpDate: null },
+              ],
+              AND: [
+                {
+                  OR: [
+                    { convertedCustomerId: null },
+                    { customer: { isVerified: false } },
+                  ],
+                },
+              ],
+            },
+            select: {
+              id: true,
+              leadNumber: true,
+              customerName: true,
+              followUpDate: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      // 6. Deals needing KYC / Confirmation (Rental Lead / Admin)
+      canSeeLeadsDeals
+        ? prisma.rentalDeal.findMany({
+            where: {
+              companyId,
+              status: { in: [DealStatus.DRAFT, DealStatus.DOCUMENTS_PENDING] },
+            },
+            select: {
+              id: true,
+              dealNumber: true,
+              status: true,
+              createdAt: true,
+              customer: { select: { legalName: true, isVerified: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      // 7. Deals pushed to Store ready for dispatch (Store / Admin)
+      canSeeStore
+        ? prisma.rentalDeal.findMany({
+            where: {
+              companyId,
+              status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED, DealStatus.READY_FOR_DISPATCH] },
+            },
+            select: { id: true, dealNumber: true, siteAddress: true, rentalStartDate: true, createdAt: true, updatedAt: true, customer: customerName },
+            orderBy: { updatedAt: 'desc' },
+            take: 10,
+          })
+        : Promise.resolve([]),
+      // 8. DCs Awaiting Customer Signed & Stamped Copy (Store / Admin)
+      canSeeStore
+        ? prisma.deliveryChallan.findMany({
+            where: { companyId, ackStatus: 'PENDING_ACK' },
+            select: {
+              id: true,
+              challanNumber: true,
+              challanDate: true,
+              createdAt: true,
+              deal: { select: { customer: customerName } },
+            },
+            orderBy: { challanDate: 'asc' },
+            take: 10,
+          })
+        : Promise.resolve([]),
+      // 9. Deals handed to Accounts (Accounts / Admin)
+      canSeeAccounts
+        ? prisma.rentalDeal.findMany({
+            where: { companyId, isSentToAccounts: true },
+            select: {
+              id: true,
+              dealNumber: true,
+              sentToAccountsAt: true,
+              updatedAt: true,
+              customer: customerName,
+              _count: { select: { invoices: true } },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const commercialsMap = await getCommercialsReviewMap(
@@ -325,18 +399,18 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
 
     for (const c of missedCommitments) {
       const commitDate = new Date(c.commitmentDate!);
-      const daysPassed = Math.max(1, Math.floor((now.getTime() - commitDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const daysPassed = Math.max(0, Math.floor((now.getTime() - commitDate.getTime()) / (1000 * 60 * 60 * 24)));
       const amtStr = c.commitmentAmount ? `₹ ${Number(c.commitmentAmount).toLocaleString('en-IN')}` : 'promised dues';
       notifications.push({
         id: `missed-commit-${c.id}`,
         type: 'MISSED_DEADLINE',
         category: 'RECOVERY',
-        severity: 'critical',
-        title: `Missed Payment Commitment: ${c.customer.legalName}`,
-        message: `Client promised to clear ${amtStr} by ${commitDate.toLocaleDateString('en-GB')}${c.discussedSummary ? ` ("${c.discussedSummary}")` : ''}, but payment was not received!`,
-        overdueText: `Missed by ${daysPassed} day${daysPassed > 1 ? 's' : ''}`,
+        severity: daysPassed > 0 ? 'critical' : 'warning',
+        title: daysPassed > 0 ? `Missed Payment Commitment: ${c.customer.legalName}` : `Payment Follow-up Due: ${c.customer.legalName}`,
+        message: `Client promised to clear ${amtStr} by ${commitDate.toLocaleDateString('en-GB')}${c.discussedSummary ? ` ("${c.discussedSummary}")` : ''}.`,
+        overdueText: daysPassed > 0 ? `Missed by ${daysPassed} day${daysPassed > 1 ? 's' : ''}` : 'Due Today',
         deadline: commitDate.toISOString(),
-        link: '/invoices',
+        link: '/payments',
         actionLabel: 'Take Follow-up',
         createdAt: c.createdAt.toISOString(),
       });
@@ -344,15 +418,15 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
 
     for (const inv of overdueInvoices) {
       const dueDate = new Date(inv.dueDate);
-      const daysOverdue = Math.max(1, Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const daysOverdue = Math.max(0, Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)));
       notifications.push({
         id: `overdue-inv-${inv.id}`,
         type: 'OVERDUE_PAYMENT',
         category: 'PAYMENT',
-        severity: 'critical',
-        title: `Overdue Invoice: ${inv.invoiceNumber}`,
-        message: `Invoice for ${inv.customer.legalName} (${inv.deal?.siteAddress || 'Site'}) of ₹ ${Number(inv.outstandingAmount).toLocaleString('en-IN')} was due on ${dueDate.toLocaleDateString('en-GB')}.`,
-        overdueText: `${daysOverdue} day${daysOverdue > 1 ? 's' : ''} overdue`,
+        severity: daysOverdue > 0 ? 'critical' : 'warning',
+        title: daysOverdue > 0 ? `Overdue Invoice: ${inv.invoiceNumber}` : `Invoice Payment Due: ${inv.invoiceNumber}`,
+        message: `Invoice for ${inv.customer.legalName} (${inv.deal?.siteAddress || 'Site'}) of ₹ ${Number(inv.outstandingAmount).toLocaleString('en-IN')} is due on ${dueDate.toLocaleDateString('en-GB')}.`,
+        overdueText: daysOverdue > 0 ? `${daysOverdue} day${daysOverdue > 1 ? 's' : ''} overdue` : 'Due Today',
         deadline: dueDate.toISOString(),
         link: '/invoices',
         actionLabel: 'Collect Payment',
@@ -368,12 +442,12 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         type: 'PENDING_ACTION',
         category: 'PAYMENT',
         severity: daysIssued > 2 ? 'warning' : 'info',
-        title: `Undistributed Invoice: ${inv.invoiceNumber}`,
-        message: `Tax invoice issued on ${issuedDate.toLocaleDateString('en-GB')} has not been shared or dispatched via Courier/Email to ${inv.customer.legalName}.`,
-        overdueText: daysIssued > 0 ? `Pending ${daysIssued}d` : 'Action Required',
+        title: `Invoice Generated: ${inv.invoiceNumber}`,
+        message: `Tax invoice for ${inv.customer.legalName} issued on ${issuedDate.toLocaleDateString('en-GB')} is ready to share & track payment.`,
+        overdueText: daysIssued > 0 ? `Pending ${daysIssued}d` : 'New Invoice',
         deadline: null,
         link: '/invoices',
-        actionLabel: 'Distribute Invoice',
+        actionLabel: 'Open Invoices',
         createdAt: issuedDate.toISOString(),
       });
     }
@@ -385,11 +459,11 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         type: 'MISSED_FOLLOWUP',
         category: 'LEAD',
         severity: 'warning',
-        title: isNew ? `Missed Lead Contact SLA: ${lead.customerName || lead.leadNumber}` : `Missed Lead Follow-up: ${lead.customerName}`,
+        title: isNew ? `Lead Contact SLA: ${lead.customerName || lead.leadNumber}` : `Lead Follow-up Due: ${lead.customerName}`,
         message: isNew
-          ? `Inquiry ${lead.leadNumber} received on ${new Date(lead.createdAt).toLocaleDateString('en-GB')} has exceeded the 10-minute first-contact SLA.`
-          : `Scheduled follow-up for prospect ${lead.customerName} (${lead.contactPhone}) was due on ${lead.followUpDate ? new Date(lead.followUpDate).toLocaleDateString('en-GB') : ''} and was missed.`,
-        overdueText: isNew ? 'SLA Exceeded' : 'Follow-up Missed',
+          ? `Inquiry ${lead.leadNumber} received on ${new Date(lead.createdAt).toLocaleDateString('en-GB')} needs prompt follow-up.`
+          : `Scheduled follow-up for prospect ${lead.customerName} (${lead.contactPhone}) was due on ${lead.followUpDate ? new Date(lead.followUpDate).toLocaleDateString('en-GB') : ''}.`,
+        overdueText: isNew ? 'SLA Exceeded' : 'Follow-up Due',
         deadline: lead.followUpDate ? new Date(lead.followUpDate).toISOString() : lead.createdAt.toISOString(),
         link: '/leads',
         actionLabel: 'Contact Lead',
@@ -397,21 +471,56 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       });
     }
 
-    for (const deal of delayedDispatches) {
+    for (const lead of kycPendingLeads) {
+      notifications.push({
+        id: `kyc-pending-lead-${lead.id}`,
+        type: 'KYC_PENDING',
+        category: 'LEAD',
+        severity: lead.followUpDate && new Date(lead.followUpDate) <= now ? 'warning' : 'info',
+        title: `Complete KYC: ${lead.customerName || lead.leadNumber}`,
+        message: `Lead ${lead.leadNumber} (${lead.customerName}) has incomplete KYC documents. Complete KYC as per scheduled follow-up.`,
+        overdueText: 'KYC Incomplete',
+        deadline: lead.followUpDate ? new Date(lead.followUpDate).toISOString() : null,
+        link: '/leads',
+        actionLabel: 'Complete KYC',
+        createdAt: lead.createdAt.toISOString(),
+      });
+    }
+
+    for (const deal of kycPendingDeals) {
+      if (!deal.customer.isVerified || deal.status === DealStatus.DOCUMENTS_PENDING) {
+        notifications.push({
+          id: `kyc-pending-deal-${deal.id}`,
+          type: 'KYC_PENDING',
+          category: 'LEAD',
+          severity: 'warning',
+          title: `Deal KYC Pending: ${deal.dealNumber}`,
+          message: `Deal for ${deal.customer.legalName} is waiting on KYC verification before dispatch approval.`,
+          overdueText: 'KYC Pending',
+          deadline: null,
+          link: '/deals',
+          actionLabel: 'Verify KYC',
+          createdAt: deal.createdAt.toISOString(),
+        });
+      }
+    }
+
+    for (const deal of readyForDispatchDeals) {
       const startDate = new Date(deal.rentalStartDate);
       const daysPassed = Math.max(0, Math.floor((now.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const isDue = startDate <= now;
       notifications.push({
-        id: `delayed-dispatch-${deal.id}`,
+        id: `ready-dispatch-${deal.id}`,
         type: 'PENDING_DISPATCH',
         category: 'DISPATCH',
-        severity: daysPassed > 1 ? 'critical' : 'warning',
-        title: `Missed Dispatch Deadline: ${deal.dealNumber}`,
-        message: `Deal for ${deal.customer.legalName} at ${deal.siteAddress} was scheduled to start rental on ${startDate.toLocaleDateString('en-GB')}. Delivery challan not yet dispatched!`,
-        overdueText: daysPassed > 0 ? `Delayed by ${daysPassed}d` : 'Due Today',
+        severity: isDue && daysPassed > 1 ? 'critical' : isDue ? 'warning' : 'info',
+        title: `New Dispatch Ready: ${deal.dealNumber}`,
+        message: `Approved order for ${deal.customer.legalName} (${deal.siteAddress}) has been pushed to Store. Process Delivery Challan dispatch.`,
+        overdueText: isDue ? (daysPassed > 0 ? `Due ${daysPassed}d ago` : 'Due Today') : 'New in Store',
         deadline: startDate.toISOString(),
-        link: '/deals',
+        link: userRole === Role.STORE ? '/delivery-challans?create=1' : '/deals',
         actionLabel: 'Process Dispatch',
-        createdAt: deal.createdAt.toISOString(),
+        createdAt: (deal.updatedAt || deal.createdAt).toISOString(),
       });
     }
 
@@ -423,11 +532,11 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         type: 'MISSING_STAMP',
         category: 'CHALLAN',
         severity: daysPending > 2 ? 'warning' : 'info',
-        title: `Pending Customer Stamp: ${dc.challanNumber}`,
-        message: `Delivery Challan for ${dc.deal.customer.legalName} dispatched on ${dcDate.toLocaleDateString('en-GB')}. Signed & stamped copy is required before Accounts handover.`,
-        overdueText: daysPending > 0 ? `Pending ${daysPending}d` : 'Stamp Needed',
+        title: `Upload Stamped DC: ${dc.challanNumber}`,
+        message: `Delivery Challan for ${dc.deal.customer.legalName} dispatched on ${dcDate.toLocaleDateString('en-GB')}. Signed & stamped copy is pending upload.`,
+        overdueText: daysPending > 0 ? `Pending ${daysPending}d` : 'Follow-up',
         deadline: null,
-        link: '/deals',
+        link: '/delivery-challans',
         actionLabel: 'Upload Stamped DC',
         createdAt: dc.createdAt.toISOString(),
       });
@@ -440,12 +549,26 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
           type: 'PENDING_ACTION',
           category: 'ACCOUNTS',
           severity: 'warning',
-          title: `Commercials Review Pending: ${deal.dealNumber}`,
-          message: `Store has handed over ${deal.customer.legalName}. Review agreed rental rates, start date, and billing cycle before invoicing.`,
+          title: `New Data in Accounts: ${deal.dealNumber}`,
+          message: `Store handed over ${deal.customer.legalName}. Review agreed rates & billing cycle to generate invoice.`,
           overdueText: 'Review Required',
           deadline: null,
           link: '/deals',
           actionLabel: 'Review Terms',
+          createdAt: (deal.sentToAccountsAt || deal.updatedAt).toISOString(),
+        });
+      } else if ((deal._count?.invoices ?? 0) === 0) {
+        notifications.push({
+          id: `ready-invoice-${deal.id}`,
+          type: 'PENDING_ACTION',
+          category: 'ACCOUNTS',
+          severity: 'info',
+          title: `Generate Invoice: ${deal.dealNumber}`,
+          message: `Commercials confirmed for ${deal.customer.legalName}. Ready to generate rental invoice.`,
+          overdueText: 'Invoice Pending',
+          deadline: null,
+          link: '/invoices',
+          actionLabel: 'Generate Invoice',
           createdAt: (deal.sentToAccountsAt || deal.updatedAt).toISOString(),
         });
       }

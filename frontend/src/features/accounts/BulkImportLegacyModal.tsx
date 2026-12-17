@@ -27,42 +27,38 @@ export const CSV_TEMPLATE_HEADERS = [
   'MonthlyRate',
 ];
 
-const SAMPLE_ROWS = [
-  [
-    'Jai Hind Builders Pvt Ltd',
-    'REGISTERED',
-    '27ABCDE1234F1Z5',
-    'Mr. Patil',
-    '9876543210',
-    'Wagholi, Pune',
-    'Wagholi Site, Pune',
-    'DC',
-    'DC/303/2026-27',
-    '2026-10-15',
-    'MH-12-AB-1234',
-    'Ramesh',
-    'MAT-001',
-    '50',
-    '80',
-  ],
-  [
-    'Jai Hind Builders Pvt Ltd',
-    'REGISTERED',
-    '27ABCDE1234F1Z5',
-    'Mr. Patil',
-    '9876543210',
-    'Wagholi, Pune',
-    'Wagholi Site, Pune',
-    'INWARD',
-    'IN/110/2026-27',
-    '2026-11-20',
-    'MH-12-AB-1234',
-    'Ramesh',
-    'MAT-001',
-    '20',
-    '',
-  ],
+export const CSV_BASE_HEADERS = [
+  'Company Name',
+  'Constitution Type',
+  'GSTIN',
+  'Contact Person',
+  'Contact Phone',
+  'Billing Address',
+  'Challan Date',
+  'Challan Number',
+  'Site Address',
 ];
+
+const MONTHS: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function findMaterialMatch(materials: any[], rawKey: string) {
+  const key = rawKey.trim().toLowerCase();
+  if (!key) return undefined;
+  const exact = materials.find(
+    (m) => m.code?.trim().toLowerCase() === key || m.name?.trim().toLowerCase() === key
+  );
+  if (exact) return exact;
+  const normKey = key.replace(/[^a-z0-9]/g, '');
+  if (!normKey) return undefined;
+  return materials.find(
+    (m) =>
+      m.name?.toLowerCase().replace(/[^a-z0-9]/g, '') === normKey ||
+      m.code?.toLowerCase().replace(/[^a-z0-9]/g, '') === normKey
+  );
+}
 
 export function escapeCsvCell(val: any): string {
   const s = String(val ?? '');
@@ -123,9 +119,19 @@ function normalizeDateString(raw: string): string {
   const s = (raw || '').trim();
   if (!s) return new Date().toISOString().split('T')[0];
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const dmy = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(s);
+  const dmy = /^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/.exec(s);
   if (dmy) {
-    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+    return `${yr}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  const dMonY = /^(\d{1,2})[-/\s]([A-Za-z]{3,})[-/\s](\d{2,4})$/.exec(s);
+  if (dMonY) {
+    const monIdx = MONTHS[dMonY[2].slice(0, 3).toLowerCase()];
+    if (monIdx !== undefined) {
+      const yrNum = dMonY[3].length === 2 ? 2000 + Number(dMonY[3]) : Number(dMonY[3]);
+      const dt = new Date(Date.UTC(yrNum, monIdx, Number(dMonY[1])));
+      if (!isNaN(dt.getTime())) return dt.toISOString().split('T')[0];
+    }
   }
   const parsed = new Date(s);
   return isNaN(parsed.getTime()) ? new Date().toISOString().split('T')[0] : parsed.toISOString().split('T')[0];
@@ -158,16 +164,44 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
       setFileName('');
       setParsedCompanies([]);
       setParseErrors([]);
-      apiRequest('/materials')
+      apiRequest('/materials?limit=1000')
         .then((res) => setMaterials(res.materials || []))
         .catch(() => {});
     }
   }, [isOpen]);
 
   const handleDownloadTemplate = () => {
+    const materialCols = materials.map((m) => m.name);
+    const dynamicHeaders = [...CSV_BASE_HEADERS, ...materialCols];
+    const sampleDcRow = [
+      'SURESH ENTERPRISES',
+      'Registered',
+      '27CDYPR8997L1ZT',
+      'Mr. Govind',
+      '9975707542',
+      'Mohammadwadi, Pune',
+      '29-Apr-26',
+      'DC/30/2026-27',
+      'Balewadi Site',
+      ...materialCols.map((_, idx) => (idx === 0 ? '25' : idx === 1 ? '40' : '')),
+    ];
+    const sampleInRow = [
+      'SURESH ENTERPRISES',
+      'Registered',
+      '27CDYPR8997L1ZT',
+      'Mr. Govind',
+      '9975707542',
+      'Mohammadwadi, Pune',
+      '22-May-26',
+      'IN/69/2026-27',
+      'Balewadi Site',
+      ...materialCols.map((_, idx) => (idx === 0 ? '10' : '')),
+    ];
+
     const lines = [
-      CSV_TEMPLATE_HEADERS.map(escapeCsvCell).join(','),
-      ...SAMPLE_ROWS.map((r) => r.map(escapeCsvCell).join(',')),
+      dynamicHeaders.map(escapeCsvCell).join(','),
+      sampleDcRow.map(escapeCsvCell).join(','),
+      sampleInRow.map(escapeCsvCell).join(','),
     ];
     const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -192,7 +226,8 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
         return;
       }
 
-      const headers = rows[0].map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      const rawHeaders = rows[0];
+      const headers = rawHeaders.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
       const colIdx = (name: string) => headers.indexOf(name.toLowerCase().replace(/[^a-z0-9]/g, ''));
 
       const idxCompany = colIdx('CompanyName');
@@ -211,10 +246,39 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
       const idxQty = colIdx('Quantity');
       const idxRate = colIdx('MonthlyRate');
 
-      if (idxCompany === -1 || idxChallanNo === -1 || idxMat === -1 || idxQty === -1) {
-        setParseErrors(['Invalid CSV format. Please download and use the Sample Format (.csv).']);
+      if (idxCompany === -1 || idxChallanNo === -1) {
+        setParseErrors(['Invalid CSV format. Missing "Company Name" or "Challan Number" column.']);
         setParsedCompanies([]);
         return;
+      }
+
+      const isTallFormat = idxMat !== -1 && idxQty !== -1;
+      const metadataIndices = new Set(
+        [
+          idxCompany, idxType, idxGstin, idxContact, idxPhone, idxBilling, idxSite,
+          idxChallanType, idxChallanNo, idxChallanDate, idxVehicle, idxDriver,
+          idxMat, idxQty, idxRate,
+        ].filter((i) => i >= 0)
+      );
+
+      // Map all dynamic stock columns in Wide Matrix Format
+      const materialColumns: Array<{ colIndex: number; headerName: string; material: any }> = [];
+      if (!isTallFormat) {
+        for (let c = 0; c < rawHeaders.length; c++) {
+          if (metadataIndices.has(c)) continue;
+          const headerName = (rawHeaders[c] || '').trim();
+          if (!headerName) continue; // Ignore blank columns like ,, or trailing comma
+          materialColumns.push({
+            colIndex: c,
+            headerName,
+            material: findMaterialMatch(materials, headerName),
+          });
+        }
+        if (materialColumns.length === 0) {
+          setParseErrors(['No stock material columns found in CSV. Please download and use the Sample Format (.csv).']);
+          setParsedCompanies([]);
+          return;
+        }
       }
 
       const errors: string[] = [];
@@ -224,39 +288,76 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
         const cols = rows[r];
         const rowNum = r + 1;
         const companyName = (cols[idxCompany] || '').trim();
-        const challanType = (cols[idxChallanType] || 'DC').trim().toUpperCase();
         const challanNumber = (cols[idxChallanNo] || '').trim();
-        const matKey = (cols[idxMat] || '').trim();
-        const qty = parseInt(cols[idxQty] || '0', 10);
+        const rawChallanType = idxChallanType >= 0 ? (cols[idxChallanType] || '').trim().toUpperCase() : '';
+        const challanType =
+          rawChallanType ||
+          (/^(IN|INWARD)[/\-_]/i.test(challanNumber) || /^IN\s/i.test(challanNumber) ? 'INWARD' : 'DC');
 
+        if (!companyName && !challanNumber) continue; // Skip trailing empty rows
         if (!companyName) {
-          errors.push(`Row ${rowNum}: Missing CompanyName.`);
+          errors.push(`Row ${rowNum}: Missing Company Name.`);
           continue;
         }
         if (!challanNumber) {
-          errors.push(`Row ${rowNum}: Missing ChallanNumber.`);
-          continue;
-        }
-        if (!qty || qty <= 0) {
-          errors.push(`Row ${rowNum}: Invalid Quantity (${cols[idxQty] || 0}).`);
+          errors.push(`Row ${rowNum}: Missing Challan Number.`);
           continue;
         }
 
-        const mat = materials.find(
-          (m) =>
-            m.code?.toLowerCase() === matKey.toLowerCase() ||
-            m.name?.toLowerCase() === matKey.toLowerCase()
-        );
-        if (!mat) {
-          errors.push(`Row ${rowNum}: Material "${matKey}" not found in Stock catalog.`);
-          continue;
-        }
-
-        const cType = normalizeConstitution(cols[idxType] || 'PROPRIETORSHIP');
-        const gstin = (cols[idxGstin] || '').trim().toUpperCase();
+        const cType = normalizeConstitution(idxType >= 0 ? cols[idxType] || 'PROPRIETORSHIP' : 'PROPRIETORSHIP');
+        const gstin = idxGstin >= 0 ? (cols[idxGstin] || '').trim().toUpperCase() : '';
         if (cType === 'REGISTERED' && !gstin) {
           errors.push(`Row ${rowNum}: GSTIN is compulsory for Registered company "${companyName}".`);
           continue;
+        }
+
+        // Resolve line items for this row (either Tall or Wide Matrix)
+        const rowItems: Array<{ materialId: string; quantity: number; monthlyRate?: number }> = [];
+        if (isTallFormat) {
+          const matKey = (cols[idxMat] || '').trim();
+          const qty = parseInt(cols[idxQty] || '0', 10);
+          if (!qty || qty <= 0) {
+            errors.push(`Row ${rowNum}: Invalid Quantity (${cols[idxQty] || 0}).`);
+            continue;
+          }
+          const mat = findMaterialMatch(materials, matKey);
+          if (!mat) {
+            errors.push(`Row ${rowNum}: Material "${matKey}" not found in Stock catalog.`);
+            continue;
+          }
+          const rateVal = idxRate >= 0 && cols[idxRate] ? parseFloat(cols[idxRate]) : undefined;
+          rowItems.push({
+            materialId: mat.id,
+            quantity: qty,
+            monthlyRate: rateVal && !isNaN(rateVal) ? rateVal : undefined,
+          });
+        } else {
+          let rowHasError = false;
+          for (const mc of materialColumns) {
+            const rawVal = (cols[mc.colIndex] || '').trim();
+            if (!rawVal) continue;
+            const qty = parseInt(rawVal, 10);
+            if (isNaN(qty) || qty < 0) {
+              errors.push(`Row ${rowNum}: Invalid quantity "${rawVal}" under "${mc.headerName}".`);
+              rowHasError = true;
+              continue;
+            }
+            if (qty === 0) continue;
+            if (!mc.material) {
+              errors.push(`Row ${rowNum}: Stock column "${mc.headerName}" not found in Stock catalog.`);
+              rowHasError = true;
+              continue;
+            }
+            rowItems.push({
+              materialId: mc.material.id,
+              quantity: qty,
+            });
+          }
+          if (rowHasError) continue;
+          if (rowItems.length === 0) {
+            errors.push(`Row ${rowNum}: No stock quantities found for challan "${challanNumber}".`);
+            continue;
+          }
         }
 
         const cKey = companyName.toLowerCase();
@@ -265,10 +366,10 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
             legalName: companyName,
             customerType: cType,
             gstin: gstin || null,
-            contactPerson: (cols[idxContact] || '').trim() || undefined,
-            contactPhone: (cols[idxPhone] || '').trim() || undefined,
-            billingAddress: (cols[idxBilling] || '').trim() || undefined,
-            siteAddress: (cols[idxSite] || '').trim() || undefined,
+            contactPerson: idxContact >= 0 ? (cols[idxContact] || '').trim() || undefined : undefined,
+            contactPhone: idxPhone >= 0 ? (cols[idxPhone] || '').trim().replace(/\s+/g, '') || undefined : undefined,
+            billingAddress: idxBilling >= 0 ? (cols[idxBilling] || '').trim() || undefined : undefined,
+            siteAddress: idxSite >= 0 ? (cols[idxSite] || '').trim() || undefined : undefined,
             syncMainStock,
             dcMap: new Map<string, any>(),
             inMap: new Map<string, any>(),
@@ -276,10 +377,10 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
         }
 
         const comp = companyMap.get(cKey)!;
-        const challanDate = normalizeDateString(cols[idxChallanDate] || '');
-        const vehicleNumber = (cols[idxVehicle] || '').trim() || undefined;
-        const driverName = (cols[idxDriver] || '').trim() || undefined;
-        const rateVal = idxRate >= 0 && cols[idxRate] ? parseFloat(cols[idxRate]) : undefined;
+        const challanDate = normalizeDateString(idxChallanDate >= 0 ? cols[idxChallanDate] || '' : '');
+        const rowSite = idxSite >= 0 ? (cols[idxSite] || '').trim() || undefined : undefined;
+        const vehicleNumber = idxVehicle >= 0 ? (cols[idxVehicle] || '').trim() || undefined : undefined;
+        const driverName = idxDriver >= 0 ? (cols[idxDriver] || '').trim() || undefined : undefined;
 
         if (challanType === 'INWARD' || challanType === 'IN') {
           if (!comp.inMap.has(challanNumber)) {
@@ -291,26 +392,26 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
               items: [],
             });
           }
-          comp.inMap.get(challanNumber).items.push({
-            materialId: mat.id,
-            quantity: qty,
-          });
+          for (const it of rowItems) {
+            comp.inMap.get(challanNumber).items.push({
+              materialId: it.materialId,
+              quantity: it.quantity,
+            });
+          }
         } else {
           if (!comp.dcMap.has(challanNumber)) {
             comp.dcMap.set(challanNumber, {
               challanNumber,
               challanDate,
-              siteAddress: comp.siteAddress,
+              siteAddress: rowSite || comp.siteAddress,
               vehicleNumber,
               driverName,
               items: [],
             });
           }
-          comp.dcMap.get(challanNumber).items.push({
-            materialId: mat.id,
-            quantity: qty,
-            monthlyRate: rateVal && !isNaN(rateVal) ? rateVal : undefined,
-          });
+          for (const it of rowItems) {
+            comp.dcMap.get(challanNumber).items.push(it);
+          }
         }
       }
 
@@ -385,9 +486,9 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
           {/* Step 1: Download Format */}
           <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <div className="font-semibold text-slate-900">1. Download Sample CSV Format</div>
+              <div className="font-semibold text-slate-900">1. Download Dynamic Stock CSV Format ({materials.length} Materials)</div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Fill your old companies, DC/Inward challan numbers, dates, and Material Code (e.g. MAT-001) or Name in Excel.
+                Columns automatically include every material in your Stock catalog. Enter quantities under each material column (use <code>DC/...</code> or <code>IN/...</code> as Challan Number); company-specific monthly rates can be managed in Company Accounts.
               </p>
             </div>
             <button

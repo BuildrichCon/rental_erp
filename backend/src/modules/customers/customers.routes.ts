@@ -455,12 +455,27 @@ async function executeLegacyImport(
           }
         }
 
-        // Fetch material master rates
+        // Fetch material master rates & any existing custom rates for this company account
         const materialIds = Array.from(matStats.keys());
         const materials = await tx.material.findMany({
           where: { id: { in: materialIds }, companyId },
         });
         const matMap = new Map(materials.map((m) => [m.id, m]));
+
+        const existingDealItems = await tx.rentalDealItem.findMany({
+          where: {
+            materialId: { in: materialIds },
+            deal: { customerId: customer.id, companyId },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: { materialId: true, agreedMonthlyRate: true },
+        });
+        const existingRateMap = new Map<string, number>();
+        for (const edi of existingDealItems) {
+          if (!existingRateMap.has(edi.materialId)) {
+            existingRateMap.set(edi.materialId, Number(edi.agreedMonthlyRate));
+          }
+        }
 
         // Determine earliest date as rentalStartDate
         const allDates = [
@@ -490,7 +505,7 @@ async function executeLegacyImport(
               create: materialIds.map((mId) => {
                 const st = matStats.get(mId)!;
                 const mat = matMap.get(mId);
-                const mRate = st.monthlyRate ?? Number(mat?.defaultMonthlyRate || 0);
+                const mRate = st.monthlyRate ?? existingRateMap.get(mId) ?? Number(mat?.defaultMonthlyRate || 0);
                 return {
                   materialId: mId,
                   requestedQty: Math.max(st.outward, st.inward),
