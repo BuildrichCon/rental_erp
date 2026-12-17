@@ -216,7 +216,7 @@ export const DashboardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
+                  onClick={() => navigate('/deals')}
                   className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-left transition-colors space-y-1 block"
                 >
                   <div className="text-xs text-slate-600 font-medium">Approved for dispatch</div>
@@ -244,7 +244,7 @@ export const DashboardPage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
+                  onClick={() => navigate('/deals')}
                   className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-left transition-colors space-y-1 block"
                 >
                   <div className="text-xs text-slate-600 font-medium">Deposits to verify</div>
@@ -328,7 +328,7 @@ export const DashboardPage: React.FC = () => {
 
         {/* Active Rentals */}
         <div
-          onClick={() => navigate(user?.role === 'STORE' ? '/delivery-challans' : '/deals')}
+          onClick={() => navigate('/deals')}
           className="crm-card p-4 hover:border-slate-300 transition-all cursor-pointer group flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">

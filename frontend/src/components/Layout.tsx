@@ -61,7 +61,7 @@ export const Layout: React.FC = () => {
         { label: 'Rate Quotations', to: '/quotations', icon: FileText, roles: ['ADMIN', 'RENTAL_LEAD'] },
         { label: 'Company Accounts', to: '/company-accounts', icon: Building2, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
         { label: 'Customers & KYC', to: '/customers', icon: FileCheck, roles: ['ADMIN', 'RENTAL_LEAD'] },
-        { label: 'Rental Deals', to: '/deals', icon: Layers, roles: ['ADMIN', 'RENTAL_LEAD', 'ACCOUNTS'] },
+        { label: 'Rental Deals', to: '/deals', icon: Layers, roles: ['ADMIN', 'RENTAL_LEAD', 'STORE', 'ACCOUNTS'] },
       ],
     },
     {

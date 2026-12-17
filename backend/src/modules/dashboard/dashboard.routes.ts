@@ -518,7 +518,7 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         message: `Approved order for ${deal.customer.legalName} (${deal.siteAddress}) has been pushed to Store. Process Delivery Challan dispatch.`,
         overdueText: isDue ? (daysPassed > 0 ? `Due ${daysPassed}d ago` : 'Due Today') : 'New in Store',
         deadline: startDate.toISOString(),
-        link: userRole === Role.STORE ? '/delivery-challans?create=1' : '/deals',
+        link: '/deals',
         actionLabel: 'Process Dispatch',
         createdAt: (deal.updatedAt || deal.createdAt).toISOString(),
       });
