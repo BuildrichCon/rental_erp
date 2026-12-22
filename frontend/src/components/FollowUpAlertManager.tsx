@@ -111,7 +111,16 @@ export const FollowUpAlertManager: React.FC = () => {
           title: n.title,
           subtitle: n.overdueText || n.actionLabel || '',
           note: n.message,
-          dueDate: n.deadline ? new Date(n.deadline).toLocaleDateString('en-GB') : 'Action Required',
+          dueDate: n.deadline
+            ? new Date(n.deadline).toLocaleString('en-GB', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              })
+            : 'Action Required',
           route: n.link || '/dashboard',
           severity: n.severity,
         });
@@ -134,7 +143,14 @@ export const FollowUpAlertManager: React.FC = () => {
             title: `Document Pending: ${df.documentLabel}`,
             subtitle: `${df.customerName || 'Client'} ${df.customerCode ? `(${df.customerCode})` : ''}`,
             note: df.notes || `Scheduled follow-up for pending optional/statutory document (${df.documentLabel}).`,
-            dueDate: fDate.toLocaleDateString('en-GB'),
+            dueDate: fDate.toLocaleString('en-GB', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+            }),
             phone: df.customerPhone,
             route: '/customers',
             followUpId: df.id,

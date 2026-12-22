@@ -902,7 +902,7 @@ export const DeliveryChallansPage: React.FC = () => {
                           <div className="font-bold text-[10px] text-right">for {selectedChallan.company?.legalName || 'Buildrich Scaffolding'}</div>
                           <div className="flex items-end justify-between text-[10px] mt-8 gap-2">
                             <div className="text-left">
-                              <span className="font-semibold">Prepared By:</span> {selectedChallan.createdByName || user?.name || 'Store Dept'}
+                              <span className="font-semibold">Prepared By:</span>
                             </div>
                             <div className="text-right">Authorised Signatory</div>
                           </div>

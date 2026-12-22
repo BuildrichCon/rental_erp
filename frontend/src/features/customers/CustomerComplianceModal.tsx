@@ -38,7 +38,11 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
   const [followUpsByType, setFollowUpsByType] = useState<Record<string, any>>({});
   const [editingFollowUpType, setEditingFollowUpType] = useState<string | null>(null);
-  const [followUpDate, setFollowUpDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const toLocalDateTimeInput = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const [followUpDate, setFollowUpDate] = useState(() => toLocalDateTimeInput(new Date()));
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [savingFollowUp, setSavingFollowUp] = useState(false);
 
@@ -509,8 +513,8 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
                                     setEditingFollowUpType(editingFollowUpType === item.type ? null : item.type);
                                     setFollowUpDate(
                                       existingFu?.followUpDate
-                                        ? new Date(existingFu.followUpDate).toISOString().split('T')[0]
-                                        : new Date().toISOString().split('T')[0]
+                                        ? toLocalDateTimeInput(new Date(existingFu.followUpDate))
+                                        : toLocalDateTimeInput(new Date())
                                     );
                                     setFollowUpNotes(existingFu?.notes || `Follow up for ${item.name}`);
                                   }}
@@ -524,7 +528,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
                                   <Calendar className="w-3.5 h-3.5" />
                                   <span>
                                     {followUpsByType[item.type]
-                                      ? `Due ${new Date(followUpsByType[item.type].followUpDate).toLocaleDateString('en-IN')}`
+                                      ? `Due ${new Date(followUpsByType[item.type].followUpDate).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`
                                       : 'Follow-up'}
                                   </span>
                                 </button>
@@ -535,7 +539,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
                           {editingFollowUpType === item.type && (
                             <div className="mt-3 pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
                               <input
-                                type="date"
+                                type="datetime-local"
                                 value={followUpDate}
                                 onChange={(e) => setFollowUpDate(e.target.value)}
                                 className="px-2 py-1 border border-slate-300 rounded bg-white"
@@ -559,7 +563,7 @@ export const CustomerComplianceModal: React.FC<CustomerComplianceModalProps> = (
                                         customerId,
                                         documentType: item.type,
                                         documentLabel: item.name,
-                                        followUpDate,
+                                        followUpDate: followUpDate ? new Date(followUpDate).toISOString() : new Date().toISOString(),
                                         notes: followUpNotes,
                                       }),
                                     });

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { X, Upload, Download, FileSpreadsheet, AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -170,7 +171,7 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
     }
   }, [isOpen]);
 
-  const handleDownloadTemplate = () => {
+  const buildTemplateRows = () => {
     const materialCols = materials.map((m) => m.name);
     const dynamicHeaders = [...CSV_BASE_HEADERS, ...materialCols];
     const sampleDcRow = [
@@ -197,13 +198,13 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
       'Balewadi Site',
       ...materialCols.map((_, idx) => (idx === 0 ? '10' : '')),
     ];
+    return [dynamicHeaders, sampleDcRow, sampleInRow];
+  };
 
-    const lines = [
-      dynamicHeaders.map(escapeCsvCell).join(','),
-      sampleDcRow.map(escapeCsvCell).join(','),
-      sampleInRow.map(escapeCsvCell).join(','),
-    ];
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const handleDownloadTemplate = () => {
+    const lines = buildTemplateRows().map((r) => r.map(escapeCsvCell).join(','));
+    const csvContent = '\uFEFF' + lines.join('\r\n') + '\r\n';
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -211,17 +212,19 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const handleFileUpload = (file: File) => {
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = String(reader.result || '');
-      const rows = parseCsvRows(text);
+  const handleDownloadExcelTemplate = () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(buildTemplateRows());
+    XLSX.utils.book_append_sheet(wb, ws, 'BulkImport');
+    XLSX.writeFile(wb, 'Old_Company_Bulk_Import_Format.xlsx');
+  };
+
+  const processParsedRows = (rows: string[][]) => {
       if (rows.length < 2) {
-        setParseErrors(['CSV file is empty or missing data rows.']);
+        setParseErrors(['File is empty or missing data rows.']);
         setParsedCompanies([]);
         return;
       }
@@ -430,8 +433,51 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
 
       setParseErrors(errors);
       setParsedCompanies(finalCompanies);
+  };
+
+  const handleFileUpload = (file: File) => {
+    setFileName(file.name);
+    const lowerName = file.name.toLowerCase();
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        if (isExcel) {
+          const data = new Uint8Array(reader.result as ArrayBuffer);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          if (!firstSheetName) {
+            setParseErrors(['Excel file has no sheets.']);
+            setParsedCompanies([]);
+            return;
+          }
+          const worksheet = workbook.Sheets[firstSheetName];
+          const rawRows = XLSX.utils.sheet_to_json<any[]>(worksheet, {
+            header: 1,
+            defval: '',
+            raw: false,
+          });
+          const rows = rawRows
+            .map((r) => (Array.isArray(r) ? r.map((cell) => String(cell ?? '').trim()) : []))
+            .filter((r) => r.some((c) => c !== ''));
+          processParsedRows(rows);
+        } else {
+          const text = String(reader.result || '').replace(/^\uFEFF/, '');
+          const rows = parseCsvRows(text);
+          processParsedRows(rows);
+        }
+      } catch (err: any) {
+        setParseErrors([`Failed to read file: ${err?.message || 'Invalid format'}`]);
+        setParsedCompanies([]);
+      }
     };
-    reader.readAsText(file);
+
+    if (isExcel) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
   };
 
   const handleImport = async () => {
@@ -467,7 +513,7 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
               <FileSpreadsheet className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-semibold text-sm text-slate-900">Bulk Import Old Company Data (CSV)</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Bulk Import Old Company Data (Excel / CSV)</h3>
               <p className="text-xs text-slate-500">
                 Upload multiple old company accounts with historical Delivery &amp; Inward Challans at once
               </p>
@@ -491,28 +537,38 @@ export const BulkImportLegacyModal: React.FC<BulkImportLegacyModalProps> = ({
                 Columns automatically include every material in your Stock catalog. Enter quantities under each material column (use <code>DC/...</code> or <code>IN/...</code> as Challan Number); company-specific monthly rates can be managed in Company Accounts.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadTemplate}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-medium shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download Format (.csv)</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadExcelTemplate}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-medium shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Excel (.xlsx)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadTemplate}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-medium shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Format (.csv)</span>
+              </button>
+            </div>
           </div>
 
-          {/* Step 2: Upload Filled CSV */}
+          {/* Step 2: Upload Filled Excel / CSV */}
           <div className="p-4 rounded-lg border-2 border-dashed border-slate-300 bg-white text-center space-y-2">
             <Upload className="w-6 h-6 text-slate-400 mx-auto" />
             <div className="font-medium text-slate-700">
-              {fileName ? `Selected: ${fileName}` : '2. Select your filled CSV file to preview & validate'}
+              {fileName ? `Selected: ${fileName}` : '2. Select your filled Excel (.xlsx) or CSV file to preview & validate'}
             </div>
             <label className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-medium cursor-pointer">
               <Upload className="w-3.5 h-3.5" />
-              <span>Choose CSV File</span>
+              <span>Choose Excel / CSV File</span>
               <input
                 type="file"
-                accept=".csv,text/csv"
+                accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];

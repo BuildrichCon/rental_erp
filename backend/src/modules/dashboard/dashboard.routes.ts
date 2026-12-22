@@ -205,7 +205,6 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
     const canSeeAccounts = userRole === Role.ADMIN || userRole === Role.ACCOUNTS;
 
     const now = new Date();
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     const notifications: Array<{
       id: string;
       type: 'MISSED_DEADLINE' | 'OVERDUE_PAYMENT' | 'MISSED_FOLLOWUP' | 'PENDING_DISPATCH' | 'MISSING_STAMP' | 'KYC_PENDING' | 'PENDING_ACTION';
@@ -234,19 +233,27 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
       pendingStampedChallans,
       dealsInAccounts,
     ] = await Promise.all([
-      // 1. Missed / Due Recovery Payment Commitments (Accounts / Admin)
+      // 1. Missed / Due Recovery Payment Commitments & Follow-ups (Accounts / Admin)
       canSeeAccounts
         ? prisma.recoveryActivity.findMany({
-            where: { companyId, commitmentDate: { lte: endOfToday }, isCommitmentMet: false },
+            where: {
+              companyId,
+              isCommitmentMet: false,
+              OR: [
+                { nextFollowUpDate: { lte: now } },
+                { commitmentDate: { lte: now } },
+              ],
+            },
             select: {
               id: true,
               commitmentDate: true,
+              nextFollowUpDate: true,
               commitmentAmount: true,
               discussedSummary: true,
               createdAt: true,
               customer: customerName,
             },
-            orderBy: { commitmentDate: 'asc' },
+            orderBy: { createdAt: 'desc' },
           })
         : Promise.resolve([]),
       // 2. Overdue / Due Invoices (Accounts / Admin)
@@ -256,7 +263,7 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
               companyId,
               status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
               outstandingAmount: { gt: 0 },
-              dueDate: { lte: endOfToday },
+              dueDate: { lte: now },
             },
             select: {
               id: true,
@@ -285,7 +292,7 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
               companyId,
               OR: [
                 { status: 'NEW', createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
-                { followUpDate: { lte: endOfToday }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
+                { followUpDate: { lte: now }, status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] } },
               ],
             },
             select: {
@@ -308,7 +315,7 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
               companyId,
               status: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION'] },
               OR: [
-                { followUpDate: { lte: endOfToday } },
+                { followUpDate: { lte: now } },
                 { followUpDate: null },
               ],
               AND: [
@@ -398,7 +405,9 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
     );
 
     for (const c of missedCommitments) {
-      const commitDate = new Date(c.commitmentDate!);
+      const targetDate = c.nextFollowUpDate || c.commitmentDate;
+      if (!targetDate) continue;
+      const commitDate = new Date(targetDate);
       const daysPassed = Math.max(0, Math.floor((now.getTime() - commitDate.getTime()) / (1000 * 60 * 60 * 24)));
       const amtStr = c.commitmentAmount ? `₹ ${Number(c.commitmentAmount).toLocaleString('en-IN')}` : 'promised dues';
       notifications.push({
@@ -407,8 +416,8 @@ dashboardRouter.get('/notifications', authenticate, async (req, res, next) => {
         category: 'RECOVERY',
         severity: daysPassed > 0 ? 'critical' : 'warning',
         title: daysPassed > 0 ? `Missed Payment Commitment: ${c.customer.legalName}` : `Payment Follow-up Due: ${c.customer.legalName}`,
-        message: `Client promised to clear ${amtStr} by ${commitDate.toLocaleDateString('en-GB')}${c.discussedSummary ? ` ("${c.discussedSummary}")` : ''}.`,
-        overdueText: daysPassed > 0 ? `Missed by ${daysPassed} day${daysPassed > 1 ? 's' : ''}` : 'Due Today',
+        message: `Scheduled follow-up (${amtStr}) at ${commitDate.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}${c.discussedSummary ? ` — "${c.discussedSummary}"` : ''}.`,
+        overdueText: daysPassed > 0 ? `Missed by ${daysPassed} day${daysPassed > 1 ? 's' : ''}` : 'Due Now',
         deadline: commitDate.toISOString(),
         link: '/payments',
         actionLabel: 'Take Follow-up',

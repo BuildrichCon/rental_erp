@@ -229,9 +229,9 @@ export const RecoveryTrackerModal: React.FC<{ isOpen: boolean; onClose: () => vo
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Next Follow-up Date</label>
+                  <label className="text-xs font-semibold text-slate-700">Next Follow-up Date &amp; Time</label>
                   <input
-                    type="date"
+                    type="datetime-local"
                     value={formData.nextFollowUpDate}
                     onChange={(e) => setFormData({ ...formData, nextFollowUpDate: e.target.value })}
                     className="w-full text-xs p-2 border border-slate-300 rounded-lg"
@@ -247,8 +247,8 @@ export const RecoveryTrackerModal: React.FC<{ isOpen: boolean; onClose: () => vo
                       commitmentAmount: formData.commitmentAmount
                         ? Number(formData.commitmentAmount)
                         : undefined,
-                      commitmentDate: formData.commitmentDate || undefined,
-                      nextFollowUpDate: formData.nextFollowUpDate || undefined,
+                      commitmentDate: formData.commitmentDate ? new Date(formData.commitmentDate).toISOString() : undefined,
+                      nextFollowUpDate: formData.nextFollowUpDate ? new Date(formData.nextFollowUpDate).toISOString() : undefined,
                     })
                   }
                   disabled={

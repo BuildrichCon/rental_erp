@@ -236,12 +236,11 @@ documentsRouter.get('/follow-ups', authenticate, async (req, res, next) => {
       ORDER BY df."followUpDate" ASC
     `;
 
-    const nowEndOfDay = new Date();
-    nowEndOfDay.setHours(23, 59, 59, 999);
+    const now = new Date();
 
     const filtered = rows.filter((r) => {
       if (customerId && r.customerId !== String(customerId)) return false;
-      if (due === '1' && new Date(r.followUpDate) > nowEndOfDay) return false;
+      if (due === '1' && new Date(r.followUpDate) > now) return false;
       return true;
     });
 

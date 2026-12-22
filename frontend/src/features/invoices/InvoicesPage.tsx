@@ -314,9 +314,9 @@ export const InvoicesPage: React.FC = () => {
           contactPerson: followUpFormData.contactPerson || followUpInvoice.customer?.contactPerson || null,
           phone: followUpFormData.phone || followUpInvoice.customer?.phone || null,
           discussedSummary: followUpFormData.discussedSummary.trim(),
-          commitmentDate: followUpFormData.commitmentDate || null,
+          commitmentDate: followUpFormData.commitmentDate ? new Date(followUpFormData.commitmentDate).toISOString() : null,
           commitmentAmount: Number(followUpFormData.commitmentAmount) || null,
-          nextFollowUpDate: followUpFormData.nextFollowUpDate || null,
+          nextFollowUpDate: followUpFormData.nextFollowUpDate ? new Date(followUpFormData.nextFollowUpDate).toISOString() : null,
         }),
       });
 
@@ -1752,9 +1752,9 @@ export const InvoicesPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="crm-label">Next follow-up date</label>
+                  <label className="crm-label">Next follow-up date &amp; time</label>
                   <input
-                    type="date"
+                    type="datetime-local"
                     value={followUpFormData.nextFollowUpDate}
                     onChange={(e) => setFollowUpFormData({ ...followUpFormData, nextFollowUpDate: e.target.value })}
                     className="crm-control text-xs bg-white text-slate-800"
