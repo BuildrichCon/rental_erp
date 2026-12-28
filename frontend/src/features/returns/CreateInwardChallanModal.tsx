@@ -226,7 +226,7 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
           errs[`qty_${item.materialId}`] = `Received qty (${item.receivedQty}) exceeds eligible outstanding quantity (${item.outstandingQty}) for ${item.materialName}.`;
         }
         if (item.acceptedQty + item.damagedQty + item.missingQty !== item.receivedQty) {
-          errs[`math_${item.materialId}`] = `Accepted (${item.acceptedQty}) + Damaged (${item.damagedQty}) + Missing (${item.missingQty}) must equal Received (${item.receivedQty}) for ${item.materialName}.`;
+          errs[`math_${item.materialId}`] = `Accepted (${item.acceptedQty}) + Damaged (${item.damagedQty}) + Balance (${item.missingQty}) must equal Received (${item.receivedQty}) for ${item.materialName}.`;
         }
       }
     }
@@ -437,7 +437,7 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
                 Material Inspection Table (On-Site Outstanding Scaffolding)
               </label>
               <span className="text-[11px] text-slate-500 font-medium">
-                Rule: Accepted + Damaged + Missing must equal Received
+                Rule: Accepted + Damaged + Balance must equal Received
               </span>
             </div>
 
@@ -458,7 +458,7 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
                       <th className="p-2 text-center w-20">Received *</th>
                       <th className="p-2 text-center w-20">Accepted (Good)</th>
                       <th className="p-2 text-center w-20">Damaged</th>
-                      <th className="p-2 text-center w-20">Missing</th>
+                      <th className="p-2 text-center w-20">Balance</th>
                       <th className="p-2 text-left">Remarks</th>
                     </tr>
                   </thead>

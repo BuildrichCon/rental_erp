@@ -18,12 +18,16 @@ export function resolveFileUrl(fileKey?: string | null): string {
   return fileKey;
 }
 
+// In-flight GET request deduplication to prevent duplicate simultaneous API calls
+const inFlightGets = new Map<string, Promise<any>>();
+
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
   const token = localStorage.getItem('buildrich_token');
   const activeCompanyId = localStorage.getItem('buildrich_company_id');
+  const method = (options.method || 'GET').toUpperCase();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -38,32 +42,48 @@ export async function apiRequest<T = any>(
     headers['x-company-id'] = activeCompanyId;
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    // If the token is invalid or expired (401 Unauthorized), clear stored auth and redirect to login
-    if (response.status === 401 && !endpoint.includes('/auth/login')) {
-      localStorage.removeItem('buildrich_token');
-      localStorage.removeItem('buildrich_company_id');
-      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/home') && window.location.pathname !== '/') {
-        window.location.href = '/login?expired=1';
-      }
-    }
-
-    let errorMsg = data.message || `Request failed with status ${response.status}`;
-    if (data.errors && Array.isArray(data.errors) && data.errors.length > 0) {
-      const details = data.errors.map((e: any) => `${e.field ? `${e.field}: ` : ''}${e.message}`).join(', ');
-      errorMsg = `${errorMsg}: ${details}`;
-    }
-    throw new Error(errorMsg);
+  const dedupeKey = method === 'GET' ? `${activeCompanyId || ''}:${endpoint}` : '';
+  if (dedupeKey && inFlightGets.has(dedupeKey)) {
+    return inFlightGets.get(dedupeKey) as Promise<T>;
   }
 
-  return data;
+  const requestPromise = (async () => {
+    const response = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      // If the token is invalid or expired (401 Unauthorized), clear stored auth and redirect to login
+      if (response.status === 401 && !endpoint.includes('/auth/login')) {
+        localStorage.removeItem('buildrich_token');
+        localStorage.removeItem('buildrich_company_id');
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/home') && window.location.pathname !== '/') {
+          window.location.href = '/login?expired=1';
+        }
+      }
+
+      let errorMsg = data.message || `Request failed with status ${response.status}`;
+      if (data.errors && Array.isArray(data.errors) && data.errors.length > 0) {
+        const details = data.errors.map((e: any) => `${e.field ? `${e.field}: ` : ''}${e.message}`).join(', ');
+        errorMsg = `${errorMsg}: ${details}`;
+      }
+      throw new Error(errorMsg);
+    }
+
+    return data as T;
+  })();
+
+  if (dedupeKey) {
+    inFlightGets.set(dedupeKey, requestPromise);
+    requestPromise.finally(() => {
+      inFlightGets.delete(dedupeKey);
+    });
+  }
+
+  return requestPromise;
 }
 
 export const api = {

@@ -8,6 +8,7 @@ import { Role, CustomerType, DocumentVerificationStatus, DealStatus, MaterialOwn
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 
 export const customersRouter = Router();
 
@@ -147,6 +148,7 @@ const DOC_TITLES: Record<string, { name: string; desc: string }> = {
 customersRouter.get('/', authenticate, async (req, res, next) => {
   try {
     const { search, status } = req.query;
+    const pagination = parsePagination(req.query, 20, 500);
     const where: any = { companyId: req.user!.companyId };
 
     if (search) {
@@ -162,14 +164,18 @@ customersRouter.get('/', authenticate, async (req, res, next) => {
       where.isActive = status === 'active';
     }
 
-    const customers = await prisma.customer.findMany({
-      where,
-      include: {
-        documents: true,
-        _count: { select: { deals: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [customers, total] = await Promise.all([
+      prisma.customer.findMany({
+        where,
+        include: {
+          documents: true,
+          _count: { select: { deals: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.customer.count({ where }) : Promise.resolve(0),
+    ]);
 
     const results = customers.map((c) => {
       const compliance = evaluateCustomerCompliance(c.customerType, c.documents);
@@ -183,7 +189,11 @@ customersRouter.get('/', authenticate, async (req, res, next) => {
       };
     });
 
-    return res.json({ success: true, customers: results });
+    return res.json({
+      success: true,
+      customers: results,
+      ...(pagination.enabled ? { pagination: buildPaginationMeta(total, pagination.page, pagination.limit) } : {}),
+    });
   } catch (error) {
     next(error);
   }
@@ -231,6 +241,7 @@ customersRouter.get('/:id', authenticate, async (req, res, next) => {
         },
         invoices: {
           orderBy: { invoiceDate: 'desc' },
+          include: { items: true },
         },
         quotations: {
           orderBy: { createdAt: 'desc' },

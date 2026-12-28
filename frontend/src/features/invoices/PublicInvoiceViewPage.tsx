@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import {
+  formatInvoiceDateUtc,
+  resolveInvoiceChallanNumbers,
+  resolveInvoiceItemPeriod,
+} from '../../lib/invoiceFormat';
+import { resolveConsignee } from '../../lib/consignee';
+import {
   Printer,
   Download,
   Building2,
@@ -158,8 +164,8 @@ export const PublicInvoiceViewPage: React.FC = () => {
               <div className="flex justify-between">
                 <span className="font-bold">Billing Period:</span>
                 <span>
-                  {new Date(invoice.billingStartDate).toLocaleDateString('en-GB')} to{' '}
-                  {new Date(invoice.billingEndDate).toLocaleDateString('en-GB')}
+                  {formatInvoiceDateUtc(invoice.billingPeriodStart ?? invoice.billingStartDate)} to{' '}
+                  {formatInvoiceDateUtc(invoice.billingPeriodEnd ?? invoice.billingEndDate)}
                 </span>
               </div>
             )}
@@ -171,76 +177,114 @@ export const PublicInvoiceViewPage: React.FC = () => {
             )}
           </div>
 
-          {/* Right: Customer / Billed To */}
-          <div className="p-2 space-y-1">
-            <div>
+          {/* Right: Consignee (Ship To) & Buyer (Bill To) */}
+          <div className="p-2 space-y-2">
+            {(() => {
+              const consignee = resolveConsignee(invoice.deal, customer);
+              return (
+                <div className="space-y-0.5 pb-1.5 border-b border-dashed border-slate-300">
+                  <span className="font-bold text-slate-500 uppercase text-[9px] block">Consignee (Ship To):</span>
+                  <strong className="text-xs uppercase block text-slate-900">{consignee.name || 'N/A'}</strong>
+                  <div className="text-slate-600">{[consignee.address, consignee.city].filter(Boolean).join(', ')}</div>
+                  <div className="flex justify-between">
+                    <span className="font-bold">GSTIN:</span>
+                    <span className="font-mono">{consignee.gstin}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-bold">State / Code:</span>
+                    <span>{consignee.state} ({consignee.stateCode})</span>
+                  </div>
+                  {(consignee.contactPerson || consignee.contactPhone) && (
+                    <div className="flex justify-between">
+                      <span className="font-bold">Contact:</span>
+                      <span>{[consignee.contactPerson, consignee.contactPhone].filter(Boolean).join(' • ')}</span>
+                    </div>
+                  )}
+                  {consignee.email && (
+                    <div className="flex justify-between">
+                      <span className="font-bold">Email ID:</span>
+                      <span className="break-all">{consignee.email}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            <div className="space-y-0.5">
               <span className="font-bold text-slate-500 uppercase text-[9px] block">Billed To (Client):</span>
               <strong className="text-xs uppercase block text-slate-900">{customer?.legalName || 'N/A'}</strong>
-            </div>
-            <div className="text-slate-600">{customer?.billingAddress || customer?.shippingAddress || 'Pune'}</div>
-            <div className="flex justify-between">
-              <span className="font-bold">GSTIN:</span>
-              <span className="font-mono">{customer?.gstin || 'Unregistered'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="font-bold">State / Code:</span>
-              <span>Maharashtra (27)</span>
-            </div>
-            {(customer?.contactPerson || customer?.contactPhone) && (
+              <div className="text-slate-600">{customer?.billingAddress || customer?.shippingAddress || 'Pune'}</div>
               <div className="flex justify-between">
-                <span className="font-bold">Contact:</span>
-                <span>{[customer?.contactPerson, customer?.contactPhone].filter(Boolean).join(' • ')}</span>
+                <span className="font-bold">GSTIN:</span>
+                <span className="font-mono">{customer?.gstin || 'Unregistered'}</span>
               </div>
-            )}
-            {customer?.contactEmail && (
               <div className="flex justify-between">
-                <span className="font-bold">Email ID:</span>
-                <span className="break-all">{customer.contactEmail}</span>
+                <span className="font-bold">State / Code:</span>
+                <span>{customer?.billingState || 'Maharashtra'} ({customer?.billingStateCode || '27'})</span>
               </div>
-            )}
+            </div>
           </div>
         </div>
 
         {/* Line Items Table */}
         <div className="my-2 border-b-2 border-slate-900">
-          <table className="w-full text-left text-[11px] border-collapse">
+          <table className="w-full text-left text-[10px] border-collapse table-fixed">
             <thead>
               <tr className="border-b-2 border-slate-900 bg-slate-50 font-bold uppercase text-[9px]">
-                <th className="p-1.5 border-r border-slate-300 w-10 text-center">Sr.</th>
+                <th className="p-1.5 border-r border-slate-300 w-7 text-center">Sr.</th>
                 <th className="p-1.5 border-r border-slate-300">Description of Scaffolding Service</th>
-                <th className="p-1.5 border-r border-slate-300 w-16 text-center">HSN</th>
+                <th className="p-1.5 border-r border-slate-300 w-12 text-center">HSN</th>
+                <th className="p-1.5 border-r border-slate-300 w-[132px] text-center">DC Challan No.</th>
+                <th className="p-1.5 border-r border-slate-300 w-[72px] text-center">Period</th>
+                <th className="p-1.5 border-r border-slate-300 w-9 text-center">Days</th>
                 <th className="p-1.5 border-r border-slate-300 w-14 text-center">Qty</th>
-                <th className="p-1.5 border-r border-slate-300 w-16 text-center">Days</th>
-                <th className="p-1.5 border-r border-slate-300 w-20 text-right">Rate</th>
-                <th className="p-1.5 text-right w-24">Taxable Amt</th>
+                <th className="p-1.5 border-r border-slate-300 w-14 text-right">Rate</th>
+                <th className="p-1.5 text-right w-[76px]">Taxable Amt</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {invoice.items && invoice.items.length > 0 ? (
                 invoice.items.map((item: any, idx: number) => {
                   const desc = item.description || item.materialName || item.material?.name || 'Scaffolding Service';
-                  const days = item.daysBilled || (item.rentalPeriodNotes?.match(/\((\d+)\s*Days?\)/i)?.[1]) || invoice.rentalDays || 30;
+                  const challanNumbers = resolveInvoiceChallanNumbers(item, invoice);
+                  const period = resolveInvoiceItemPeriod(item, invoice);
                   const rateVal = Number(item.rate || item.ratePerDay || 0);
                   const unitStr = item.perUnit === 'Day' ? '/d' : item.perUnit === 'Month' ? '/mo' : '';
 
                   return (
-                    <tr key={item.id || idx}>
+                    <tr key={item.id || idx} className="align-top">
                       <td className="p-1.5 border-r border-slate-300 text-center">{idx + 1}</td>
-                      <td className="p-1.5 border-r border-slate-300">
+                      <td className="p-1.5 border-r border-slate-300 break-words">
                         <strong className="text-slate-900 block">{desc}</strong>
-                        {item.rentalPeriodNotes && (
-                          <span className="text-[9px] text-slate-500 font-mono block mt-0.5">
-                            {item.rentalPeriodNotes}
-                          </span>
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono text-[9.5px]">
+                        {item.hsnCode || item.hsnSac || '995457'}
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-medium leading-tight text-[9.5px]">
+                        {challanNumbers.length > 0 ? (
+                          challanNumbers.map((dcNo) => (
+                            <div key={dcNo} className="whitespace-nowrap">{dcNo}</div>
+                          ))
+                        ) : (
+                          '-'
                         )}
                       </td>
-                      <td className="p-1.5 border-r border-slate-300 text-center font-mono text-[10px]">
-                        {item.hsnCode || item.hsnSac || '995457'}
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono text-[9.5px] leading-tight">
+                        {period.fromDate && period.toDate ? (
+                          <>
+                            <div>{period.fromDate}</div>
+                            <div className="text-[8.5px] text-slate-500">to</div>
+                            <div>{period.toDate}</div>
+                          </>
+                        ) : (
+                          '-'
+                        )}
+                      </td>
+                      <td className="p-1.5 border-r border-slate-300 text-center font-mono font-bold">
+                        {period.days ?? '-'}
                       </td>
                       <td className="p-1.5 border-r border-slate-300 text-center font-mono">
                         {item.quantity} {item.uom || 'Nos'}
                       </td>
-                      <td className="p-1.5 border-r border-slate-300 text-center font-mono">{days}</td>
                       <td className="p-1.5 border-r border-slate-300 text-right font-mono">
                         ₹{rateVal.toFixed(2)}{unitStr}
                       </td>
@@ -252,7 +296,7 @@ export const PublicInvoiceViewPage: React.FC = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan={7} className="p-3 text-center text-slate-400">
+                  <td colSpan={9} className="p-3 text-center text-slate-400">
                     Standard Rental Charges
                   </td>
                 </tr>

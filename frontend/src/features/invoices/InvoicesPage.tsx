@@ -35,6 +35,15 @@ import {
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { RecordInvoicePaymentModal } from './RecordInvoicePaymentModal';
 import { ShareInvoiceModal } from './ShareInvoiceModal';
+import { CombinedSiteBillingModal } from './CombinedSiteBillingModal';
+import { PaginationBar } from '../../components/PaginationBar';
+import {
+  resolveInvoiceChallanNo,
+  resolveInvoiceChallanNumbers,
+  resolveInvoiceItemPeriod,
+} from '../../lib/invoiceFormat';
+import { resolveConsignee } from '../../lib/consignee';
+import { Layers } from 'lucide-react';
 
 export const InvoicesPage: React.FC = () => {
   const { user } = useAuth();
@@ -43,6 +52,10 @@ export const InvoicesPage: React.FC = () => {
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningJob, setRunningJob] = useState(false);
+  const [showCombinedSiteModal, setShowCombinedSiteModal] = useState(false);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [showMonthlyBillingModal, setShowMonthlyBillingModal] = useState(false);
   const [filterStatus, setFilterStatus] = useState<string>('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
@@ -104,17 +117,27 @@ export const InvoicesPage: React.FC = () => {
       .finally(() => setQueueLoading(false));
   };
 
+  // Load handover queue only once on mount / role change (not on every status filter change!)
   useEffect(() => {
-    fetchInvoices();
     if (user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') {
       fetchHandoverQueue();
     }
-  }, [filterStatus]);
+  }, [user?.role]);
 
-  const fetchInvoices = () => {
-    const query = filterStatus !== 'ALL' ? `?status=${filterStatus}` : '';
-    apiRequest(`/invoices${query}`)
-      .then((res) => setInvoices(res.invoices || []))
+  useEffect(() => {
+    fetchInvoices(page, limit);
+  }, [filterStatus, page, limit]);
+
+  const fetchInvoices = (targetPage?: number, targetLimit?: number) => {
+    const p = typeof targetPage === 'number' ? targetPage : page;
+    const l = typeof targetLimit === 'number' ? targetLimit : limit;
+    const params = new URLSearchParams({ page: String(p), limit: String(l) });
+    if (filterStatus !== 'ALL') params.set('status', filterStatus);
+    apiRequest(`/invoices?${params.toString()}`)
+      .then((res) => {
+        setInvoices(res.invoices || []);
+        if (res.pagination) setPagination(res.pagination);
+      })
       .catch((err) => {
         console.error(err);
         toast.error('Failed to load invoices');
@@ -405,14 +428,23 @@ export const InvoicesPage: React.FC = () => {
         </div>
 
         {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
-          <button
-            onClick={handleRunMonthlyBilling}
-            disabled={runningJob}
-            className="crm-btn-primary shrink-0 flex items-center space-x-1.5"
-          >
-            <Play className="w-3.5 h-3.5" />
-            <span>{runningJob ? 'Processing billing...' : 'Trigger monthly billing'}</span>
-          </button>
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              onClick={() => setShowCombinedSiteModal(true)}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Combined site billing</span>
+            </button>
+            <button
+              onClick={handleRunMonthlyBilling}
+              disabled={runningJob}
+              className="crm-btn-primary shrink-0 flex items-center space-x-1.5"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>{runningJob ? 'Processing billing...' : 'Trigger monthly billing'}</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -778,7 +810,10 @@ export const InvoicesPage: React.FC = () => {
           {['PENDING', 'ALL', 'DRAFT', 'APPROVED', 'ISSUED', 'PAID'].map((st) => (
             <button
               key={st}
-              onClick={() => setFilterStatus(st)}
+              onClick={() => {
+                setFilterStatus(st);
+                setPage(1);
+              }}
               style={filterStatus === st ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                 filterStatus === st ? 'text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -824,7 +859,19 @@ export const InvoicesPage: React.FC = () => {
               ) : (
                 filteredInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">{inv.invoiceNumber}</td>
+                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-900">
+                      <div>{inv.invoiceNumber}</div>
+                      {(inv.customerNotes || '').includes('[SHORTFALL_PROFORMA]') && (
+                        <span className="inline-block mt-0.5 text-[9px] font-sans font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          PROFORMA SHORTFALL
+                        </span>
+                      )}
+                      {(inv.customerNotes || '').includes('[SHORTFALL_FINAL]') && (
+                        <span className="inline-block mt-0.5 text-[9px] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          SHORTFALL FINAL
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4 text-slate-500">{new Date(inv.invoiceDate).toLocaleDateString('en-GB')}</td>
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-slate-900">{inv.customer?.legalName}</div>
@@ -933,6 +980,17 @@ export const InvoicesPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pagination.page}
+          limit={limit}
+          total={pagination.total}
+          totalPages={pagination.totalPages}
+          onPageChange={(next) => setPage(next)}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Tax Invoice Document Modal (EXACT MATCH of Official Layout) */}
@@ -1032,7 +1090,11 @@ export const InvoicesPage: React.FC = () => {
                       className="font-bold mb-1.5 tracking-wide shrink-0"
                       style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
                     >
-                      Tax Invoice
+                      {(selectedInvoice.customerNotes || '').includes('[SHORTFALL_PROFORMA]')
+                        ? 'Proforma Invoice (Shortfall / Balance Stock)'
+                        : (selectedInvoice.customerNotes || '').includes('[SHORTFALL_FINAL]')
+                        ? 'Tax Invoice (Shortfall Settlement)'
+                        : 'Tax Invoice'}
                     </div>
                     <div className="border border-black flex-1 flex flex-col">
                       <div className="grid grid-cols-2 border-b border-black shrink-0">
@@ -1074,29 +1136,36 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                       <div className="p-2 leading-snug">
                         <div className="text-[10px] text-slate-600">Consignee (Ship to)</div>
-                        <div className="font-bold">{selectedInvoice.customer?.legalName}</div>
-                        <div>{selectedInvoice.deal?.siteAddress || selectedInvoice.customer?.shippingAddress || selectedInvoice.customer?.billingAddress}</div>
-                        <div>{selectedInvoice.deal?.siteCity || selectedInvoice.customer?.shippingCity || selectedInvoice.customer?.billingCity || 'Pune'}</div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>GSTIN/UIN</span>
-                          <span>: {selectedInvoice.customer?.gstin || 'Unregistered / N/A'}</span>
-                        </div>
-                        <div className="grid grid-cols-[90px_1fr]">
-                          <span>State Name</span>
-                          <span>: {selectedInvoice.customer?.shippingState || selectedInvoice.customer?.billingState || 'Maharashtra'}, Code : {selectedInvoice.customer?.shippingStateCode || selectedInvoice.customer?.billingStateCode || '27'}</span>
-                        </div>
-                        {(selectedInvoice.customer?.contactPerson || selectedInvoice.customer?.contactPhone) && (
-                          <div className="grid grid-cols-[90px_1fr]">
-                            <span>Contact</span>
-                            <span>: {[selectedInvoice.customer?.contactPerson, selectedInvoice.customer?.contactPhone].filter(Boolean).join(' • ')}</span>
-                          </div>
-                        )}
-                        {selectedInvoice.customer?.contactEmail && (
-                          <div className="grid grid-cols-[90px_1fr]">
-                            <span>Email ID</span>
-                            <span className="break-all">: {selectedInvoice.customer?.contactEmail}</span>
-                          </div>
-                        )}
+                        {(() => {
+                          const consignee = resolveConsignee(selectedInvoice.deal, selectedInvoice.customer);
+                          return (
+                            <>
+                              <div className="font-bold">{consignee.name}</div>
+                              <div>{consignee.address}</div>
+                              <div>{consignee.city}</div>
+                              <div className="grid grid-cols-[90px_1fr]">
+                                <span>GSTIN/UIN</span>
+                                <span>: {consignee.gstin}</span>
+                              </div>
+                              <div className="grid grid-cols-[90px_1fr]">
+                                <span>State Name</span>
+                                <span>: {consignee.state}, Code : {consignee.stateCode}</span>
+                              </div>
+                              {(consignee.contactPerson || consignee.contactPhone) && (
+                                <div className="grid grid-cols-[90px_1fr]">
+                                  <span>Contact</span>
+                                  <span>: {[consignee.contactPerson, consignee.contactPhone].filter(Boolean).join(' • ')}</span>
+                                </div>
+                              )}
+                              {consignee.email && (
+                                <div className="grid grid-cols-[90px_1fr]">
+                                  <span>Email ID</span>
+                                  <span className="break-all">: {consignee.email}</span>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="p-2 leading-snug">
                         <div className="text-[10px] text-slate-600">Buyer (Bill to)</div>
@@ -1127,7 +1196,12 @@ export const InvoicesPage: React.FC = () => {
                       <div className="grid grid-cols-2 border-b border-slate-800">
                         <div className="p-1.5 border-r border-slate-800">
                           <div className="text-[10px] text-slate-600">Delivery Note</div>
-                          <div className="min-h-[14px]"></div>
+                          <div className="min-h-[14px] font-medium break-words">
+                            {(() => {
+                              const dc = resolveInvoiceChallanNo(null, selectedInvoice);
+                              return dc === '-' ? '' : dc;
+                            })()}
+                          </div>
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Mode/Terms of Payment</div>
@@ -1171,7 +1245,7 @@ export const InvoicesPage: React.FC = () => {
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Destination</div>
-                          <div className="font-bold">{selectedInvoice.deal?.siteAddress || selectedInvoice.deal?.siteCity || ''}</div>
+                          <div className="font-bold">{resolveConsignee(selectedInvoice.deal, selectedInvoice.customer).address || selectedInvoice.deal?.siteCity || ''}</div>
                         </div>
                       </div>
                       <div className="p-1.5 flex-1">
@@ -1179,94 +1253,135 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <table className="w-full border-collapse text-[11px] shrink-0">
+                  <table className="w-full table-fixed border-collapse text-[10px] shrink-0">
                     <thead>
-                      <tr className="border-b border-black text-center font-normal">
-                        <th className="p-1.5 border-r border-black w-10">Sl<br />No.</th>
-                        <th className="p-1.5 border-r border-black">Description of<br />Services</th>
-                        <th className="p-1.5 border-r border-black w-20">HSN/SAC</th>
-                        <th className="p-1.5 border-r border-black w-20">Quantity</th>
-                        <th className="p-1.5 border-r border-black w-20">Rate</th>
-                        <th className="p-1.5 border-r border-black w-12">per</th>
-                        <th className="p-1.5 w-28">Amount</th>
+                      <tr className="border-b border-black text-center font-semibold">
+                        <th className="p-1 border-r border-black w-7">Sl<br />No.</th>
+                        <th className="p-1 border-r border-black">Description of<br />Services</th>
+                        <th className="p-1 border-r border-black w-12">HSN/SAC</th>
+                        <th className="p-1 border-r border-black w-[132px]">DC Challan No.</th>
+                        <th className="p-1 border-r border-black w-[72px]">Period</th>
+                        <th className="p-1 border-r border-black w-9">Days</th>
+                        <th className="p-1 border-r border-black w-14">Quantity</th>
+                        <th className="p-1 border-r border-black w-14">Rate</th>
+                        <th className="p-1 border-r border-black w-10">per</th>
+                        <th className="p-1 w-[76px]">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedInvoice.items?.map((item: any, idx: number) => (
-                        <tr key={item.id} className="align-top">
-                          <td className="p-1.5 border-r border-black text-center">{idx + 1}</td>
-                          <td className="p-1.5 border-r border-black">
-                            <div className="font-bold">{item.material?.name || item.description}</div>
-                            {item.material?.size && <div className="italic text-[10px]">{item.material.size}</div>}
-                            <div className="italic text-[10px]">
-                              Rent From {new Date(selectedInvoice.billingPeriodStart).toLocaleDateString('en-GB')} to {new Date(selectedInvoice.billingPeriodEnd).toLocaleDateString('en-GB')}
-                            </div>
-                            <div className="italic text-[10px]">{selectedInvoice.rentalDays} Days Rent</div>
-                          </td>
-                          <td className="p-1.5 border-r border-black text-center">{item.hsnCode || item.material?.hsnCode || '995457'}</td>
-                          <td className="p-1.5 border-r border-black text-right font-bold">{item.quantity} Nos</td>
-                          <td className="p-1.5 border-r border-black text-right">{Number(item.unitRate ?? item.monthlyRate ?? item.rate ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                          <td className="p-1.5 border-r border-black text-center">{item.material?.uom || 'Nos'}</td>
-                          <td className="p-1.5 text-right font-bold">{Number(item.amount ?? item.totalAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                        </tr>
-                      ))}
+                      {selectedInvoice.items?.map((item: any, idx: number) => {
+                        const challanNumbers = resolveInvoiceChallanNumbers(item, selectedInvoice);
+                        const period = resolveInvoiceItemPeriod(item, selectedInvoice);
+                        return (
+                          <tr key={item.id} className="align-top">
+                            <td className="p-1 border-r border-black text-center">{idx + 1}</td>
+                            <td className="p-1 border-r border-black break-words">
+                              <div className="font-bold">{item.material?.name || item.description}</div>
+                              {item.material?.size && <div className="italic text-[9px]">{item.material.size}</div>}
+                            </td>
+                            <td className="p-1 border-r border-black text-center">{item.hsnCode || item.material?.hsnCode || '995457'}</td>
+                            <td className="p-1 border-r border-black text-center font-medium leading-tight text-[9.5px]">
+                              {challanNumbers.length > 0 ? (
+                                challanNumbers.map((dcNo) => (
+                                  <div key={dcNo} className="whitespace-nowrap">{dcNo}</div>
+                                ))
+                              ) : (
+                                '-'
+                              )}
+                            </td>
+                            <td className="p-1 border-r border-black text-center tabular-nums leading-tight">
+                              {period.fromDate && period.toDate ? (
+                                <>
+                                  <div>{period.fromDate}</div>
+                                  <div className="text-[9px] text-slate-600">to</div>
+                                  <div>{period.toDate}</div>
+                                </>
+                              ) : (
+                                '-'
+                              )}
+                            </td>
+                            <td className="p-1 border-r border-black text-center font-bold tabular-nums">
+                              {period.days ?? '-'}
+                            </td>
+                            <td className="p-1 border-r border-black text-right font-bold tabular-nums">{item.quantity} {item.uom || item.material?.uom || 'Nos'}</td>
+                            <td className="p-1 border-r border-black text-right tabular-nums">{Number(item.unitRate ?? item.monthlyRate ?? item.rate ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                            <td className="p-1 border-r border-black text-center">{item.perUnit || item.material?.uom || 'Nos'}</td>
+                            <td className="p-1 text-right font-bold tabular-nums">{Number(item.amount ?? item.totalAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          </tr>
+                        );
+                      })}
                       {Number(selectedInvoice.cgstAmount) > 0 && (
                         <tr>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black text-right font-bold italic">Output CGST A/c</td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.cgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black text-right font-bold italic">Output CGST A/c</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 text-right font-bold tabular-nums">{Number(selectedInvoice.cgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       )}
                       {Number(selectedInvoice.sgstAmount) > 0 && (
                         <tr>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black text-right font-bold italic">Output SGST A/c</td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.sgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black text-right font-bold italic">Output SGST A/c</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 text-right font-bold tabular-nums">{Number(selectedInvoice.sgstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       )}
                       {Number(selectedInvoice.igstAmount) > 0 && (
                         <tr>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black text-right font-bold italic">Output IGST A/c</td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 border-r border-black"></td>
-                          <td className="p-1.5 text-right font-bold">{Number(selectedInvoice.igstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black text-right font-bold italic">Output IGST A/c</td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 border-r border-black"></td>
+                          <td className="p-1 text-right font-bold tabular-nums">{Number(selectedInvoice.igstAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                   {/* Empty table space expanding to push Total, Tax Summary & Terms to bottom of A4 page */}
                   <div className="flex-1 flex w-full min-h-24">
-                    <div className="border-r border-black w-10 shrink-0" />
+                    <div className="border-r border-black w-7 shrink-0" />
                     <div className="border-r border-black flex-1" />
-                    <div className="border-r border-black w-20 shrink-0" />
-                    <div className="border-r border-black w-20 shrink-0" />
-                    <div className="border-r border-black w-20 shrink-0" />
                     <div className="border-r border-black w-12 shrink-0" />
-                    <div className="w-28 shrink-0" />
+                    <div className="border-r border-black w-[132px] shrink-0" />
+                    <div className="border-r border-black w-[72px] shrink-0" />
+                    <div className="border-r border-black w-9 shrink-0" />
+                    <div className="border-r border-black w-14 shrink-0" />
+                    <div className="border-r border-black w-14 shrink-0" />
+                    <div className="border-r border-black w-10 shrink-0" />
+                    <div className="w-[76px] shrink-0" />
                   </div>
-                  <table className="w-full border-collapse text-[11px] shrink-0">
+                  <table className="w-full table-fixed border-collapse text-[10px] shrink-0">
                     <tbody>
                       <tr className="border-t border-b border-black font-bold">
-                        <td className="p-1.5 border-r border-black w-10"></td>
-                        <td className="p-1.5 border-r border-black text-right font-normal">Total</td>
-                        <td className="p-1.5 border-r border-black w-20"></td>
-                        <td className="p-1.5 border-r border-black w-20 text-right">
+                        <td className="p-1 border-r border-black w-7"></td>
+                        <td className="p-1 border-r border-black text-right font-normal">Total</td>
+                        <td className="p-1 border-r border-black w-12"></td>
+                        <td className="p-1 border-r border-black w-[132px]"></td>
+                        <td className="p-1 border-r border-black w-[72px]"></td>
+                        <td className="p-1 border-r border-black w-9"></td>
+                        <td className="p-1 border-r border-black w-14 text-right tabular-nums">
                           {selectedInvoice.items?.reduce((sum: number, it: any) => sum + Number(it.quantity || 0), 0)} Nos
                         </td>
-                        <td className="p-1.5 border-r border-black w-20"></td>
-                        <td className="p-1.5 border-r border-black w-12"></td>
-                        <td className="p-1.5 w-28 text-right">₹ {Number(selectedInvoice.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        <td className="p-1 border-r border-black w-14"></td>
+                        <td className="p-1 border-r border-black w-10"></td>
+                        <td className="p-1 w-[76px] text-right tabular-nums">₹ {Number(selectedInvoice.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -1807,6 +1922,16 @@ export const InvoicesPage: React.FC = () => {
       )}
 
       {/* Share / WhatsApp Invoice Modal */}
+      {showCombinedSiteModal && (
+        <CombinedSiteBillingModal
+          isOpen={showCombinedSiteModal}
+          onClose={() => setShowCombinedSiteModal(false)}
+          onSuccess={() => {
+            fetchInvoices();
+          }}
+        />
+      )}
+
       {shareInvoice && (
         <ShareInvoiceModal
           isOpen={Boolean(shareInvoice)}

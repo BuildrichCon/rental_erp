@@ -5,6 +5,8 @@ import { api } from '../../lib/api';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { useToast } from '../../context/ToastContext';
 import { ShareQuotationModal } from './ShareQuotationModal';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   FileText,
   Plus,
@@ -64,6 +66,7 @@ interface Quotation {
   notes?: string;
   termsAndConditions?: string;
   dealId?: string;
+  company?: any;
   lead?: {
     leadNumber: string;
     customerName: string;
@@ -319,6 +322,8 @@ export const QuotationsPage: React.FC = () => {
     return matchesSearch && matchesStatus;
   });
 
+  const quotationsPagination = useClientPagination(filteredQuotations, 10);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-10">
       {/* Header */}
@@ -445,7 +450,7 @@ export const QuotationsPage: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    filteredQuotations.map((q) => {
+                    quotationsPagination.paginatedItems.map((q) => {
                       const isAccepted = q.status === 'ACCEPTED';
                       return (
                         <tr key={q.id} className="hover:bg-slate-50 transition-colors">
@@ -544,13 +549,16 @@ export const QuotationsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
-            <div>
-              Showing <strong>{filteredQuotations.length}</strong> quotation(s)
-            </div>
-            <div className="text-[11px] text-slate-400">
-              Rule: Accepted quotations automatically instantiate draft Rental Deals with preserved itemized rates.
-            </div>
+          <PaginationBar
+            page={quotationsPagination.page}
+            limit={quotationsPagination.limit}
+            total={quotationsPagination.total}
+            totalPages={quotationsPagination.totalPages}
+            onPageChange={quotationsPagination.setPage}
+            onLimitChange={quotationsPagination.setLimit}
+          />
+          <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/40 flex items-center justify-end text-[11px] text-slate-400">
+            Rule: Accepted quotations automatically instantiate draft Rental Deals with preserved itemized rates.
           </div>
         </div>
       )}

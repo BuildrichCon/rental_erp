@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   Building2,
   Search,
@@ -86,6 +88,8 @@ export const CompanyAccountsPage: React.FC = () => {
       return true;
     });
   }, [customers, searchQuery, statusFilter]);
+
+  const accountsPagination = useClientPagination(filteredCustomers, 10);
 
   const handleExportCompanyDataCsv = async () => {
     setExportingCsv(true);
@@ -362,7 +366,7 @@ export const CompanyAccountsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredCustomers.map((c) => {
+                accountsPagination.paginatedItems.map((c) => {
                   const verifiedCount = c.verifiedDocs || c.documents?.filter((d: any) => d.verificationStatus === 'VERIFIED').length || 0;
                   const totalDocs = c.totalDocs || c.documents?.length || 0;
                   const isVerified = c.isVerified;
@@ -426,6 +430,14 @@ export const CompanyAccountsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={accountsPagination.page}
+          limit={accountsPagination.limit}
+          total={accountsPagination.total}
+          totalPages={accountsPagination.totalPages}
+          onPageChange={accountsPagination.setPage}
+          onLimitChange={accountsPagination.setLimit}
+        />
       </div>
 
       {/* 5. Centralized Customer Account Drawer / Modal */}

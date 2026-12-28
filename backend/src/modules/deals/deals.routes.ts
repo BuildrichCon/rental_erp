@@ -9,6 +9,7 @@ import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
 import { getCommercialsReviewMap, getOwnedAvailabilityMap } from '../../common/commercials.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 
 export const dealsRouter = Router();
 
@@ -16,36 +17,41 @@ export const dealsRouter = Router();
 dealsRouter.get('/', authenticate, async (req, res, next) => {
   try {
     const { status, customerId } = req.query;
+    const pagination = parsePagination(req.query, 20, 500);
     const where: any = { companyId: req.user!.companyId };
 
     if (status) where.status = status as DealStatus;
     if (customerId) where.customerId = String(customerId);
 
-    const deals = await prisma.rentalDeal.findMany({
-      where,
-      include: {
-        customer: {
-          include: {
-            documents: true,
+    const [deals, total] = await Promise.all([
+      prisma.rentalDeal.findMany({
+        where,
+        include: {
+          customer: {
+            include: {
+              documents: true,
+            },
           },
-        },
-        items: { include: { material: true } },
-        deliveryChallans: {
-          select: {
-            id: true,
-            challanNumber: true,
-            ackStatus: true,
-            stampedCopyUrl: true,
-            customerSignName: true,
-            isSentToAccounts: true,
-            createdAt: true,
+          items: { include: { material: true } },
+          deliveryChallans: {
+            select: {
+              id: true,
+              challanNumber: true,
+              ackStatus: true,
+              stampedCopyUrl: true,
+              customerSignName: true,
+              isSentToAccounts: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
           },
-          orderBy: { createdAt: 'desc' },
+          _count: { select: { deliveryChallans: true, inwardChallans: true, invoices: true } },
         },
-        _count: { select: { deliveryChallans: true, inwardChallans: true, invoices: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.rentalDeal.count({ where }) : Promise.resolve(0),
+    ]);
 
     const companyId = req.user!.companyId;
     const dealIds = deals.map((d) => d.id);
@@ -126,7 +132,11 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
       };
     });
 
-    return res.json({ success: true, deals: enrichedDeals });
+    return res.json({
+      success: true,
+      deals: enrichedDeals,
+      ...(pagination.enabled ? { pagination: buildPaginationMeta(total, pagination.page, pagination.limit) } : {}),
+    });
   } catch (error) {
     next(error);
   }
@@ -211,6 +221,70 @@ dealsRouter.get('/:id', authenticate, async (req, res, next) => {
   }
 });
 
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+const consigneeFieldsSchema = {
+  consigneeName: z.string().max(200).optional().nullable().or(z.literal('')),
+  consigneeGstin: z
+    .string()
+    .optional()
+    .nullable()
+    .or(z.literal(''))
+    .refine(
+      (v) => !v || !v.trim() || GSTIN_REGEX.test(v.trim().toUpperCase()),
+      'Invalid 15-character Consignee GSTIN format'
+    ),
+  consigneeAddress: z.string().max(500).optional().nullable().or(z.literal('')),
+  consigneeCity: z.string().max(100).optional().nullable().or(z.literal('')),
+  consigneeState: z.string().max(100).optional().nullable().or(z.literal('')),
+  consigneeStateCode: z.string().max(10).optional().nullable().or(z.literal('')),
+  consigneeContactPerson: z.string().max(150).optional().nullable().or(z.literal('')),
+  consigneeContactPhone: z
+    .string()
+    .optional()
+    .nullable()
+    .or(z.literal(''))
+    .refine((v) => {
+      if (!v || !v.trim()) return true;
+      const digits = v.replace(/\D/g, '');
+      const ten = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+      return /^\d{10}$/.test(ten);
+    }, 'Consignee contact phone must be a valid 10-digit number'),
+  consigneeEmail: z
+    .string()
+    .optional()
+    .nullable()
+    .or(z.literal(''))
+    .refine((v) => !v || !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()), 'Invalid Consignee email address'),
+};
+
+function normalizeConsigneePayload(input: {
+  consigneeName?: string | null;
+  consigneeGstin?: string | null;
+  consigneeAddress?: string | null;
+  consigneeCity?: string | null;
+  consigneeState?: string | null;
+  consigneeStateCode?: string | null;
+  consigneeContactPerson?: string | null;
+  consigneeContactPhone?: string | null;
+  consigneeEmail?: string | null;
+}) {
+  const clean = (v?: string | null) => (v && v.trim() ? v.trim() : null);
+  const gstin = clean(input.consigneeGstin)?.toUpperCase() || null;
+  const stateCode = clean(input.consigneeStateCode) || (gstin && gstin.length >= 2 ? gstin.slice(0, 2) : null);
+  return {
+    consigneeName: clean(input.consigneeName),
+    consigneeGstin: gstin,
+    consigneeAddress: clean(input.consigneeAddress),
+    consigneeCity: clean(input.consigneeCity),
+    consigneeState: clean(input.consigneeState),
+    consigneeStateCode: stateCode,
+    consigneeContactPerson: clean(input.consigneeContactPerson),
+    consigneeContactPhone: clean(input.consigneeContactPhone),
+    consigneeEmail: clean(input.consigneeEmail),
+  };
+}
+
 // POST /api/v1/deals (Create Draft Deal)
 const createDealSchema = z.object({
   customerId: z.string().uuid(),
@@ -218,6 +292,7 @@ const createDealSchema = z.object({
   siteCity: z.string().min(2),
   siteState: z.string().min(2),
   siteStateCode: z.string().min(2),
+  ...consigneeFieldsSchema,
   rentalStartDate: z.string().datetime(),
   expectedEndDate: z.string().datetime().optional(),
   billingFrequency: z.string().default('MONTHLY'),
@@ -265,6 +340,7 @@ dealsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
         siteCity: data.siteCity,
         siteState: data.siteState,
         siteStateCode: data.siteStateCode,
+        ...normalizeConsigneePayload(data),
         rentalStartDate: new Date(data.rentalStartDate),
         expectedEndDate: data.expectedEndDate ? new Date(data.expectedEndDate) : null,
         billingFrequency: data.billingFrequency,
@@ -317,6 +393,7 @@ const approveDealSchema = z.object({
   depositBankName: z.string().optional(),
   depositPaymentDate: z.string().optional(),
   depositReceiptUrl: z.string().optional(),
+  ...consigneeFieldsSchema,
 });
 
 dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.STORE), async (req, res, next) => {
@@ -391,6 +468,19 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
       };
     }
 
+    const hasConsigneeInput =
+      body.success &&
+      (body.data.consigneeName !== undefined ||
+        body.data.consigneeGstin !== undefined ||
+        body.data.consigneeAddress !== undefined ||
+        body.data.consigneeCity !== undefined ||
+        body.data.consigneeState !== undefined ||
+        body.data.consigneeStateCode !== undefined ||
+        body.data.consigneeContactPerson !== undefined ||
+        body.data.consigneeContactPhone !== undefined ||
+        body.data.consigneeEmail !== undefined);
+    const consigneeUpdateData = hasConsigneeInput && body.success ? normalizeConsigneePayload(body.data) : {};
+
     const updated = await prisma.rentalDeal.update({
       where: { id: deal.id },
       data: {
@@ -399,6 +489,7 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
         workOrderKey: finalWorkOrder || null,
         isAdvanceVerified: depositVerified ? true : deal.isAdvanceVerified,
         ...depositUpdateData,
+        ...consigneeUpdateData,
         approvedByUserId: req.user!.id,
         approvedAt: new Date(),
       },
@@ -761,3 +852,63 @@ dealsRouter.patch('/:id/commercials', authenticate, authorizeRoles(Role.ADMIN, R
     next(error);
   }
 });
+
+// PATCH /api/v1/deals/:id/consignee (Set/update optional Consignee / Ship-to party for DC & Invoice)
+const updateConsigneeSchema = z.object(consigneeFieldsSchema);
+
+dealsRouter.patch(
+  '/:id/consignee',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.ACCOUNTS, Role.STORE),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const data = updateConsigneeSchema.parse(req.body);
+
+      const deal = await prisma.rentalDeal.findFirst({
+        where: { id, companyId: req.user!.companyId },
+      });
+      if (!deal) throw new AppError('Rental deal not found', 404);
+
+      const normalized = normalizeConsigneePayload(data);
+      const updated = await prisma.rentalDeal.update({
+        where: { id },
+        data: normalized,
+        include: { customer: true },
+      });
+
+      await recordAuditLog({
+        companyId: req.user!.companyId,
+        userId: req.user!.id,
+        entityType: 'DEAL',
+        entityId: deal.id,
+        action: 'UPDATE_CONSIGNEE',
+        beforeState: {
+          consigneeName: deal.consigneeName,
+          consigneeGstin: deal.consigneeGstin,
+          consigneeAddress: deal.consigneeAddress,
+          consigneeCity: deal.consigneeCity,
+          consigneeState: deal.consigneeState,
+          consigneeStateCode: deal.consigneeStateCode,
+          consigneeContactPerson: deal.consigneeContactPerson,
+          consigneeContactPhone: deal.consigneeContactPhone,
+          consigneeEmail: deal.consigneeEmail,
+        },
+        afterState: normalized,
+        reason: normalized.consigneeName
+          ? `Consignee (Ship to) updated to "${normalized.consigneeName}" for deal ${deal.dealNumber}`
+          : `Consignee (Ship to) cleared (reverted to client/lead details) for deal ${deal.dealNumber}`,
+      });
+
+      return res.json({
+        success: true,
+        message: normalized.consigneeName
+          ? `Consignee (Ship to) saved for ${deal.dealNumber}. It will display on DCs & Invoices.`
+          : `Consignee cleared. DCs & Invoices will use the Lead/Client details.`,
+        deal: updated,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);

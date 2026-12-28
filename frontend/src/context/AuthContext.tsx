@@ -16,6 +16,12 @@ export interface Company {
   addressLine1?: string;
   city?: string;
   stateCode?: string;
+  bankName?: string;
+  bankBranch?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankIfscCode?: string;
+  bankUpiId?: string;
 }
 
 export interface User {

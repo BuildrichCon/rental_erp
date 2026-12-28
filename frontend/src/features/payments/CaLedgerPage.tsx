@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   BookOpen,
   Download,
@@ -81,6 +83,71 @@ export const CaLedgerPage: React.FC = () => {
       return matchQuery && matchType;
     });
   }, [ledgerData, searchQuery, typeFilter]);
+
+  const ledgerPagination = useClientPagination(filteredEntries, 10);
+
+  const renderLedgerRow = (e: any) => (
+    <tr key={e.id} className="hover:bg-slate-50/70 transition-colors print:hover:bg-transparent">
+      {/* Date */}
+      <td className="p-3 print:py-1.5 print:px-1.5 font-mono text-[11px] print:text-[9.5px] text-slate-600 whitespace-nowrap">
+        {new Date(e.date).toLocaleDateString('en-GB')}
+      </td>
+
+      {/* Voucher No */}
+      <td className="p-3 print:py-1.5 print:px-1.5 font-mono font-bold text-slate-900 whitespace-nowrap print:text-[9.5px]">
+        {e.voucherNo}
+      </td>
+
+      {/* Type */}
+      <td className="p-3 print:py-1.5 print:px-1.5 whitespace-nowrap">
+        {e.type === 'INVOICE' ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            Sales Invoice
+          </span>
+        ) : (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Receipt / Pmt
+          </span>
+        )}
+      </td>
+
+      {/* Party */}
+      <td className="p-3 print:py-1.5 print:px-1.5">
+        <div className="font-bold text-slate-900 text-xs print:text-[9.5px]">{e.customerName}</div>
+        <div className="text-[10px] print:text-[8.5px] text-slate-500 font-mono">
+          {e.customerGstin ? `GSTIN: ${e.customerGstin}` : 'Unregistered Party'}
+        </div>
+      </td>
+
+      {/* Particulars */}
+      <td className="p-3 print:py-1.5 print:px-1.5 text-slate-600 print:text-[9px]">
+        <div className="font-medium text-slate-800">{e.particulars}</div>
+        {e.paymentMode && (
+          <div className="text-[10px] print:text-[8.5px] text-slate-500 font-mono mt-0.5">
+            Mode: {e.paymentMode} {e.refNo ? `| UTR: ${e.refNo}` : ''}
+          </div>
+        )}
+      </td>
+
+      {/* Debit */}
+      <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-rose-700 whitespace-nowrap print:text-[9.5px]">
+        {e.debit > 0 ? `₹ ${Number(e.debit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
+      </td>
+
+      {/* Credit */}
+      <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap print:text-[9.5px]">
+        {e.credit > 0 ? `₹ ${Number(e.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
+      </td>
+
+      {/* Running Balance */}
+      <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap print:text-[9.5px]">
+        ₹ {Math.abs(Number(e.runningBalance)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}{' '}
+        <span className={`text-[10px] print:text-[8.5px] ${e.balanceType === 'Dr' ? 'text-rose-600' : 'text-emerald-600'}`}>
+          {e.balanceType}
+        </span>
+      </td>
+    </tr>
+  );
 
   // Export to standard CSV format suitable for Tally, Excel, and CA audit
   const handleExportCSV = () => {
@@ -438,7 +505,7 @@ export const CaLedgerPage: React.FC = () => {
                 <th className="p-3 print:py-1.5 print:px-1.5 text-right w-32 print:w-auto">Balance ₹</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white print:divide-slate-200">
+            <tbody className="divide-y divide-slate-100 bg-white print:hidden">
               {loading ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-slate-400">
@@ -454,70 +521,14 @@ export const CaLedgerPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredEntries.map((e) => (
-                  <tr key={e.id} className="hover:bg-slate-50/70 transition-colors print:hover:bg-transparent">
-                    {/* Date */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 font-mono text-[11px] print:text-[9.5px] text-slate-600 whitespace-nowrap">
-                      {new Date(e.date).toLocaleDateString('en-GB')}
-                    </td>
-
-                    {/* Voucher No */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 font-mono font-bold text-slate-900 whitespace-nowrap print:text-[9.5px]">
-                      {e.voucherNo}
-                    </td>
-
-                    {/* Type */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 whitespace-nowrap">
-                      {e.type === 'INVOICE' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                          Sales Invoice
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          Receipt / Pmt
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Party */}
-                    <td className="p-3 print:py-1.5 print:px-1.5">
-                      <div className="font-bold text-slate-900 text-xs print:text-[9.5px]">{e.customerName}</div>
-                      <div className="text-[10px] print:text-[8.5px] text-slate-500 font-mono">
-                        {e.customerGstin ? `GSTIN: ${e.customerGstin}` : 'Unregistered Party'}
-                      </div>
-                    </td>
-
-                    {/* Particulars */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 text-slate-600 print:text-[9px]">
-                      <div className="font-medium text-slate-800">{e.particulars}</div>
-                      {e.paymentMode && (
-                        <div className="text-[10px] print:text-[8.5px] text-slate-500 font-mono mt-0.5">
-                          Mode: {e.paymentMode} {e.refNo ? `| UTR: ${e.refNo}` : ''}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Debit */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-rose-700 whitespace-nowrap print:text-[9.5px]">
-                      {e.debit > 0 ? `₹ ${Number(e.debit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
-                    </td>
-
-                    {/* Credit */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap print:text-[9.5px]">
-                      {e.credit > 0 ? `₹ ${Number(e.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
-                    </td>
-
-                    {/* Running Balance */}
-                    <td className="p-3 print:py-1.5 print:px-1.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap print:text-[9.5px]">
-                      ₹ {Math.abs(Number(e.runningBalance)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}{' '}
-                      <span className={`text-[10px] print:text-[8.5px] ${e.balanceType === 'Dr' ? 'text-rose-600' : 'text-emerald-600'}`}>
-                        {e.balanceType}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                ledgerPagination.paginatedItems.map(renderLedgerRow)
               )}
             </tbody>
+            {filteredEntries.length > 0 && (
+              <tbody className="hidden print:table-row-group divide-y divide-slate-200 bg-white">
+                {filteredEntries.map(renderLedgerRow)}
+              </tbody>
+            )}
             {/* Table Footer Totals */}
             {summary && (
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-bold text-xs print:text-[9.5px]">
@@ -541,14 +552,17 @@ export const CaLedgerPage: React.FC = () => {
           </table>
         </div>
 
-        {/* Footer info */}
-        <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500 no-print">
-          <div>
-            Showing <strong className="text-slate-700">{filteredEntries.length}</strong> transactions
-          </div>
-          <div className="text-[11px] text-slate-400">
-            Format complies with standard Indian Chart of Accounts (Dr: Invoice Receivables, Cr: Payment Receipts).
-          </div>
+        {/* Pagination */}
+        <PaginationBar
+          page={ledgerPagination.page}
+          limit={ledgerPagination.limit}
+          total={ledgerPagination.total}
+          totalPages={ledgerPagination.totalPages}
+          onPageChange={ledgerPagination.setPage}
+          onLimitChange={ledgerPagination.setLimit}
+        />
+        <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/40 flex items-center justify-end text-[11px] text-slate-400 no-print">
+          Format complies with standard Indian Chart of Accounts (Dr: Invoice Receivables, Cr: Payment Receipts).
         </div>
 
         {/* Official CA Certification Footer (Visible on Print/PDF) */}

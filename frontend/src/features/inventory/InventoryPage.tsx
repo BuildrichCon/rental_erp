@@ -16,10 +16,9 @@ import {
   ArrowRight,
   Info,
   ExternalLink,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { MaterialDetailsModal } from './MaterialDetailsModal';
+import { PaginationBar } from '../../components/PaginationBar';
 
 export const InventoryPage: React.FC = () => {
   const { user } = useAuth();
@@ -714,7 +713,7 @@ export const InventoryPage: React.FC = () => {
                                     try {
                                       await apiRequest(`/materials/${m.id}`, { method: 'DELETE' });
                                       toast.success(`Material ${m.code} deleted.`);
-                                      fetchData();
+                                      fetchMaterials();
                                     } catch (err: any) {
                                       toast.error(err.message || 'Failed to delete material');
                                     }
@@ -737,55 +736,17 @@ export const InventoryPage: React.FC = () => {
               </table>
             </div>
 
-            {/* Pagination Controls */}
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-              <div className="flex items-center space-x-2">
-                <span>Show</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setCurrentPage(1);
-                  }}
-                  className="bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
-                >
-                  <option value={10}>10 items</option>
-                  <option value={20}>20 items</option>
-                  <option value={50}>50 items</option>
-                </select>
-                <span className="text-slate-400">|</span>
-                <span>
-                  Showing {paginationMeta.totalItems > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{' '}
-                  {Math.min(currentPage * pageSize, paginationMeta.totalItems)} of {paginationMeta.totalItems} materials
-                </span>
-              </div>
-
-              <div className="flex items-center space-x-1.5">
-                <button
-                  type="button"
-                  disabled={!paginationMeta.hasPrevPage}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex items-center px-2.5 py-1.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5 mr-0.5" />
-                  <span>Previous</span>
-                </button>
-
-                <div className="px-2 font-mono text-xs text-slate-600">
-                  Page {paginationMeta.page} of {paginationMeta.totalPages || 1}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!paginationMeta.hasNextPage}
-                  onClick={() => setCurrentPage((p) => p + 1)}
-                  className="inline-flex items-center px-2.5 py-1.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-                </button>
-              </div>
-            </div>
+            <PaginationBar
+              page={paginationMeta.page}
+              limit={pageSize}
+              total={paginationMeta.totalItems}
+              totalPages={paginationMeta.totalPages || 1}
+              onPageChange={(next) => setCurrentPage(next)}
+              onLimitChange={(nextLimit) => {
+                setPageSize(nextLimit);
+                setCurrentPage(1);
+              }}
+            />
           </div>
         </div>
       )}

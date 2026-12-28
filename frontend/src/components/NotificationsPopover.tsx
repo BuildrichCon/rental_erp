@@ -73,14 +73,18 @@ export const NotificationsPopover: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(() => {
-      fetchNotifications();
-    }, 30000);
+    // Receive live updates directly from FollowUpAlertManager's single poller (no duplicate setInterval!)
+    const onData = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (Array.isArray(detail)) {
+        setNotifications(detail);
+      }
+    };
     const onRefresh = () => fetchNotifications();
+    window.addEventListener('buildrich_notifications_data', onData);
     window.addEventListener('buildrich_refresh_alerts', onRefresh);
     return () => {
-      clearInterval(interval);
+      window.removeEventListener('buildrich_notifications_data', onData);
       window.removeEventListener('buildrich_refresh_alerts', onRefresh);
     };
   }, [user?.currentCompany?.id, user?.role]);

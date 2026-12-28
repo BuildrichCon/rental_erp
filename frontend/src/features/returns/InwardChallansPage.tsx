@@ -25,6 +25,8 @@ import { useToast } from '../../context/ToastContext';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { CreateInwardChallanModal } from './CreateInwardChallanModal';
 import { QuarantineStockAdjustmentModal } from '../inventory/QuarantineStockAdjustmentModal';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 
 export const InwardChallansPage: React.FC = () => {
   const toast = useToast();
@@ -113,6 +115,8 @@ export const InwardChallansPage: React.FC = () => {
       return matchSearch && matchStatus;
     });
   }, [inwardChallans, searchQuery, filterStatus]);
+
+  const inwardsPagination = useClientPagination(filteredInwards, 10);
 
   const stats = useMemo(() => {
     let totalItems = 0;
@@ -340,7 +344,7 @@ export const InwardChallansPage: React.FC = () => {
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                Damaged / missing
+                Damaged / balance
               </button>
             </div>
           </div>
@@ -360,7 +364,7 @@ export const InwardChallansPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredInwards.map((ic) => {
+                {inwardsPagination.paginatedItems.map((ic) => {
                   const totalReceived = ic.items?.reduce((s: number, i: any) => s + (i.receivedQty || 0), 0) || 0;
                   const totalDamaged = ic.items?.reduce((s: number, i: any) => s + (i.damagedQty || 0), 0) || 0;
                   const totalMissing = ic.items?.reduce((s: number, i: any) => s + (i.missingQty || 0), 0) || 0;
@@ -384,7 +388,7 @@ export const InwardChallansPage: React.FC = () => {
                         {totalDamaged > 0 || totalMissing > 0 ? (
                           <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
                             <AlertOctagon className="w-3 h-3 text-amber-600" />
-                            <span>{totalDamaged} damaged / {totalMissing} missing</span>
+                            <span>{totalDamaged} damaged / {totalMissing} balance</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -415,6 +419,14 @@ export const InwardChallansPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={inwardsPagination.page}
+            limit={inwardsPagination.limit}
+            total={inwardsPagination.total}
+            totalPages={inwardsPagination.totalPages}
+            onPageChange={inwardsPagination.setPage}
+            onLimitChange={inwardsPagination.setLimit}
+          />
         </div>
       )}
 
@@ -553,7 +565,7 @@ export const InwardChallansPage: React.FC = () => {
                   <th className="py-3 px-4">Material description</th>
                   <th className="py-3 px-4">Bent / damaged in yard</th>
                   <th className="py-3 px-4">Under repair</th>
-                  <th className="py-3 px-4">Missing / loss count</th>
+                  <th className="py-3 px-4">Balance stock count</th>
                   <th className="py-3 px-4 text-right">Adjustment action</th>
                 </tr>
               </thead>
@@ -626,7 +638,7 @@ export const InwardChallansPage: React.FC = () => {
                     <th className="py-3 px-4">Date</th>
                     <th className="py-3 px-4">Customer & Deal</th>
                     <th className="py-3 px-4">Material</th>
-                    <th className="py-3 px-4">Damaged / Missing</th>
+                    <th className="py-3 px-4">Damaged / Balance</th>
                     <th className="py-3 px-4">Total Charge (₹)</th>
                     <th className="py-3 px-4">Status</th>
                   </tr>
@@ -644,7 +656,7 @@ export const InwardChallansPage: React.FC = () => {
                       <td className="py-3 px-4 font-medium text-slate-900">{da.material?.name}</td>
                       <td className="py-3 px-4 font-mono">
                         {da.quantityDamaged > 0 && <span className="text-amber-800">{da.quantityDamaged} Damaged </span>}
-                        {da.quantityMissing > 0 && <span className="text-rose-700">{da.quantityMissing} Missing</span>}
+                        {da.quantityMissing > 0 && <span className="text-rose-700">{da.quantityMissing} Balance</span>}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">
                         ₹{Number(da.totalChargeable || 0).toLocaleString('en-IN')}
@@ -856,7 +868,7 @@ export const InwardChallansPage: React.FC = () => {
                         <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Received</th>
                         <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Accepted<br />(Good)</th>
                         <th className="border-r border-black w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Damaged</th>
-                        <th className="w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Missing</th>
+                        <th className="w-20" style={{ padding: `${tpl.tablePaddingPx}px` }}>Balance</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -923,7 +935,7 @@ export const InwardChallansPage: React.FC = () => {
                       <div className="underline mb-0.5 font-semibold">Inspection &amp; Return Terms</div>
                       <ol className="list-decimal pl-4 space-y-0.5">
                         <li>Accepted (Good) quantity is credited back to site balance from the return date.</li>
-                        <li>Damaged / bent or missing materials will be assessed and billed as per rental agreement.</li>
+                        <li>Damaged / bent or balance (unreturned) materials will be assessed and billed as per rental agreement.</li>
                         <li>This receipt is subject to final physical count &amp; quality inspection at yard.</li>
                       </ol>
                     </div>

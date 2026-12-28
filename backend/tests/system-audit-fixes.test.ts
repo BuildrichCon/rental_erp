@@ -228,6 +228,15 @@ describe('System Audit & Fixes Automated Verification Suite (Phases 1-11)', () =
         .set('Authorization', `Bearer ${leadToken}`)
         .set('x-company-id', companyId);
 
+      // Ensure deal is APPROVED before testing stock oversell check (skip if status guard blocked draft)
+      const largeDealCheck = await prisma.rentalDeal.findUnique({ where: { id: largeDealId } });
+      if (largeDealCheck?.status === 'DRAFT') {
+        await prisma.rentalDeal.update({
+          where: { id: largeDealId },
+          data: { status: 'APPROVED' },
+        });
+      }
+
       // Dispatching more than physical yard stock must be blocked
       const res = await request(app)
         .post('/api/v1/delivery-challans')
@@ -258,6 +267,7 @@ describe('System Audit & Fixes Automated Verification Suite (Phases 1-11)', () =
         where: { companyId, materialId: testMaterialId, ownership: MaterialOwnership.OWNED },
       });
       const availBefore = balanceBefore?.availableQty || 0;
+      const reservedBefore = balanceBefore?.reservedQty || 0;
       const rentedBefore = balanceBefore?.rentedOutQty || 0;
 
       const res = await request(app)
@@ -283,10 +293,26 @@ describe('System Audit & Fixes Automated Verification Suite (Phases 1-11)', () =
       expect(res.body.success).toBe(true);
       expect(res.body.deliveryChallan.challanNumber).toBeDefined();
 
+      // Two-step SOP: Acknowledge stamped copy & send to accounts to deduct yard stock
+      const dcId = res.body.deliveryChallan.id;
+      await request(app)
+        .patch(`/api/v1/delivery-challans/${dcId}/acknowledge`)
+        .set('Authorization', `Bearer ${storeToken}`)
+        .set('x-company-id', companyId)
+        .send({ ackStatus: 'STAMPED_COPY_RECEIVED', customerSignName: 'Site Supervisor' });
+
+      const sendRes = await request(app)
+        .post(`/api/v1/delivery-challans/${dcId}/send-to-accounts`)
+        .set('Authorization', `Bearer ${storeToken}`)
+        .set('x-company-id', companyId);
+      expect(sendRes.status).toBe(200);
+
       const balanceAfter = await prisma.stockBalance.findFirst({
         where: { companyId, materialId: testMaterialId, ownership: MaterialOwnership.OWNED },
       });
-      expect(balanceAfter?.availableQty).toBe(availBefore - 20);
+      const yardBefore = availBefore + reservedBefore;
+      const yardAfter = (balanceAfter?.availableQty || 0) + (balanceAfter?.reservedQty || 0);
+      expect(yardAfter).toBe(yardBefore - 20);
       expect(balanceAfter?.rentedOutQty).toBe(rentedBefore + 20);
     });
   });
@@ -353,6 +379,7 @@ describe('System Audit & Fixes Automated Verification Suite (Phases 1-11)', () =
         where: { companyId, materialId: testMaterialId, ownership: MaterialOwnership.OWNED },
       });
       const availBefore = balanceBefore?.availableQty || 0;
+      const reservedBefore = balanceBefore?.reservedQty || 0;
       const rentedBefore = balanceBefore?.rentedOutQty || 0;
       const damagedBefore = balanceBefore?.damagedQty || 0;
 

@@ -7,6 +7,7 @@ import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, PaymentMethod, InvoiceStatus, SettlementStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 
 export const paymentsRouter = Router();
 
@@ -14,22 +15,31 @@ export const paymentsRouter = Router();
 paymentsRouter.get('/', authenticate, async (req, res, next) => {
   try {
     const { customerId } = req.query;
+    const pagination = parsePagination(req.query, 20, 500);
     const where: any = { companyId: req.user!.companyId };
     if (customerId) where.customerId = String(customerId);
 
-    const payments = await prisma.payment.findMany({
-      where,
-      include: {
-        customer: true,
-        allocations: { include: { invoice: true } },
-      },
-      orderBy: [
-        { paymentDate: 'desc' },
-        { createdAt: 'desc' },
-      ],
-    });
+    const [payments, total] = await Promise.all([
+      prisma.payment.findMany({
+        where,
+        include: {
+          customer: true,
+          allocations: { include: { invoice: true } },
+        },
+        orderBy: [
+          { paymentDate: 'desc' },
+          { createdAt: 'desc' },
+        ],
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.payment.count({ where }) : Promise.resolve(0),
+    ]);
 
-    return res.json({ success: true, payments });
+    return res.json({
+      success: true,
+      payments,
+      ...(pagination.enabled ? { pagination: buildPaginationMeta(total, pagination.page, pagination.limit) } : {}),
+    });
   } catch (error) {
     next(error);
   }

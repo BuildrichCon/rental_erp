@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import {
@@ -255,6 +257,7 @@ export const UsersPage: React.FC = () => {
   });
 
   const users: StaffUser[] = usersData?.users || [];
+  const usersPagination = useClientPagination(users, 10);
   const stats = statsData?.stats;
 
   // Add User Mutation
@@ -540,7 +543,7 @@ export const UsersPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                users.map((u) => {
+                usersPagination.paginatedItems.map((u) => {
                   const dept = departments.find((d) => d.role === u.role) || DEFAULT_DEPARTMENTS[0];
                   const DeptIcon = ICON_MAP[dept.iconName] || Briefcase;
                   const colorStyles = COLOR_MAP[dept.color] || COLOR_MAP.blue;
@@ -722,14 +725,17 @@ export const UsersPage: React.FC = () => {
           </table>
         </div>
 
-        {/* Footer info */}
-        <div className="p-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
-          <div>
-            Showing <span className="font-semibold text-slate-800">{users.length}</span> staff member(s)
-          </div>
-          <div className="text-[11px] text-slate-400">
-            Role changes apply immediately upon the user's next action or login.
-          </div>
+        {/* Pagination */}
+        <PaginationBar
+          page={usersPagination.page}
+          limit={usersPagination.limit}
+          total={usersPagination.total}
+          totalPages={usersPagination.totalPages}
+          onPageChange={usersPagination.setPage}
+          onLimitChange={usersPagination.setLimit}
+        />
+        <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/40 flex items-center justify-end text-[11px] text-slate-400">
+          Role changes apply immediately upon the user's next action or login.
         </div>
       </div>
 

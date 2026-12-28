@@ -8,6 +8,7 @@ import { Role, LeadSource, LeadStatus, TransportResponsibility, CustomerType, Ma
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 
 export const leadsRouter = Router();
 
@@ -121,23 +122,28 @@ async function syncRequirementsToDeal(
 leadsRouter.get('/', authenticate, async (req, res, next) => {
   try {
     const { status, source } = req.query;
+    const pagination = parsePagination(req.query, 20, 500);
     const where: any = { companyId: req.user!.companyId };
 
     if (status) where.status = status as LeadStatus;
     if (source) where.source = source as LeadSource;
 
-    const leads = await prisma.lead.findMany({
-      where,
-      include: {
-        activities: { orderBy: { createdAt: 'desc' }, take: 3 },
-        customer: {
-          include: {
-            documents: true,
+    const [leads, total] = await Promise.all([
+      prisma.lead.findMany({
+        where,
+        include: {
+          activities: { orderBy: { createdAt: 'desc' }, take: 3 },
+          customer: {
+            include: {
+              documents: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.lead.count({ where }) : Promise.resolve(0),
+    ]);
 
     const dealIds = leads.map((l) => l.convertedDealId).filter((id): id is string => Boolean(id));
     const linkedDeals = dealIds.length
@@ -191,21 +197,48 @@ leadsRouter.get('/', authenticate, async (req, res, next) => {
       };
     });
 
-    return res.json({ success: true, leads: enrichedLeads });
+    return res.json({
+      success: true,
+      leads: enrichedLeads,
+      ...(pagination.enabled ? { pagination: buildPaginationMeta(total, pagination.page, pagination.limit) } : {}),
+    });
   } catch (error) {
     next(error);
   }
 });
 
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+
+function isValidIndianPhone(val: string): boolean {
+  const digits = val.replace(/\D/g, '');
+  const ten = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(ten) || /^\d{10}$/.test(ten);
+}
+
 // POST /api/v1/leads
 const createLeadSchema = z.object({
   customerName: z.string().min(2, 'Customer name must be at least 2 characters'),
   customerType: z.nativeEnum(CustomerType).default(CustomerType.PROPRIETORSHIP),
-  gstin: z.string().optional().or(z.literal('')).nullable(),
+  gstin: z
+    .string()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((v) => !v || !v.trim() || GSTIN_REGEX.test(v.trim().toUpperCase()), 'Invalid 15-character GSTIN format (e.g. 27ABCDE1234F1Z5)'),
+  pan: z
+    .string()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((v) => !v || !v.trim() || PAN_REGEX.test(v.trim().toUpperCase()), 'Invalid 10-character PAN format (e.g. ABCDE1234F)'),
   poNumber: z.string().optional().or(z.literal('')).nullable(),
   poDate: z.string().optional().or(z.literal('')).nullable(),
   contactPerson: z.string().min(2, 'Contact person must be at least 2 characters'),
-  contactPhone: z.string().min(10, 'Contact mobile must be at least 10 digits'),
+  contactPhone: z
+    .string()
+    .min(10, 'Contact mobile must be at least 10 digits')
+    .refine((v) => isValidIndianPhone(v), 'Please enter a valid 10-digit Indian mobile number'),
   contactEmail: z.string().email('Invalid email address').optional().or(z.literal('')).nullable(),
   siteAddress: z.string().min(1, 'Site address is required'),
   billingAddress: z.string().optional().or(z.literal('')).nullable(),
@@ -224,6 +257,9 @@ const createLeadSchema = z.object({
 }).refine((d) => d.customerType !== 'REGISTERED' || (d.gstin && d.gstin.trim().length > 0), {
   message: 'GSTIN is required when Constitution Type is Registered',
   path: ['gstin'],
+}).refine((d) => d.customerType !== 'UNREGISTERED' || (d.pan && d.pan.trim().length > 0), {
+  message: 'PAN Card No. is required when Constitution Type is Unregistered',
+  path: ['pan'],
 });
 
 leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD), async (req, res, next) => {
@@ -250,6 +286,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
           customerType: data.customerType,
           legalName: data.customerName,
           gstin: data.gstin?.trim() || null,
+          pan: data.pan?.trim().toUpperCase() || null,
           contactPerson: data.contactPerson,
           contactPhone: data.contactPhone,
           contactEmail: data.contactEmail || null,
@@ -268,7 +305,7 @@ leadsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD)
       });
     }
 
-    const { billingAddress: _billingAddress, ...leadCreateData } = data;
+    const { billingAddress: _billingAddress, pan: _pan, ...leadCreateData } = data;
     const lead = await prisma.lead.create({
       data: {
         ...leadCreateData,
@@ -326,11 +363,26 @@ const updateLeadSchema = z
   .object({
     customerName: z.string().min(2).optional(),
     customerType: z.nativeEnum(CustomerType).optional(),
-    gstin: z.string().optional().or(z.literal('')).nullable(),
+    gstin: z
+      .string()
+      .optional()
+      .or(z.literal(''))
+      .nullable()
+      .refine((v) => !v || !v.trim() || GSTIN_REGEX.test(v.trim().toUpperCase()), 'Invalid 15-character GSTIN format (e.g. 27ABCDE1234F1Z5)'),
+    pan: z
+      .string()
+      .optional()
+      .or(z.literal(''))
+      .nullable()
+      .refine((v) => !v || !v.trim() || PAN_REGEX.test(v.trim().toUpperCase()), 'Invalid 10-character PAN format (e.g. ABCDE1234F)'),
     poNumber: z.string().optional().or(z.literal('')).nullable(),
     poDate: z.string().optional().or(z.literal('')).nullable(),
     contactPerson: z.string().min(2).optional(),
-    contactPhone: z.string().min(10).optional(),
+    contactPhone: z
+      .string()
+      .min(10, 'Contact mobile must be at least 10 digits')
+      .refine((v) => isValidIndianPhone(v), 'Please enter a valid 10-digit Indian mobile number')
+      .optional(),
     contactEmail: z.string().email().optional().or(z.literal('')).nullable(),
     billingAddress: z.string().optional().or(z.literal('')).nullable(),
     siteAddress: z.string().min(1).optional(),
@@ -394,7 +446,7 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
       }
     }
 
-    const { billingAddress, ...leadUpdateData } = data;
+    const { billingAddress, pan: _pan, ...leadUpdateData } = data;
 
     const updated = await prisma.lead.update({
       where: { id: lead.id },
@@ -417,6 +469,7 @@ leadsRouter.put('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.RENTAL_LEA
           ...(data.customerName ? { legalName: data.customerName } : {}),
           ...(data.customerType ? { customerType: data.customerType } : {}),
           ...(data.gstin !== undefined ? { gstin: data.gstin?.trim() || null } : {}),
+          ...(data.pan !== undefined ? { pan: data.pan?.trim().toUpperCase() || null } : {}),
           ...(data.contactPerson ? { contactPerson: data.contactPerson } : {}),
           ...(data.contactPhone ? { contactPhone: data.contactPhone } : {}),
           ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail || null } : {}),

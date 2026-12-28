@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, resolveFileUrl } from '../../lib/api';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
+import { resolveConsignee } from '../../lib/consignee';
 import {
   Printer,
   Eye,
@@ -27,6 +28,7 @@ import { ChallanPreviewAndShareModal } from './ChallanPreviewAndShareModal';
 import { CreateDeliveryChallanModal } from './CreateDeliveryChallanModal';
 import { BulkImportLegacyModal } from '../accounts/BulkImportLegacyModal';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { PaginationBar } from '../../components/PaginationBar';
 
 export const DeliveryChallansPage: React.FC = () => {
   const { user } = useAuth();
@@ -162,6 +164,9 @@ export const DeliveryChallansPage: React.FC = () => {
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [ackFilter, setAckFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
 
   const [ackFormData, setAckFormData] = useState({
     ackStatus: 'STAMPED_COPY_RECEIVED',
@@ -171,13 +176,18 @@ export const DeliveryChallansPage: React.FC = () => {
   });
 
   useEffect(() => {
-    fetchChallans();
-  }, []);
+    fetchChallans(page, limit);
+  }, [page, limit]);
 
-  const fetchChallans = () => {
+  const fetchChallans = (targetPage?: number, targetLimit?: number) => {
+    const p = typeof targetPage === 'number' ? targetPage : page;
+    const l = typeof targetLimit === 'number' ? targetLimit : limit;
     setLoading(true);
-    apiRequest('/delivery-challans')
-      .then((res) => setChallans(res.challans || []))
+    apiRequest(`/delivery-challans?page=${p}&limit=${l}`)
+      .then((res) => {
+        setChallans(res.challans || []);
+        if (res.pagination) setPagination(res.pagination);
+      })
       .catch((err) => {
         console.error(err);
         toast.error('Failed to load delivery challans');
@@ -283,7 +293,7 @@ export const DeliveryChallansPage: React.FC = () => {
         </div>
         <div className="flex items-center space-x-2">
           <button
-            onClick={fetchChallans}
+            onClick={() => fetchChallans()}
             className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
             title="Refresh Challans"
           >
@@ -568,6 +578,17 @@ export const DeliveryChallansPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pagination.page}
+          limit={limit}
+          total={pagination.total}
+          totalPages={pagination.totalPages}
+          onPageChange={(next) => setPage(next)}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Delivery Challan Document Modal / Print Layout */}
@@ -667,29 +688,40 @@ export const DeliveryChallansPage: React.FC = () => {
 
                   <div className="p-2 leading-snug text-black">
                     <div className="text-[10px] font-bold text-black">Consignee (Ship to)</div>
-                    <div className="font-bold">{selectedChallan.deal?.customer?.legalName}</div>
-                    <div>{selectedChallan.siteAddress || selectedChallan.deal?.siteAddress || selectedChallan.deal?.customer?.shippingAddress || selectedChallan.deal?.customer?.billingAddress}</div>
-                    <div>{selectedChallan.deal?.siteCity || selectedChallan.deal?.customer?.shippingCity || selectedChallan.deal?.customer?.billingCity || 'Pune'}</div>
-                    <div className="grid grid-cols-[90px_1fr]">
-                      <span>GSTIN/UIN</span>
-                      <span>: {selectedChallan.deal?.customer?.gstin || 'Unregistered / N/A'}</span>
-                    </div>
-                    <div className="grid grid-cols-[90px_1fr]">
-                      <span>State Name</span>
-                      <span>: {selectedChallan.deal?.customer?.shippingState || selectedChallan.deal?.customer?.billingState || 'Maharashtra'}, Code : {selectedChallan.deal?.customer?.shippingStateCode || selectedChallan.deal?.customer?.billingStateCode || '27'}</span>
-                    </div>
-                    {(selectedChallan.deal?.customer?.contactPerson || selectedChallan.deal?.customer?.contactPhone) && (
-                      <div className="grid grid-cols-[90px_1fr]">
-                        <span>Contact</span>
-                        <span>: {[selectedChallan.deal?.customer?.contactPerson, selectedChallan.deal?.customer?.contactPhone].filter(Boolean).join(' • ')}</span>
-                      </div>
-                    )}
-                    {selectedChallan.deal?.customer?.contactEmail && (
-                      <div className="grid grid-cols-[90px_1fr]">
-                        <span>Email ID</span>
-                        <span className="break-all">: {selectedChallan.deal?.customer?.contactEmail}</span>
-                      </div>
-                    )}
+                    {(() => {
+                      const consignee = resolveConsignee(
+                        selectedChallan.deal,
+                        selectedChallan.deal?.customer,
+                        selectedChallan.siteAddress
+                      );
+                      return (
+                        <>
+                          <div className="font-bold">{consignee.name}</div>
+                          <div>{consignee.address}</div>
+                          <div>{consignee.city}</div>
+                          <div className="grid grid-cols-[90px_1fr]">
+                            <span>GSTIN/UIN</span>
+                            <span>: {consignee.gstin}</span>
+                          </div>
+                          <div className="grid grid-cols-[90px_1fr]">
+                            <span>State Name</span>
+                            <span>: {consignee.state}, Code : {consignee.stateCode}</span>
+                          </div>
+                          {(consignee.contactPerson || consignee.contactPhone) && (
+                            <div className="grid grid-cols-[90px_1fr]">
+                              <span>Contact</span>
+                              <span>: {[consignee.contactPerson, consignee.contactPhone].filter(Boolean).join(' • ')}</span>
+                            </div>
+                          )}
+                          {consignee.email && (
+                            <div className="grid grid-cols-[90px_1fr]">
+                              <span>Email ID</span>
+                              <span className="break-all">: {consignee.email}</span>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="p-2 leading-snug text-black">

@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import {
+  ConsigneeFieldsForm,
+  ConsigneeFormState,
+  createEmptyConsigneeForm,
+} from './ConsigneeFieldsForm';
+import {
   X,
   FileText,
   Upload,
@@ -52,6 +57,14 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
   const [depositBankName, setDepositBankName] = useState('');
   const [depositPaymentDate, setDepositPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [depositScreenshot, setDepositScreenshot] = useState<{ name: string; key: string } | null>(null);
+
+  // Optional Consignee (Ship to / Client's Client) state
+  const [showConsigneeSection, setShowConsigneeSection] = useState(
+    Boolean(deal?.consigneeName || deal?.consigneeAddress || deal?.consigneeGstin)
+  );
+  const [consigneeForm, setConsigneeForm] = useState<ConsigneeFormState>(() =>
+    createEmptyConsigneeForm(deal)
+  );
 
   if (!isOpen || !deal) return null;
 
@@ -119,6 +132,7 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
           depositBankName: recordDepositNow && depositBankName.trim() ? depositBankName.trim() : undefined,
           depositPaymentDate: recordDepositNow ? depositPaymentDate : undefined,
           depositReceiptUrl: recordDepositNow ? depositScreenshot?.key : undefined,
+          ...(showConsigneeSection ? consigneeForm : {}),
         }),
       });
 
@@ -556,6 +570,38 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
                 )}
               </div>
             )}
+
+            {/* Consignee (Ship to / Client's Client) - Optional */}
+            <div className="border border-slate-200 rounded-lg p-3 bg-white">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">
+                    Consignee (Ship to) — Client&apos;s Client (Optional)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {showConsigneeSection
+                      ? 'Shown as Ship To on Delivery Challans & Invoices'
+                      : 'Currently using Lead / Client details automatically'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowConsigneeSection((prev) => !prev)}
+                  className="text-xs font-medium text-blue-700 hover:text-blue-900 underline shrink-0 cursor-pointer"
+                >
+                  {showConsigneeSection ? 'Hide' : 'Add Ship To Party'}
+                </button>
+              </div>
+              {showConsigneeSection && (
+                <div className="mt-3 pt-3 border-t border-slate-100">
+                  <ConsigneeFieldsForm
+                    value={consigneeForm}
+                    onChange={setConsigneeForm}
+                    customerName={deal.customer?.legalName}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

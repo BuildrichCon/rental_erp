@@ -2,11 +2,17 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   isValidMobile,
   isValidEmail,
+  isValidGstin,
+  isValidPan,
   MOBILE_ERROR_MESSAGE,
   EMAIL_ERROR_MESSAGE,
+  GSTIN_ERROR_MESSAGE,
+  PAN_ERROR_MESSAGE,
 } from '../../lib/validators';
 import {
   Users,
@@ -79,6 +85,7 @@ export const LeadsPage: React.FC = () => {
     customerName: '',
     customerType: 'PROPRIETORSHIP',
     gstin: '',
+    pan: '',
     poNumber: '',
     poDate: '',
     contactPerson: '',
@@ -115,6 +122,7 @@ export const LeadsPage: React.FC = () => {
       customerName: '',
       customerType: 'PROPRIETORSHIP',
       gstin: '',
+      pan: '',
       poNumber: '',
       poDate: '',
       contactPerson: '',
@@ -148,6 +156,7 @@ export const LeadsPage: React.FC = () => {
       customerName: lead.customerName || '',
       customerType: lead.customerType || lead.customer?.customerType || 'PROPRIETORSHIP',
       gstin: lead.gstin || lead.customer?.gstin || '',
+      pan: lead.pan || lead.customer?.pan || '',
       poNumber: lead.poNumber || '',
       poDate: lead.poDate ? new Date(lead.poDate).toISOString().split('T')[0] : '',
       contactPerson: lead.contactPerson || '',
@@ -234,6 +243,19 @@ export const LeadsPage: React.FC = () => {
         const type = customerTypeOverride ?? formData.customerType;
         if (type === 'REGISTERED' && (!value || !String(value).trim())) {
           return 'GSTIN is compulsory when Constitution Type is Registered.';
+        }
+        if (value && String(value).trim() && !isValidGstin(value)) {
+          return GSTIN_ERROR_MESSAGE;
+        }
+        return '';
+      }
+      case 'pan': {
+        const type = customerTypeOverride ?? formData.customerType;
+        if (type === 'UNREGISTERED' && (!value || !String(value).trim())) {
+          return 'PAN Card No. is compulsory for Unregistered business.';
+        }
+        if (value && String(value).trim() && !isValidPan(value)) {
+          return PAN_ERROR_MESSAGE;
         }
         return '';
       }
@@ -353,7 +375,7 @@ export const LeadsPage: React.FC = () => {
     e.preventDefault();
 
     // Trigger full validation
-    const fieldsToValidate = ['customerName', 'gstin', 'contactPerson', 'contactPhone', 'contactEmail', 'siteAddress'];
+    const fieldsToValidate = ['customerName', 'gstin', 'pan', 'contactPerson', 'contactPhone', 'contactEmail', 'siteAddress'];
     const newErrors: Record<string, string> = {};
     const newTouched: Record<string, boolean> = {};
 
@@ -384,6 +406,7 @@ export const LeadsPage: React.FC = () => {
       const payload = {
         ...formData,
         gstin: formData.gstin?.trim() || undefined,
+        pan: formData.pan?.trim().toUpperCase() || undefined,
         poNumber: formData.poNumber?.trim() || undefined,
         poDate: formData.poDate || undefined,
         contactEmail: formData.contactEmail?.trim() || undefined,
@@ -415,6 +438,7 @@ export const LeadsPage: React.FC = () => {
         customerName: '',
         customerType: 'PROPRIETORSHIP',
         gstin: '',
+        pan: '',
         poNumber: '',
         poDate: '',
         contactPerson: '',
@@ -568,6 +592,7 @@ export const LeadsPage: React.FC = () => {
       customerName: comp.legalName,
       customerType: comp.customerType || prev.customerType || 'PROPRIETORSHIP',
       gstin: comp.gstin || '',
+      pan: comp.pan || '',
       contactPerson: comp.contactPerson || prev.contactPerson,
       contactPhone: comp.contactPhone || prev.contactPhone,
       contactEmail: comp.contactEmail || prev.contactEmail,
@@ -618,6 +643,8 @@ export const LeadsPage: React.FC = () => {
 
     return matchQuery && matchStatus && matchSource;
   });
+
+  const leadsPagination = useClientPagination(filteredLeads, 10);
 
   // Preview selected material
   const currentCreateMat = materials.find((m) => m.id === selectedMatId);
@@ -788,7 +815,7 @@ export const LeadsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredLeads.map((l) => {
+                leadsPagination.paginatedItems.map((l) => {
                   const reqs = parseReqs(l.requestedMaterialsJson);
                   const hasItems = reqs.length > 0;
                   const allAvailable = hasItems && reqs.every((r) => r.isAvailable);
@@ -951,6 +978,14 @@ export const LeadsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={leadsPagination.page}
+          limit={leadsPagination.limit}
+          total={leadsPagination.total}
+          totalPages={leadsPagination.totalPages}
+          onPageChange={leadsPagination.setPage}
+          onLimitChange={leadsPagination.setLimit}
+        />
       </div>
 
       {/* ---------------- NEW LEAD MODAL WITH REAL-TIME STOCK CHECK ---------------- */}
@@ -1099,7 +1134,12 @@ export const LeadsPage: React.FC = () => {
                         const nextType = e.target.value;
                         setFormData((prev) => ({ ...prev, customerType: nextType }));
                         const gstErr = validateField('gstin', formData.gstin, nextType);
-                        setFormErrors((prev) => ({ ...prev, gstin: nextType === 'REGISTERED' ? (touchedFields.gstin ? gstErr : '') : '' }));
+                        const panErr = validateField('pan', formData.pan, nextType);
+                        setFormErrors((prev) => ({
+                          ...prev,
+                          gstin: nextType === 'REGISTERED' ? (touchedFields.gstin ? gstErr : '') : '',
+                          pan: nextType === 'UNREGISTERED' ? (touchedFields.pan ? panErr : '') : '',
+                        }));
                       }}
                       className="crm-control bg-white"
                     >
@@ -1133,6 +1173,24 @@ export const LeadsPage: React.FC = () => {
                     />
                     {formErrors.gstin && <p className="crm-err">{formErrors.gstin}</p>}
                   </div>
+
+                  {formData.customerType === 'UNREGISTERED' && (
+                    <div>
+                      <label className="crm-label">
+                        PAN Card No. <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={10}
+                        value={formData.pan}
+                        onChange={(e) => handleFieldChange('pan', e.target.value.toUpperCase())}
+                        onBlur={() => handleBlur('pan')}
+                        placeholder="e.g. ABCDE1234F"
+                        className={`crm-control font-mono ${formErrors.pan ? 'crm-control-error' : ''}`}
+                      />
+                      {formErrors.pan && <p className="crm-err">{formErrors.pan}</p>}
+                    </div>
+                  )}
 
                   <div>
                     <label className="crm-label">Buyer&apos;s Order / PO No. (Optional)</label>

@@ -3,6 +3,14 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
+import { resolveConsignee } from '../../lib/consignee';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
+import {
+  ConsigneeFieldsForm,
+  ConsigneeFormState,
+  createEmptyConsigneeForm,
+} from './ConsigneeFieldsForm';
 import {
   Building2,
   CheckCircle2,
@@ -66,6 +74,11 @@ export const DealsPage: React.FC = () => {
   // Security Deposit / Advance Verification Modal State
   const [verifyAdvanceDeal, setVerifyAdvanceDeal] = useState<any | null>(null);
 
+  // Consignee (Ship to) Edit State
+  const [editingConsignee, setEditingConsignee] = useState(false);
+  const [consigneeForm, setConsigneeForm] = useState<ConsigneeFormState>(() => createEmptyConsigneeForm());
+  const [savingConsignee, setSavingConsignee] = useState(false);
+
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -86,6 +99,7 @@ export const DealsPage: React.FC = () => {
   };
 
   const openDeal = (dealId: string) => {
+    setEditingConsignee(false);
     const existing = deals.find((d) => d.id === dealId);
     apiRequest(`/deals/${dealId}`)
       .then((res) => {
@@ -95,11 +109,31 @@ export const DealsPage: React.FC = () => {
             ? Boolean(d.isDocsVerified)
             : Boolean(existing?.isDocsVerified ?? d.customer?.isVerified);
         setSelectedDeal({ ...d, isDocsVerified });
+        setConsigneeForm(createEmptyConsigneeForm(d));
       })
       .catch((err) => {
         console.error(err);
         toast.error('Failed to load deal details');
       });
+  };
+
+  const handleSaveConsignee = async () => {
+    if (!selectedDeal) return;
+    setSavingConsignee(true);
+    try {
+      const res = await apiRequest(`/deals/${selectedDeal.id}/consignee`, {
+        method: 'PATCH',
+        body: JSON.stringify(consigneeForm),
+      });
+      toast.success(res.message || 'Consignee (Ship to) updated!');
+      setEditingConsignee(false);
+      fetchDeals();
+      openDeal(selectedDeal.id);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save consignee details');
+    } finally {
+      setSavingConsignee(false);
+    }
   };
 
   const handleApprove = async (dealId: string) => {
@@ -220,6 +254,8 @@ export const DealsPage: React.FC = () => {
     return matchQuery && matchStatus;
   });
 
+  const dealsPagination = useClientPagination(filteredDeals, 10);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
       {/* Page Header */}
@@ -317,7 +353,7 @@ export const DealsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredDeals.map((d) => (
+                dealsPagination.paginatedItems.map((d) => (
                   <tr key={d.id} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4">
                       <div className="font-mono font-medium text-slate-900">{d.dealNumber}</div>
@@ -539,6 +575,14 @@ export const DealsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={dealsPagination.page}
+          limit={dealsPagination.limit}
+          total={dealsPagination.total}
+          totalPages={dealsPagination.totalPages}
+          onPageChange={dealsPagination.setPage}
+          onLimitChange={dealsPagination.setLimit}
+        />
       </div>
 
       {/* Deal Details Modal */}
@@ -579,6 +623,112 @@ export const DealsPage: React.FC = () => {
                     {selectedDeal.billingFrequency} ({selectedDeal.partialMonthPolicy})
                   </div>
                 </div>
+              </div>
+
+              {/* Consignee (Ship to / Client's Client) Card */}
+              <div className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                        Consignee (Ship to)
+                      </span>
+                      {selectedDeal.consigneeName ? (
+                        <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-blue-100 text-blue-800 border border-blue-200">
+                          Client&apos;s Client
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-200/70 text-slate-600">
+                          Same as Lead / Client
+                        </span>
+                      )}
+                    </div>
+                    {!editingConsignee && (() => {
+                      const c = resolveConsignee(selectedDeal, selectedDeal.customer);
+                      return (
+                        <div className="mt-1.5 text-xs text-slate-700 space-y-0.5">
+                          <div className="font-bold text-slate-900">{c.name}</div>
+                          <div>{[c.address, c.city].filter(Boolean).join(', ')}</div>
+                          <div className="text-[11px] text-slate-600">
+                            GSTIN: <span className="font-mono font-medium">{c.gstin}</span> • State: {c.state} ({c.stateCode})
+                          </div>
+                          {(c.contactPerson || c.contactPhone || c.email) && (
+                            <div className="text-[11px] text-slate-600">
+                              {[c.contactPerson, c.contactPhone, c.email].filter(Boolean).join(' • ')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                  {(isRentalLead || isAccountsUser || isStoreUser) && !editingConsignee && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConsigneeForm(createEmptyConsigneeForm(selectedDeal));
+                        setEditingConsignee(true);
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+                    >
+                      {selectedDeal.consigneeName ? 'Edit Ship To' : 'Set Ship To Party'}
+                    </button>
+                  )}
+                </div>
+
+                {editingConsignee && (
+                  <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">
+                    <ConsigneeFieldsForm
+                      value={consigneeForm}
+                      onChange={setConsigneeForm}
+                      customerName={selectedDeal.customer?.legalName}
+                    />
+                    <div className="flex items-center justify-end gap-2">
+                      {selectedDeal.consigneeName && (
+                        <button
+                          type="button"
+                          disabled={savingConsignee}
+                          onClick={async () => {
+                            const empty = createEmptyConsigneeForm();
+                            setConsigneeForm(empty);
+                            setSavingConsignee(true);
+                            try {
+                              const res = await apiRequest(`/deals/${selectedDeal.id}/consignee`, {
+                                method: 'PATCH',
+                                body: JSON.stringify(empty),
+                              });
+                              toast.success(res.message || 'Consignee cleared.');
+                              setEditingConsignee(false);
+                              fetchDeals();
+                              openDeal(selectedDeal.id);
+                            } catch (err: any) {
+                              toast.error(err.message || 'Failed to clear consignee');
+                            } finally {
+                              setSavingConsignee(false);
+                            }
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 rounded border border-rose-200 cursor-pointer mr-auto"
+                        >
+                          Reset to Lead / Client
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEditingConsignee(false)}
+                        className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 rounded-lg cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingConsignee}
+                        onClick={handleSaveConsignee}
+                        className="px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-50"
+                      >
+                        {savingConsignee ? 'Saving...' : 'Save Ship To'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>

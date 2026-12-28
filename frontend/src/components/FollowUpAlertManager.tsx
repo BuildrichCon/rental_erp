@@ -88,10 +88,11 @@ export const FollowUpAlertManager: React.FC = () => {
     const dismissed = getDismissedIds();
     const found: DueAlert[] = [];
 
-    // 1. Centralized Role-Aware Notifications (Leads/KYC, Deals, Store Dispatches, Stamped DCs, Accounts/Invoices/Payments)
+    // 1. Centralized Role-Aware Notifications (shared with NotificationsPopover via custom event to eliminate duplicate polling)
     try {
       const res = await apiRequest('/dashboard/notifications');
       const items = res.notifications || [];
+      window.dispatchEvent(new CustomEvent('buildrich_notifications_data', { detail: items }));
       for (const n of items) {
         if (dismissed.has(n.id)) continue;
         const alertType: DueAlert['type'] =
@@ -181,7 +182,7 @@ export const FollowUpAlertManager: React.FC = () => {
     window.addEventListener('keydown', unlockAudio, { once: true });
 
     checkDueFollowUps();
-    const timer = setInterval(checkDueFollowUps, 30000);
+    const timer = setInterval(checkDueFollowUps, 60000);
     const onRefresh = () => checkDueFollowUps();
     window.addEventListener('buildrich_refresh_alerts', onRefresh);
     window.addEventListener('focus', onRefresh);

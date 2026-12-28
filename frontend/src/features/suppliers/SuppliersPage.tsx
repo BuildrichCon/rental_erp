@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   Layers,
   Truck,
@@ -205,6 +207,8 @@ export const SuppliersPage: React.FC = () => {
         s.gstin?.toLowerCase().includes(q)
     );
   }, [suppliers, searchQuery]);
+
+  const suppliersPagination = useClientPagination(filteredSuppliers, 10);
 
   const summary = useMemo(() => {
     let yard = 0;
@@ -499,7 +503,7 @@ export const SuppliersPage: React.FC = () => {
 
       {/* Supplier Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredSuppliers.map((s) => {
+        {suppliersPagination.paginatedItems.map((s) => {
           const balances = s.balances || [];
           return (
             <div
@@ -616,6 +620,19 @@ export const SuppliersPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {filteredSuppliers.length > 0 && (
+        <div className="crm-card overflow-hidden">
+          <PaginationBar
+            page={suppliersPagination.page}
+            limit={suppliersPagination.limit}
+            total={suppliersPagination.total}
+            totalPages={suppliersPagination.totalPages}
+            onPageChange={suppliersPagination.setPage}
+            onLimitChange={suppliersPagination.setLimit}
+          />
+        </div>
+      )}
 
       {/* ---------------------------------------------------------------------- */}
       {/* 1. REGISTER SUPPLIER MODAL (With Option to Add Their Initial Stock)    */}

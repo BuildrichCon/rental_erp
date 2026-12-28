@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { resolveConsignee } from '../../lib/consignee';
 import {
   Printer,
   Download,
@@ -168,27 +169,51 @@ export const PublicChallanViewPage: React.FC = () => {
 
         {/* Customer & Vehicle Metadata Box (2-column layout) */}
         <div className="grid grid-cols-2 border-b-2 border-slate-900 text-[11px]">
-          {/* Left Column: Customer Details */}
-          <div className="p-2 border-r-2 border-slate-900 space-y-1">
-            <div>
-              <span className="font-bold">M/S.: </span>
-              <strong className="text-xs uppercase">{challan.deal?.customer?.legalName}</strong>
-            </div>
-            <div className="text-slate-600">{challan.deal?.customer?.billingAddress}</div>
-            <div>
-              <span className="font-bold">GSTIN: </span>
-              <span>{challan.deal?.customer?.gstin || 'N/A'}</span>
-            </div>
-            <div>
-              <span className="font-bold">Site Add: </span>
-              <span>{challan.siteAddress}</span>
-            </div>
-            <div className="pt-1">
-              <span className="font-bold">Contact Detail: </span>
-              <span>
-                {[challan.deal?.customer?.contactPerson, challan.deal?.customer?.contactPhone, challan.deal?.customer?.contactEmail].filter(Boolean).join(' • ')}
-              </span>
-            </div>
+          {/* Left Column: Customer (Bill to) & Consignee (Ship to) */}
+          <div className="p-2 border-r-2 border-slate-900 space-y-1.5">
+            {(() => {
+              const consignee = resolveConsignee(
+                challan.deal,
+                challan.deal?.customer,
+                challan.siteAddress
+              );
+              return (
+                <>
+                  <div className="space-y-0.5 pb-1.5 border-b border-dashed border-slate-300">
+                    <span className="text-[9px] uppercase font-bold text-slate-500 block">Consignee (Ship to):</span>
+                    <div>
+                      <strong className="text-xs uppercase">{consignee.name}</strong>
+                    </div>
+                    <div className="text-slate-600">{[consignee.address, consignee.city].filter(Boolean).join(', ')}</div>
+                    <div>
+                      <span className="font-bold">GSTIN: </span>
+                      <span>{consignee.gstin}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold">State: </span>
+                      <span>{consignee.state} ({consignee.stateCode})</span>
+                    </div>
+                    {(consignee.contactPerson || consignee.contactPhone || consignee.email) && (
+                      <div>
+                        <span className="font-bold">Contact Detail: </span>
+                        <span>{[consignee.contactPerson, consignee.contactPhone, consignee.email].filter(Boolean).join(' • ')}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] uppercase font-bold text-slate-500 block">Buyer (Bill to):</span>
+                    <div>
+                      <strong className="text-xs uppercase">{challan.deal?.customer?.legalName}</strong>
+                    </div>
+                    <div className="text-slate-600">{challan.deal?.customer?.billingAddress}</div>
+                    <div>
+                      <span className="font-bold">GSTIN: </span>
+                      <span>{challan.deal?.customer?.gstin || 'N/A'}</span>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           {/* Right Column: Challan & Transport Details */}

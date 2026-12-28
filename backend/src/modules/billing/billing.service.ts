@@ -229,7 +229,7 @@ export class BillingService {
       // Cycle 1: 20th Nov -> 20th Dec (Full month rental)
       // Cycle 2: 20th Dec -> 31st Dec (Month-end stub pro-rata)
       // Cycle 3+: 1st Jan -> 31st Jan (Full regular calendar months)
-      if (dealId || options.mode === 'PROGRESSIVE_CYCLES') {
+      if (options.mode === 'PROGRESSIVE_CYCLES' || (dealId && !(options.year && options.month))) {
         if (options.startDate && options.endDate && dealId) {
           dealStartDate = new Date(options.startDate);
           dealEndDate = new Date(options.endDate);
@@ -320,10 +320,12 @@ export class BillingService {
         lineAmount = Math.round(lineAmount * 100) / 100;
         dealSubtotal += lineAmount;
 
+        const periodStartStr = dealStartDate.toLocaleDateString('en-GB', { timeZone: 'UTC' });
+        const periodEndStr = dealEndDate.toLocaleDateString('en-GB', { timeZone: 'UTC' });
         const tenureDescription =
           dealIsFullMonth || deal.partialMonthPolicy === 'FULL_MONTH' || activeDays >= dealRentalDays
-            ? `Rental Period: ${dealStartDate.toLocaleDateString('en-GB')} to ${dealEndDate.toLocaleDateString('en-GB')} (Full Month Rental)`
-            : `Rental Period: ${dealStartDate.toLocaleDateString('en-GB')} to ${dealEndDate.toLocaleDateString('en-GB')} (${activeDays} Days Pro-Rata)`;
+            ? `Rental Period: ${periodStartStr} to ${periodEndStr} (Full Month Rental)`
+            : `Rental Period: ${periodStartStr} to ${periodEndStr} (${activeDays} Days Pro-Rata)`;
 
         invoiceLineItems.push({
           materialId: dealItem.materialId,
@@ -393,7 +395,11 @@ export class BillingService {
             outstandingAmount: gst.totalAmount,
             amountInWords: numberToIndianWords(gst.totalAmount),
             termsAndConditions: company.termsAndConditions,
-            customerNotes: `Scaffolding rental charges for ${dealPeriodName} as per rental agreement ${deal.dealNumber}.`,
+            customerNotes: `Scaffolding rental charges for ${dealPeriodName} as per rental agreement ${deal.dealNumber}.${
+              deal.deliveryChallans.length > 0
+                ? ` Combined DCs: ${deal.deliveryChallans.map((d) => d.challanNumber).join(', ')}.`
+                : ''
+            }`,
             items: {
               create: invoiceLineItems.map((li) => ({
                 ...li,

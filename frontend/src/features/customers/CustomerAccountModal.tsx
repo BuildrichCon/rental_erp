@@ -25,8 +25,11 @@ import {
   ShieldAlert,
   Plus,
   Upload,
+  Edit2,
 } from 'lucide-react';
 import { ImportLegacyAccountModal } from '../accounts/ImportLegacyAccountModal';
+import { EditDeliveryChallanModal } from '../challans/EditDeliveryChallanModal';
+import { ShortfallBillingModal } from './ShortfallBillingModal';
 
 interface CustomerAccountModalProps {
   isOpen: boolean;
@@ -51,6 +54,12 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
   const [previewInvoiceId, setPreviewInvoiceId] = useState<string | null>(null);
   const [previewChallanId, setPreviewChallanId] = useState<string | null>(null);
+  const [editingChallan, setEditingChallan] = useState<any | null>(null);
+  const [shortfallModal, setShortfallModal] = useState<{
+    deal: any;
+    balanceItems: any[];
+    existingProforma?: any | null;
+  } | null>(null);
   const [showLegacyModal, setShowLegacyModal] = useState(false);
 
   const fetchCustomerAccount = async () => {
@@ -723,6 +732,15 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                                     </label>
                                     <button
                                       type="button"
+                                      onClick={() => setEditingChallan(dc)}
+                                      className="inline-flex items-center space-x-1 px-2.5 py-1 rounded text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                                      title="Edit Delivery Challan and sync changes to Deal, Stock & Invoices"
+                                    >
+                                      <Edit2 className="w-3 h-3 text-slate-600" />
+                                      <span>Edit</span>
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => setPreviewChallanId(dc.id)}
                                       className="inline-flex items-center space-x-1 px-2.5 py-1 rounded text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                                     >
@@ -854,7 +872,19 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                         <tbody className="divide-y divide-slate-100">
                           {invoices.map((inv: any) => (
                             <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
-                              <td className="p-2.5 px-3 font-mono font-medium text-slate-800">{inv.invoiceNumber}</td>
+                              <td className="p-2.5 px-3 font-mono font-medium text-slate-800">
+                                <div>{inv.invoiceNumber}</div>
+                                {(inv.customerNotes || '').includes('[SHORTFALL_PROFORMA]') && (
+                                  <span className="inline-block mt-0.5 text-[9px] font-sans font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                    PROFORMA SHORTFALL
+                                  </span>
+                                )}
+                                {(inv.customerNotes || '').includes('[SHORTFALL_FINAL]') && (
+                                  <span className="inline-block mt-0.5 text-[9px] font-sans font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    SHORTFALL FINAL
+                                  </span>
+                                )}
+                              </td>
                               <td className="p-2.5 text-slate-600">
                                 {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString('en-IN') : '—'}
                               </td>
@@ -1120,8 +1150,234 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                   URL.revokeObjectURL(url);
                 };
 
+                // Compute Balance Stock (from Inward balance/missingQty + unreturned remaining on-site balance) per Deal
+                const leadsByDealId = new Map<string, string[]>();
+                (customer?.leads || []).forEach((l: any) => {
+                  if (l.convertedDealId) {
+                    const arr = leadsByDealId.get(l.convertedDealId) || [];
+                    arr.push(l.leadNumber);
+                    leadsByDealId.set(l.convertedDealId, arr);
+                  }
+                });
+
+                const dealBalanceGroups = deals
+                  .map((d: any) => {
+                    const dcs = d.deliveryChallans || [];
+                    const ics = d.inwardChallans || [];
+                    const dcRef = dcs.map((dc: any) => dc.challanNumber).join(', ') || '—';
+                    const leadRef = (leadsByDealId.get(d.id) || []).join(', ') || '—';
+                    const dealInvoices = invoices.filter((inv: any) => inv.dealId === d.id);
+                    const rentalInvRef =
+                      dealInvoices
+                        .filter((inv: any) => !(inv.customerNotes || '').includes('[SHORTFALL_'))
+                        .map((inv: any) => inv.invoiceNumber)
+                        .join(', ') || '—';
+                    const existingProforma = dealInvoices.find(
+                      (inv: any) => inv.status === 'DRAFT' && (inv.customerNotes || '').includes('[SHORTFALL_PROFORMA]')
+                    );
+                    const existingFinal = dealInvoices.find((inv: any) =>
+                      (inv.customerNotes || '').includes('[SHORTFALL_FINAL]')
+                    );
+
+                    const hasInwardChallan = ics.length > 0;
+                    const inwardBalanceByMat = new Map<string, number>();
+                    ics.forEach((ic: any) => {
+                      (ic.items || []).forEach((it: any) => {
+                        const bal = Number(it.missingQty || 0);
+                        if (bal > 0) {
+                          inwardBalanceByMat.set(it.materialId, (inwardBalanceByMat.get(it.materialId) || 0) + bal);
+                        }
+                      });
+                    });
+
+                    const items: Array<{
+                      materialId: string;
+                      materialName: string;
+                      uom: string;
+                      balanceQty: number;
+                      inwardBalanceQty: number;
+                      onSiteRemainingQty: number;
+                      replacementRate: number;
+                      rentalPeriodNotes: string;
+                    }> = [];
+
+                    // Only count balance stock as shortfall once an Inward Challan has been created (active rentals excluded)
+                    if (hasInwardChallan) {
+                      (d.items || []).forEach((di: any) => {
+                        const inBal = inwardBalanceByMat.get(di.materialId) || 0;
+                        const onSiteRem = Math.max(0, Number(di.dispatchedQty || 0) - Number(di.returnedQty || 0));
+                        const balQty = inBal > 0 ? inBal : onSiteRem;
+                        if (balQty > 0) {
+                          items.push({
+                            materialId: di.materialId,
+                            materialName: di.material?.name || 'Material',
+                            uom: di.material?.uom || 'Nos',
+                            balanceQty: balQty,
+                            inwardBalanceQty: inBal,
+                            onSiteRemainingQty: onSiteRem,
+                            replacementRate: Number(di.material?.replacementCost || di.agreedMonthlyRate || 0),
+                            rentalPeriodNotes: `Deal: ${d.dealNumber} | DC: ${dcRef} | Lead: ${leadRef} | Inv: ${rentalInvRef}`,
+                          });
+                        }
+                      });
+                    }
+
+                    const allDcsInwarded = dcs.length > 0 && ics.length > 0;
+                    return {
+                      deal: d,
+                      dcRef,
+                      leadRef,
+                      rentalInvRef,
+                      allDcsInwarded,
+                      items,
+                      existingProforma,
+                      existingFinal,
+                    };
+                  })
+                  .filter((g: any) => g.items.length > 0 || g.existingProforma || g.existingFinal);
+
                 return (
                   <div className="space-y-4">
+                    {/* Balance Stock & Full-and-Final Shortfall Settlement */}
+                    {dealBalanceGroups.length > 0 && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/40 overflow-hidden">
+                        <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-semibold text-amber-950 text-xs uppercase tracking-wide">
+                              Balance Stock &amp; Full-and-Final Shortfall Billing
+                            </h4>
+                            <p className="text-[11px] text-amber-800">
+                              Generate a <strong>Proforma Shortfall Invoice</strong> first for client discussion, adjust rates/qty, then convert to <strong>Final Tax Invoice</strong>.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="divide-y divide-amber-200/70">
+                          {dealBalanceGroups.map((g: any) => (
+                            <div key={g.deal.id} className="p-3.5 space-y-2.5 bg-white/80">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="space-y-0.5 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono font-bold text-slate-900">{g.deal.dealNumber}</span>
+                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-700">
+                                      <strong>DC:</strong> <span className="font-mono">{g.dcRef}</span>
+                                    </span>
+                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-700">
+                                      <strong>Lead:</strong> <span className="font-mono">{g.leadRef}</span>
+                                    </span>
+                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-700">
+                                      <strong>Invoice:</strong> <span className="font-mono">{g.rentalInvRef}</span>
+                                    </span>
+                                  </div>
+                                  <div>
+                                    {g.existingFinal ? (
+                                      <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Final Shortfall Invoice Issued: {g.existingFinal.invoiceNumber}
+                                      </span>
+                                    ) : g.existingProforma ? (
+                                      <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300">
+                                        Proforma Draft Ready: {g.existingProforma.invoiceNumber} (₹{Number(g.existingProforma.totalAmount || 0).toLocaleString('en-IN')})
+                                      </span>
+                                    ) : g.allDcsInwarded ? (
+                                      <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                        All DCs Inwarded — Ready for F&amp;F Shortfall Proforma
+                                      </span>
+                                    ) : (
+                                      <span className="inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                        Balance Stock On Site / Inward Pending
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {g.existingProforma ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPreviewInvoiceId(g.existingProforma.id)}
+                                        className="px-2.5 py-1 rounded text-[11px] font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                      >
+                                        View Proforma
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setShortfallModal({
+                                            deal: g.deal,
+                                            balanceItems: g.items.map((it: any) => ({
+                                              materialId: it.materialId,
+                                              materialName: it.materialName,
+                                              uom: it.uom,
+                                              quantity: it.balanceQty,
+                                              rate: it.replacementRate,
+                                              rentalPeriodNotes: it.rentalPeriodNotes,
+                                            })),
+                                            existingProforma: g.existingProforma,
+                                          })
+                                        }
+                                        className="px-2.5 py-1 rounded text-[11px] font-medium bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+                                      >
+                                        Edit / Finalize Invoice
+                                      </button>
+                                    </>
+                                  ) : !g.existingFinal && g.items.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setShortfallModal({
+                                          deal: g.deal,
+                                          balanceItems: g.items.map((it: any) => ({
+                                            materialId: it.materialId,
+                                            materialName: it.materialName,
+                                            uom: it.uom,
+                                            quantity: it.balanceQty,
+                                            rate: it.replacementRate,
+                                            rentalPeriodNotes: it.rentalPeriodNotes,
+                                          })),
+                                          existingProforma: null,
+                                        })
+                                      }
+                                      className="px-2.5 py-1 rounded text-[11px] font-medium bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                                    >
+                                      Generate Proforma Shortfall Bill
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+                              {g.items.length > 0 && (
+                                <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
+                                  <table className="w-full text-[11px] text-left">
+                                    <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                                      <tr>
+                                        <th className="p-1.5 px-2.5">Material</th>
+                                        <th className="p-1.5 text-center">Inward Balance</th>
+                                        <th className="p-1.5 text-center">Unreturned</th>
+                                        <th className="p-1.5 text-center">Balance Qty</th>
+                                        <th className="p-1.5 text-right px-2.5">Default Rate</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {g.items.map((it: any) => (
+                                        <tr key={it.materialId}>
+                                          <td className="p-1.5 px-2.5 font-medium text-slate-800">{it.materialName}</td>
+                                          <td className="p-1.5 text-center font-mono text-rose-700">{it.inwardBalanceQty} {it.uom}</td>
+                                          <td className="p-1.5 text-center font-mono text-amber-700">{it.onSiteRemainingQty} {it.uom}</td>
+                                          <td className="p-1.5 text-center font-mono font-bold text-slate-900">{it.balanceQty} {it.uom}</td>
+                                          <td className="p-1.5 text-right px-2.5 font-mono text-slate-600">₹{it.replacementRate.toLocaleString('en-IN')}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="font-semibold text-slate-900 text-sm">
@@ -1412,6 +1668,31 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {shortfallModal && (
+        <ShortfallBillingModal
+          isOpen={Boolean(shortfallModal)}
+          onClose={() => setShortfallModal(null)}
+          onSuccess={() => {
+            fetchCustomerAccount();
+          }}
+          customerId={customerId}
+          deal={shortfallModal.deal}
+          balanceItems={shortfallModal.balanceItems}
+          existingProforma={shortfallModal.existingProforma}
+        />
+      )}
+
+      {editingChallan && (
+        <EditDeliveryChallanModal
+          isOpen={Boolean(editingChallan)}
+          challan={editingChallan}
+          onClose={() => setEditingChallan(null)}
+          onSuccess={() => {
+            fetchCustomerAccount();
+          }}
+        />
       )}
 
       {customer && (

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   FileCheck,
   ShieldAlert,
@@ -152,6 +154,8 @@ export const CustomersPage: React.FC = () => {
     return matchQuery && matchCompliance;
   });
 
+  const customersPagination = useClientPagination(filteredCustomers, 10);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
       {/* Page Header */}
@@ -251,7 +255,7 @@ export const CustomersPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredCustomers.map((c) => (
+                customersPagination.paginatedItems.map((c) => (
                   <tr key={c.id} className="hover:bg-blue-50/30 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{c.customerCode}</td>
                     <td className="py-3.5 px-4">
@@ -315,6 +319,14 @@ export const CustomersPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={customersPagination.page}
+          limit={customersPagination.limit}
+          total={customersPagination.total}
+          totalPages={customersPagination.totalPages}
+          onPageChange={customersPagination.setPage}
+          onLimitChange={customersPagination.setLimit}
+        />
       </div>
 
       {/* Compliance & Document Verification Modal */}

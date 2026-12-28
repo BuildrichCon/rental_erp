@@ -6,6 +6,7 @@ import { DocumentNumbers } from '../../common/sequence.js';
 import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { recordAuditLog } from '../../common/audit.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 
 const router = Router();
 
@@ -47,30 +48,37 @@ router.use(authenticate);
 router.get('/', authorizeRoles('ADMIN', 'RENTAL_LEAD', 'ACCOUNTS'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { status, leadId, customerId } = req.query;
+    const pagination = parsePagination(req.query, 20, 500);
+    const where: any = {
+      companyId: req.user!.companyId,
+      ...(status ? { status: String(status) } : {}),
+      ...(leadId ? { leadId: String(leadId) } : {}),
+      ...(customerId ? { customerId: String(customerId) } : {}),
+    };
 
-    const quotations = await prisma.quotation.findMany({
-      where: {
-        companyId: req.user!.companyId,
-        ...(status ? { status: String(status) } : {}),
-        ...(leadId ? { leadId: String(leadId) } : {}),
-        ...(customerId ? { customerId: String(customerId) } : {}),
-      },
-      include: {
-        company: true,
-        lead: true,
-        customer: true,
-        items: {
-          include: {
-            material: true,
+    const [quotations, total] = await Promise.all([
+      prisma.quotation.findMany({
+        where,
+        include: {
+          company: true,
+          lead: true,
+          customer: true,
+          items: {
+            include: {
+              material: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(pagination.enabled ? { skip: pagination.skip, take: pagination.take } : {}),
+      }),
+      pagination.enabled ? prisma.quotation.count({ where }) : Promise.resolve(0),
+    ]);
 
     res.json({
       success: true,
       data: quotations,
+      ...(pagination.enabled ? { pagination: buildPaginationMeta(total, pagination.page, pagination.limit) } : {}),
     });
   } catch (error) {
     next(error);

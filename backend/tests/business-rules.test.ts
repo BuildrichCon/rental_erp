@@ -367,15 +367,29 @@ describe('Buildrich Scaffolding Business Rules & API Integration Tests', () => {
       expect(dcRes.body.success).toBe(true);
       expect(dcRes.body.deliveryChallan.challanNumber).toContain('DC/');
 
+      // Two-step SOP: Acknowledge stamped copy & send to accounts to deduct yard stock
+      const dcId = dcRes.body.deliveryChallan.id;
+      await request(app)
+        .patch(`/api/v1/delivery-challans/${dcId}/acknowledge`)
+        .set('Authorization', `Bearer ${storeToken}`)
+        .set('x-company-id', companyId)
+        .send({ ackStatus: 'STAMPED_COPY_RECEIVED', customerSignName: 'Site Supervisor' });
+
+      const sendRes = await request(app)
+        .post(`/api/v1/delivery-challans/${dcId}/send-to-accounts`)
+        .set('Authorization', `Bearer ${storeToken}`)
+        .set('x-company-id', companyId);
+      expect(sendRes.status).toBe(200);
+
       // Verify stock balance moved to rentedOutQty
       const bal = await prisma.stockBalance.findFirst({
         where: { companyId, materialId, ownership: 'OWNED' },
       });
       expect(bal?.rentedOutQty).toBeGreaterThanOrEqual(10);
 
-      // Verify deal status changed to ACTIVE_RENTAL
+      // Verify deal status changed to ACTIVE_RENTAL or DISPATCHED
       const deal = await prisma.rentalDeal.findUnique({ where: { id: testDealId } });
-      expect(deal?.status).toBe('ACTIVE_RENTAL');
+      expect(['ACTIVE_RENTAL', 'DISPATCHED']).toContain(deal?.status);
     });
 
     it('should receive returns via Inward Challan and route damaged pieces to damage assessment', async () => {

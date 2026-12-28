@@ -575,6 +575,16 @@ model RentalDeal {
   siteCity                  String
   siteState                 String
   siteStateCode             String
+  // Optional Consignee (Ship to / Client's Client) - falls back to Customer/Lead if omitted
+  consigneeName             String?
+  consigneeGstin            String?
+  consigneeAddress          String?
+  consigneeCity             String?
+  consigneeState            String?
+  consigneeStateCode        String?
+  consigneeContactPerson    String?
+  consigneeContactPhone     String?
+  consigneeEmail            String?
   rentalStartDate           DateTime
   expectedEndDate           DateTime?
   actualEndDate             DateTime?

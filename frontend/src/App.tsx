@@ -15,6 +15,7 @@ import { InventoryPage } from './features/inventory/InventoryPage';
 import { SuppliersPage } from './features/suppliers/SuppliersPage';
 import { DeliveryChallansPage } from './features/challans/DeliveryChallansPage';
 import { InwardChallansPage } from './features/returns/InwardChallansPage';
+import { ShortfallPage } from './features/shortfall/ShortfallPage';
 import { InvoicesPage } from './features/invoices/InvoicesPage';
 import { PaymentsPage } from './features/payments/PaymentsPage';
 import { CaLedgerPage } from './features/payments/CaLedgerPage';
@@ -176,6 +177,14 @@ export default function App() {
                 element={
                   <RoleRoute allowedRoles={['ADMIN', 'STORE']}>
                     <InwardChallansPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="shortfall"
+                element={
+                  <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS', 'STORE', 'RENTAL_LEAD']}>
+                    <ShortfallPage />
                   </RoleRoute>
                 }
               />

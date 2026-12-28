@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiRequest } from '../../lib/api';
 import { History, Search, Shield, Eye, X, Terminal, Filter } from 'lucide-react';
+import { PaginationBar } from '../../components/PaginationBar';
 
 export const AuditLogsPage: React.FC = () => {
   const [logs, setLogs] = useState<any[]>([]);
@@ -10,13 +11,22 @@ export const AuditLogsPage: React.FC = () => {
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEntity, setSelectedEntity] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
 
   useEffect(() => {
-    apiRequest('/audit-logs')
-      .then((res) => setLogs(res.logs || []))
+    setLoading(true);
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (selectedEntity !== 'ALL') params.set('entityType', selectedEntity);
+    apiRequest(`/audit-logs?${params.toString()}`)
+      .then((res) => {
+        setLogs(res.logs || []);
+        if (res.pagination) setPagination(res.pagination);
+      })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page, limit, selectedEntity]);
 
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
@@ -34,13 +44,19 @@ export const AuditLogsPage: React.FC = () => {
     });
   }, [logs, searchQuery, selectedEntity]);
 
-  const entityTypes = useMemo(() => {
-    const set = new Set<string>();
-    logs.forEach((l) => {
-      if (l.entityType) set.add(l.entityType);
+  const [knownEntities, setKnownEntities] = useState<string[]>([]);
+
+  useEffect(() => {
+    setKnownEntities((prev) => {
+      const next = new Set(prev);
+      logs.forEach((l) => {
+        if (l.entityType) next.add(l.entityType);
+      });
+      return Array.from(next);
     });
-    return Array.from(set);
   }, [logs]);
+
+  const entityTypes = knownEntities;
 
   return (
     <div className="space-y-6">
@@ -83,7 +99,10 @@ export const AuditLogsPage: React.FC = () => {
 
         <div className="flex items-center space-x-1.5 overflow-x-auto text-xs pb-1 md:pb-0">
           <button
-            onClick={() => setSelectedEntity('ALL')}
+            onClick={() => {
+              setSelectedEntity('ALL');
+              setPage(1);
+            }}
             style={selectedEntity === 'ALL' ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
               selectedEntity === 'ALL'
@@ -91,12 +110,15 @@ export const AuditLogsPage: React.FC = () => {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            All entities ({logs.length})
+            All entities ({pagination.total || logs.length})
           </button>
           {entityTypes.map((t) => (
             <button
               key={t}
-              onClick={() => setSelectedEntity(t)}
+              onClick={() => {
+                setSelectedEntity(t);
+                setPage(1);
+              }}
               style={selectedEntity === t ? { backgroundColor: 'var(--theme-accent, #0f172a)' } : {}}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
                 selectedEntity === t
@@ -176,6 +198,17 @@ export const AuditLogsPage: React.FC = () => {
             )}
           </tbody>
         </table>
+        <PaginationBar
+          page={pagination.page}
+          limit={limit}
+          total={pagination.total}
+          totalPages={pagination.totalPages}
+          onPageChange={(next) => setPage(next)}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Inspect Modal */}

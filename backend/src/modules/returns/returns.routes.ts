@@ -6,6 +6,7 @@ import { authenticate } from '../../middleware/auth.js';
 import { authorizeRoles } from '../../middleware/rbac.js';
 import { Role, MaterialOwnership, MovementType, InventoryStatus, DealStatus } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
+import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
 import { recordAuditLog } from '../../common/audit.js';
 
 export const returnsRouter = Router();
@@ -17,17 +18,26 @@ returnsRouter.get('/', authenticate, async (req, res, next) => {
     const where: any = { companyId: req.user!.companyId };
     if (dealId) where.dealId = String(dealId);
 
-    const inwardChallans = await prisma.inwardChallan.findMany({
-      where,
-      include: {
-        deal: { include: { customer: true } },
-        items: { include: { material: true } },
-        damageAssessments: { include: { material: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const pg = parsePagination(req.query, 25);
+    const [total, inwardChallans] = await Promise.all([
+      prisma.inwardChallan.count({ where }),
+      prisma.inwardChallan.findMany({
+        where,
+        include: {
+          deal: { include: { customer: true } },
+          items: { include: { material: true } },
+          damageAssessments: { include: { material: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        ...(pg.enabled ? { skip: pg.skip, take: pg.take } : {}),
+      }),
+    ]);
 
-    return res.json({ success: true, inwardChallans });
+    return res.json({
+      success: true,
+      inwardChallans,
+      pagination: buildPaginationMeta(total, pg.page, pg.enabled ? pg.limit : Math.max(1, total)),
+    });
   } catch (error) {
     next(error);
   }
@@ -198,23 +208,65 @@ returnsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.STORE), as
           });
         }
 
-        await tx.stockMovement.create({
-          data: {
-            companyId: req.user!.companyId,
-            locationId: location!.id,
-            materialId: item.materialId,
-            ownership: item.ownership,
-            supplierId: item.supplierId,
-            movementType: MovementType.RETURN_RECEIVED,
-            quantity: item.receivedQty,
-            fromStatus: InventoryStatus.RENTED_OUT,
-            toStatus: InventoryStatus.AVAILABLE,
-            referenceType: 'INWARD_CHALLAN',
-            referenceId: ic.id,
-            notes: `Returned via ${challanNumber}: Accepted ${item.acceptedQty}, Damaged ${item.damagedQty}, Missing ${item.missingQty}`,
-            performedByUserId: req.user!.id,
-          },
-        });
+        if (item.acceptedQty > 0) {
+          await tx.stockMovement.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location!.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.supplierId,
+              movementType: MovementType.RETURN_RECEIVED,
+              quantity: item.acceptedQty,
+              fromStatus: InventoryStatus.RENTED_OUT,
+              toStatus: InventoryStatus.AVAILABLE,
+              referenceType: 'INWARD_CHALLAN',
+              referenceId: ic.id,
+              notes: `Returned via ${challanNumber}: Accepted ${item.acceptedQty}, Damaged ${item.damagedQty}, Missing ${item.missingQty}`,
+              performedByUserId: req.user!.id,
+            },
+          });
+        }
+
+        if (item.damagedQty > 0) {
+          await tx.stockMovement.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location!.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.supplierId,
+              movementType: MovementType.INSPECTION_DAMAGED,
+              quantity: item.damagedQty,
+              fromStatus: InventoryStatus.RENTED_OUT,
+              toStatus: InventoryStatus.DAMAGED,
+              referenceType: 'INWARD_CHALLAN',
+              referenceId: ic.id,
+              notes: `Damaged stock inspected on ${challanNumber}: ${item.damagedQty}`,
+              performedByUserId: req.user!.id,
+            },
+          });
+        }
+
+        if (item.missingQty > 0) {
+          await tx.stockMovement.create({
+            data: {
+              companyId: req.user!.companyId,
+              locationId: location!.id,
+              materialId: item.materialId,
+              ownership: item.ownership,
+              supplierId: item.supplierId,
+              movementType: MovementType.INSPECTION_MISSING,
+              quantity: item.missingQty,
+              fromStatus: InventoryStatus.RENTED_OUT,
+              toStatus: InventoryStatus.MISSING,
+              referenceType: 'INWARD_CHALLAN',
+              referenceId: ic.id,
+              notes: `Shortfall / missing stock recorded on ${challanNumber}: ${item.missingQty}`,
+              performedByUserId: req.user!.id,
+            },
+          });
+        }
 
         if (item.damagedQty > 0 || item.missingQty > 0) {
           const totalCharge =

@@ -44,11 +44,7 @@ export const MaterialDetailsModal: React.FC<MaterialDetailsModalProps> = ({
       const res = await apiRequest(`/materials/${materialId}/analytics`);
       setData(res);
     } catch (err: any) {
-      toast({
-        title: 'Error loading material insights',
-        description: err.message || 'Could not retrieve full material analytics.',
-        variant: 'destructive',
-      });
+      toast.error(err.message || 'Could not retrieve full material analytics.');
       onClose();
     } finally {
       setLoading(false);

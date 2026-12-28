@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
+import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   CreditCard,
   Plus,
@@ -86,6 +88,8 @@ export const PaymentsPage: React.FC = () => {
       return matchQuery && matchMethod;
     });
   }, [payments, searchQuery, selectedMethod]);
+
+  const paymentsPagination = useClientPagination(filteredPayments, 10);
 
   const totalCollected = useMemo(() => {
     return payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -308,7 +312,7 @@ export const PaymentsPage: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
-            {filteredPayments.map((p) => (
+            {paymentsPagination.paginatedItems.map((p) => (
               <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
                 <td className="p-3 font-mono font-bold text-blue-600">{p.paymentNumber}</td>
                 <td className="p-3 text-slate-500">{new Date(p.paymentDate).toLocaleDateString('en-GB')}</td>
@@ -351,6 +355,14 @@ export const PaymentsPage: React.FC = () => {
             )}
           </tbody>
         </table>
+        <PaginationBar
+          page={paymentsPagination.page}
+          limit={paymentsPagination.limit}
+          total={paymentsPagination.total}
+          totalPages={paymentsPagination.totalPages}
+          onPageChange={paymentsPagination.setPage}
+          onLimitChange={paymentsPagination.setLimit}
+        />
       </div>
 
       {/* Record Payment Modal */}

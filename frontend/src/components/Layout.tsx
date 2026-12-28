@@ -32,6 +32,7 @@ import {
   Hash,
   Menu,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const Layout: React.FC = () => {
@@ -71,6 +72,7 @@ export const Layout: React.FC = () => {
         { label: 'Suppliers (Rule B)', to: '/suppliers', icon: Layers, roles: ['ADMIN', 'STORE'] },
         { label: 'Delivery Challans', to: '/delivery-challans', icon: Truck, roles: ['ADMIN', 'STORE'] },
         { label: 'Inward Challans', to: '/inward-challans', icon: ArrowDownLeft, roles: ['ADMIN', 'STORE'] },
+        { label: 'Shortfall', to: '/shortfall', icon: AlertTriangle, roles: ['ADMIN', 'ACCOUNTS', 'STORE', 'RENTAL_LEAD'] },
       ],
     },
     {
