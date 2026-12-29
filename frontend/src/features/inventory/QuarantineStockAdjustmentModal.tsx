@@ -4,9 +4,8 @@ import {
   Wrench,
   Trash2,
   CheckCircle2,
-  AlertTriangle,
-  ArrowRight,
   RotateCcw,
+  Hammer,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
@@ -14,7 +13,7 @@ import { useToast } from '../../context/ToastContext';
 interface QuarantineStockAdjustmentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  material: any; // Contains { id, name, code, size, damagedQty, underRepairQty }
+  material: any; // { id, name, code, size, availableQty, damagedQty, underRepairQty, missingQty, sources }
   onSuccess: () => void;
 }
 
@@ -25,11 +24,17 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
   onSuccess,
 }) => {
   const { toast } = useToast();
-  const [actionType, setActionType] = useState<'RESTORE_TO_AVAILABLE' | 'SCRAP_TOTAL_LOSS'>('SCRAP_TOTAL_LOSS');
 
+  const availablePool = material?.availableQty || 0;
   const damagedPool = material?.damagedQty || 0;
   const underRepairPool = material?.underRepairQty || 0;
   const missingPool = material?.missingQty || 0;
+  const sources: any[] = Array.isArray(material?.sources) ? material.sources : [];
+
+  // Default to the safe restoration action instead of destructive scrap
+  const [actionType, setActionType] = useState<'RESTORE_TO_AVAILABLE' | 'MOVE_TO_REPAIR' | 'SCRAP_TOTAL_LOSS'>(
+    'RESTORE_TO_AVAILABLE'
+  );
 
   // Auto-select pool that actually has items
   const [sourceType, setSourceType] = useState<'DAMAGED' | 'UNDER_REPAIR' | 'MISSING_LOSS'>(() => {
@@ -46,15 +51,49 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
       ? underRepairPool
       : missingPool;
 
+  const getDefaultRemarks = (
+    action: 'RESTORE_TO_AVAILABLE' | 'MOVE_TO_REPAIR' | 'SCRAP_TOTAL_LOSS',
+    source: 'DAMAGED' | 'UNDER_REPAIR' | 'MISSING_LOSS'
+  ) => {
+    if (action === 'MOVE_TO_REPAIR') {
+      return 'Sent bent/damaged scaffolding to workshop for straightening / repair.';
+    }
+    if (action === 'RESTORE_TO_AVAILABLE') {
+      return source === 'MISSING_LOSS'
+        ? 'Missing balance stock recovered / returned by client and restored to Available yard stock.'
+        : 'Repaired / straightened bent scaffolding and restored to Available yard stock.';
+    }
+    return source === 'MISSING_LOSS'
+      ? 'Confirmed permanent balance / missing loss write-off.'
+      : 'Scrapped damaged material as total loss; unrepairable deformation.';
+  };
+
   const [quantity, setQuantity] = useState<string>(() => (maxAvailable > 0 ? String(maxAvailable) : '0'));
-  const [remarks, setRemarks] = useState('Scrapped damaged material as total loss; unrepairable deformation.');
+  const [remarks, setRemarks] = useState<string>(() => getDefaultRemarks('RESTORE_TO_AVAILABLE', sourceType));
   const [submitting, setSubmitting] = useState(false);
 
-  // Sync quantity and remarks when sourceType or actionType changes
+  if (!isOpen || !material) return null;
+
+  const handleSelectAction = (nextAction: 'RESTORE_TO_AVAILABLE' | 'MOVE_TO_REPAIR' | 'SCRAP_TOTAL_LOSS') => {
+    setActionType(nextAction);
+    const nextSource = nextAction === 'MOVE_TO_REPAIR' ? 'DAMAGED' : sourceType;
+    if (nextAction === 'MOVE_TO_REPAIR' && sourceType !== 'DAMAGED') {
+      setSourceType('DAMAGED');
+      setQuantity(damagedPool > 0 ? String(damagedPool) : '0');
+    }
+    setRemarks(getDefaultRemarks(nextAction, nextSource));
+  };
+
   const handleSelectSourceType = (type: 'DAMAGED' | 'UNDER_REPAIR' | 'MISSING_LOSS') => {
     setSourceType(type);
     const pool = type === 'DAMAGED' ? damagedPool : type === 'UNDER_REPAIR' ? underRepairPool : missingPool;
-    if (pool > 0) setQuantity(String(pool));
+    setQuantity(pool > 0 ? String(pool) : '0');
+    if (actionType === 'MOVE_TO_REPAIR' && type !== 'DAMAGED') {
+      setActionType('RESTORE_TO_AVAILABLE');
+      setRemarks(getDefaultRemarks('RESTORE_TO_AVAILABLE', type));
+    } else {
+      setRemarks(getDefaultRemarks(actionType, type));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -64,7 +103,7 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
       toast.error('Please enter a valid quantity greater than 0');
       return;
     }
-    if (maxAvailable > 0 && numQty > maxAvailable) {
+    if (numQty > maxAvailable) {
       toast.error(`Quantity cannot exceed available pool (${maxAvailable} Nos)`);
       return;
     }
@@ -97,8 +136,8 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-xl max-w-xl w-full border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-4">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-white">
           <div className="flex items-center space-x-2">
@@ -107,7 +146,7 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
             </div>
             <div>
               <h3 className="font-semibold text-sm text-slate-900">
-                Bent & Damaged Material Adjustment
+                Centralized Balance Stock Adjustment
               </h3>
               <p className="text-[11px] text-slate-500 font-mono">
                 {material.code} &bull; {material.name} {material.size ? `(${material.size})` : ''}
@@ -124,79 +163,139 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* Current Quarantine Metrics */}
-          <div className="grid grid-cols-3 gap-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200/80 text-xs">
+          {/* Current Stock Metrics */}
+          <div className="grid grid-cols-4 gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200/80 text-xs">
+            <div>
+              <span className="text-[10px] uppercase font-semibold text-emerald-700 block">
+                Available
+              </span>
+              <span className="text-base font-bold text-emerald-800 font-mono">
+                {availablePool} <span className="text-[10px] font-normal text-slate-500">Nos</span>
+              </span>
+            </div>
             <div>
               <span className="text-[10px] uppercase font-semibold text-slate-500 block">
                 Bent / Damaged
               </span>
               <span className="text-base font-bold text-amber-800 font-mono">
-                {damagedPool} <span className="text-[11px] font-normal text-slate-500">Nos</span>
+                {damagedPool} <span className="text-[10px] font-normal text-slate-500">Nos</span>
               </span>
             </div>
             <div>
               <span className="text-[10px] uppercase font-semibold text-slate-500 block">
                 Under Repair
               </span>
-              <span className="text-base font-bold text-slate-800 font-mono">
-                {underRepairPool} <span className="text-[11px] font-normal text-slate-500">Nos</span>
+              <span className="text-base font-bold text-blue-700 font-mono">
+                {underRepairPool} <span className="text-[10px] font-normal text-slate-500">Nos</span>
               </span>
             </div>
             <div>
               <span className="text-[10px] uppercase font-semibold text-slate-500 block">
-                Missing / Loss
+                Missing / Balance
               </span>
               <span className="text-base font-bold text-rose-700 font-mono">
-                {missingPool} <span className="text-[11px] font-normal text-slate-500">Nos</span>
+                {missingPool} <span className="text-[10px] font-normal text-slate-500">Nos</span>
               </span>
             </div>
           </div>
+
+          {/* Linked Client / Deal / DC / Inward Sources */}
+          {sources.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 text-[11px]">
+              <div className="font-semibold text-slate-700 mb-1.5">Linked Client / Inward Sources</div>
+              <div className="space-y-1 max-h-24 overflow-y-auto">
+                {sources.map((src, i) => (
+                  <div
+                    key={`${src.inwardChallanId}-${i}`}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-white px-2 py-1 rounded border border-slate-200/80"
+                  >
+                    <div className="text-slate-700">
+                      <span className="font-semibold text-slate-900">{src.customerName}</span>
+                      <span className="text-slate-400"> &bull; </span>
+                      <span className="font-mono">{src.dealNumber}</span>
+                      <span className="text-slate-400"> &bull; </span>
+                      <span className="font-mono text-slate-600">{src.inwardChallanNumber}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                      {src.damagedQty > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          {src.damagedQty} Dmg
+                        </span>
+                      )}
+                      {src.missingQty > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                          {src.missingQty} Bal
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Action Mode Selection */}
           <div>
             <label className="crm-label font-medium text-slate-800 mb-1.5 block">
               Choose Resolution Action
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setActionType('RESTORE_TO_AVAILABLE');
-                  setRemarks('Repaired / straightened bent scaffolding and added back to main stock.');
-                }}
-                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                onClick={() => handleSelectAction('RESTORE_TO_AVAILABLE')}
+                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
                   actionType === 'RESTORE_TO_AVAILABLE'
-                    ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600'
+                    ? 'border-emerald-600 bg-emerald-50/50 ring-1 ring-emerald-600'
                     : 'border-slate-200 hover:border-slate-300 bg-white'
                 }`}
               >
-                <div className="flex items-center space-x-1.5 text-emerald-800 font-semibold text-xs mb-0.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Fix & Restore to Stock</span>
+                <div className="flex items-center space-x-1 text-emerald-800 font-semibold text-[11px] mb-0.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Restore to Stock</span>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-tight">
-                  Straighten bent pipe or replace bolt; returns items to Available inventory.
+                <p className="text-[10px] text-slate-500 leading-tight">
+                  {sourceType === 'MISSING_LOSS'
+                    ? 'Client returned / found missing stock; add back to Available.'
+                    : 'Repaired / straightened; return to Available stock.'}
                 </p>
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setActionType('SCRAP_TOTAL_LOSS');
-                  setRemarks('Scrapped damaged material as total loss; unrepairable deformation.');
-                }}
-                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
-                  actionType === 'SCRAP_TOTAL_LOSS'
-                    ? 'border-rose-600 bg-rose-50/40 ring-1 ring-rose-600'
+                disabled={damagedPool === 0}
+                onClick={() => handleSelectAction('MOVE_TO_REPAIR')}
+                className={`p-2.5 rounded-lg border text-left transition-all ${
+                  damagedPool === 0 ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                } ${
+                  actionType === 'MOVE_TO_REPAIR'
+                    ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600'
                     : 'border-slate-200 hover:border-slate-300 bg-white'
                 }`}
               >
-                <div className="flex items-center space-x-1.5 text-rose-800 font-semibold text-xs mb-0.5">
-                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Scrap / Total Loss</span>
+                <div className="flex items-center space-x-1 text-blue-800 font-semibold text-[11px] mb-0.5">
+                  <Hammer className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span>Move to Repair</span>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-tight">
-                  Permanent loss or irrecoverable damage; deducts from damaged stock.
+                <p className="text-[10px] text-slate-500 leading-tight">
+                  Move bent items into Under Repair pool while servicing.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectAction('SCRAP_TOTAL_LOSS')}
+                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                  actionType === 'SCRAP_TOTAL_LOSS'
+                    ? 'border-rose-600 bg-rose-50/50 ring-1 ring-rose-600'
+                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                }`}
+              >
+                <div className="flex items-center space-x-1 text-rose-800 font-semibold text-[11px] mb-0.5">
+                  <Trash2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <span>Scrap / Write-off</span>
+                </div>
+                <p className="text-[10px] text-slate-500 leading-tight">
+                  Permanent loss or unrepairable damage; deduct from pool.
                 </p>
               </button>
             </div>
@@ -206,7 +305,12 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="crm-label font-medium text-slate-800">
-                Quantity to {actionType === 'RESTORE_TO_AVAILABLE' ? 'Restore' : 'Scrap'}
+                Quantity to{' '}
+                {actionType === 'RESTORE_TO_AVAILABLE'
+                  ? 'Restore'
+                  : actionType === 'MOVE_TO_REPAIR'
+                  ? 'Move to Repair'
+                  : 'Write-off'}
               </label>
               <div className="flex items-center space-x-2">
                 <input
@@ -238,21 +342,21 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
                 onChange={(e) => handleSelectSourceType(e.target.value as any)}
                 className="crm-control bg-white font-medium"
               >
-                <option value="DAMAGED">Damaged / Bent Pool ({damagedPool} Nos)</option>
+                <option value="DAMAGED">Bent / Damaged Pool ({damagedPool} Nos)</option>
                 <option value="UNDER_REPAIR">Under Repair Pool ({underRepairPool} Nos)</option>
-                <option value="MISSING_LOSS">Missing / Total Loss Pool ({missingPool} Nos)</option>
+                <option value="MISSING_LOSS">Missing / Balance Pool ({missingPool} Nos)</option>
               </select>
             </div>
           </div>
 
           {/* Remarks */}
           <div>
-            <label className="crm-label font-medium text-slate-800">Inspection & Repair Notes</label>
+            <label className="crm-label font-medium text-slate-800">Inspection &amp; Adjustment Notes</label>
             <textarea
               rows={2}
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
-              placeholder="e.g. Straightened bend with hydraulic press, checked welding seam, sound."
+              placeholder="Reason for restoring, repairing, or writing off this stock..."
               className="crm-control bg-white text-xs"
               required
             />
@@ -273,11 +377,15 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
               className={`px-4 py-1.5 text-xs font-medium rounded-md text-white transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 ${
                 actionType === 'RESTORE_TO_AVAILABLE'
                   ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : actionType === 'MOVE_TO_REPAIR'
+                  ? 'bg-blue-600 hover:bg-blue-700'
                   : 'bg-rose-600 hover:bg-rose-700'
               }`}
             >
               {actionType === 'RESTORE_TO_AVAILABLE' ? (
                 <RotateCcw className="w-3.5 h-3.5" />
+              ) : actionType === 'MOVE_TO_REPAIR' ? (
+                <Hammer className="w-3.5 h-3.5" />
               ) : (
                 <Trash2 className="w-3.5 h-3.5" />
               )}
@@ -286,6 +394,8 @@ export const QuarantineStockAdjustmentModal: React.FC<QuarantineStockAdjustmentM
                   ? 'Saving...'
                   : actionType === 'RESTORE_TO_AVAILABLE'
                   ? 'Restore into Available Stock'
+                  : actionType === 'MOVE_TO_REPAIR'
+                  ? 'Move to Under Repair'
                   : 'Confirm Scrap Write-off'}
               </span>
             </button>

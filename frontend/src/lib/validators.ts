@@ -75,11 +75,20 @@ export function isValidPincode(value: string | null | undefined, required = fals
   return PINCODE_PATTERN.test(clean);
 }
 
+/** Strip spaces/dashes/country code (+91 or leading 0) and keep up to 10 digits */
+export function sanitizeMobileInput(value: string | null | undefined): string {
+  let digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  return digits.slice(0, 10);
+}
+
 /** Validate 10-digit Indian mobile number */
 export function isValidMobile(value: string | null | undefined, required = false): boolean {
-  const clean = String(value ?? '').trim().replace(/\D/g, '');
-  // If starts with 91 and 12 digits, strip country code
-  const num = clean.length === 12 && clean.startsWith('91') ? clean.slice(2) : clean;
+  const num = sanitizeMobileInput(value);
   if (!num) return !required;
   return MOBILE_10_PATTERN.test(num) || /^\d{10}$/.test(num);
 }

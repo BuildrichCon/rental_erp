@@ -143,10 +143,49 @@ export const InwardChallansPage: React.FC = () => {
     }, 0);
   }, [ongoingDeals]);
 
-  // Total damaged/bent in yard stock
+  // Total centralized actionable balance stock (bent/damaged + under repair + missing/balance)
   const totalBentDamagedYard = useMemo(() => {
-    return quarantineBalances.reduce((sum, b) => sum + (b.damagedQty || 0) + (b.underRepairQty || 0), 0);
+    return quarantineBalances.reduce(
+      (sum, b) => sum + (b.damagedQty || 0) + (b.underRepairQty || 0) + (b.missingQty || 0),
+      0
+    );
   }, [quarantineBalances]);
+
+  const quarantineTotals = useMemo(() => {
+    return quarantineBalances.reduce(
+      (acc, b) => {
+        acc.damaged += b.damagedQty || 0;
+        acc.underRepair += b.underRepairQty || 0;
+        acc.missing += b.missingQty || 0;
+        return acc;
+      },
+      { damaged: 0, underRepair: 0, missing: 0 }
+    );
+  }, [quarantineBalances]);
+
+  const [balanceFilter, setBalanceFilter] = useState<'ALL' | 'DAMAGED' | 'REPAIR' | 'MISSING'>('ALL');
+  const [balanceSearch, setBalanceSearch] = useState('');
+
+  const filteredQuarantineBalances = useMemo(() => {
+    const q = balanceSearch.toLowerCase().trim();
+    return quarantineBalances.filter((b) => {
+      if (balanceFilter === 'DAMAGED' && !(b.damagedQty > 0)) return false;
+      if (balanceFilter === 'REPAIR' && !(b.underRepairQty > 0)) return false;
+      if (balanceFilter === 'MISSING' && !(b.missingQty > 0)) return false;
+      if (!q) return true;
+      const sourcesText = (b.sources || [])
+        .map((s: any) => `${s.customerName} ${s.dealNumber} ${s.inwardChallanNumber} ${s.dcRef}`)
+        .join(' ')
+        .toLowerCase();
+      return (
+        b.material?.code?.toLowerCase().includes(q) ||
+        b.material?.name?.toLowerCase().includes(q) ||
+        sourcesText.includes(q)
+      );
+    });
+  }, [quarantineBalances, balanceFilter, balanceSearch]);
+
+  const quarantinePagination = useClientPagination(filteredQuarantineBalances, 10);
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8">
@@ -216,7 +255,7 @@ export const InwardChallansPage: React.FC = () => {
           }`}
         >
           <Wrench className="w-3.5 h-3.5 text-amber-600" />
-          <span>Bent, damaged & loss adjustment ({totalBentDamagedYard} Nos)</span>
+          <span>Centralized balance stock ({totalBentDamagedYard} Nos)</span>
         </button>
       </div>
 
@@ -282,7 +321,7 @@ export const InwardChallansPage: React.FC = () => {
               {totalBentDamagedYard} <span className="text-xs font-normal text-slate-500">Nos</span>
             </div>
             <div className="text-[11px] text-slate-500">
-              Ready for repair / scrap
+              {quarantineTotals.damaged} Dmg &bull; {quarantineTotals.underRepair} Repr &bull; {quarantineTotals.missing} Bal
             </div>
           </div>
           <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200">
@@ -549,79 +588,158 @@ export const InwardChallansPage: React.FC = () => {
 
           {/* Quarantine Items Table */}
           <div className="crm-card overflow-hidden">
-            <div className="p-3.5 border-b border-slate-200 bg-white flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-900">
-                Bent & Damaged Yard Material Balances
-              </span>
-              <span className="text-[11px] text-slate-500">
-                {quarantineBalances.length} materials requiring servicing
-              </span>
+            <div className="p-3.5 border-b border-slate-200 bg-white flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div>
+                <span className="text-xs font-semibold text-slate-900">
+                  Centralized Balance Stock &amp; Yard Adjustment
+                </span>
+                <span className="ml-2 text-[11px] text-slate-500">
+                  ({filteredQuarantineBalances.length} materials &bull; {totalBentDamagedYard} Nos total)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={balanceSearch}
+                  onChange={(e) => setBalanceSearch(e.target.value)}
+                  placeholder="Search material, client, deal, IC..."
+                  className="px-2.5 py-1 text-xs rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-slate-400"
+                />
+                <div className="flex items-center gap-1 text-[11px]">
+                  {[
+                    { key: 'ALL', label: `All (${quarantineBalances.length})` },
+                    { key: 'DAMAGED', label: `Damaged (${quarantineTotals.damaged})` },
+                    { key: 'REPAIR', label: `Repair (${quarantineTotals.underRepair})` },
+                    { key: 'MISSING', label: `Missing/Bal (${quarantineTotals.missing})` },
+                  ].map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setBalanceFilter(tab.key as any)}
+                      className={`px-2 py-1 rounded font-medium cursor-pointer transition-colors ${
+                        balanceFilter === tab.key
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
-                <tr>
-                  <th className="py-3 px-4">Material code</th>
-                  <th className="py-3 px-4">Material description</th>
-                  <th className="py-3 px-4">Bent / damaged in yard</th>
-                  <th className="py-3 px-4">Under repair</th>
-                  <th className="py-3 px-4">Balance stock count</th>
-                  <th className="py-3 px-4 text-right">Adjustment action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {quarantineBalances.map((bal) => (
-                  <tr key={bal.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-4 font-mono font-semibold text-slate-900">
-                      {bal.material?.code}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900">{bal.material?.name}</div>
-                      {bal.material?.size && (
-                        <div className="text-[11px] text-slate-400 font-mono">{bal.material.size}</div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-amber-800 tabular-nums">
-                      {bal.damagedQty} Nos
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-700 tabular-nums">
-                      {bal.underRepairQty || 0} Nos
-                    </td>
-                    <td className="py-3 px-4 font-mono text-rose-700 tabular-nums">
-                      {bal.missingQty || 0} Nos
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuarantineModalMaterial({
-                            id: bal.materialId,
-                            materialId: bal.materialId,
-                            name: bal.material?.name,
-                            code: bal.material?.code,
-                            size: bal.material?.size,
-                            damagedQty: bal.damagedQty,
-                            underRepairQty: bal.underRepairQty || 0,
-                            missingQty: bal.missingQty || 0,
-                          })
-                        }
-                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer shadow-2xs"
-                      >
-                        <Wrench className="w-3.5 h-3.5" />
-                        <span>Fix & adjust stock</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {quarantineBalances.length === 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[920px]">
+                <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-400">
-                      Zero bent or damaged stock in yard inventory. All returned material is in sound condition!
-                    </td>
+                    <th className="py-3 px-4">Material</th>
+                    <th className="py-3 px-3 text-right">Available</th>
+                    <th className="py-3 px-3 text-right">Bent / Dmg</th>
+                    <th className="py-3 px-3 text-right">Under Repair</th>
+                    <th className="py-3 px-3 text-right">Missing / Bal</th>
+                    <th className="py-3 px-3 text-right">Total Actionable</th>
+                    <th className="py-3 px-3">Linked Client / Deal / IC</th>
+                    <th className="py-3 px-4 text-right">Adjustment</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {quarantinePagination.paginatedItems.map((bal) => {
+                    const totalActionable = (bal.damagedQty || 0) + (bal.underRepairQty || 0) + (bal.missingQty || 0);
+                    return (
+                      <tr key={bal.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                        <td className="py-3 px-4">
+                          <div className="font-mono text-[10px] font-bold text-slate-500">{bal.material?.code}</div>
+                          <div className="font-medium text-slate-900">{bal.material?.name}</div>
+                          {bal.material?.size && (
+                            <div className="text-[10px] text-slate-400 font-mono">{bal.material.size}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-emerald-700 tabular-nums">
+                          {bal.availableQty || 0} Nos
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-bold text-amber-800 tabular-nums">
+                          {bal.damagedQty || 0} Nos
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-blue-700 tabular-nums">
+                          {bal.underRepairQty || 0} Nos
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-bold text-rose-700 tabular-nums">
+                          {bal.missingQty || 0} Nos
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">
+                          {totalActionable} Nos
+                        </td>
+                        <td className="py-3 px-3 max-w-[260px]">
+                          {(bal.sources || []).length > 0 ? (
+                            <div className="space-y-1">
+                              {bal.sources.slice(0, 3).map((src: any, idx: number) => (
+                                <div key={`${src.inwardChallanId}-${idx}`} className="text-[10px] leading-tight">
+                                  <span className="font-semibold text-slate-800">{src.customerName}</span>
+                                  <span className="text-slate-400"> • </span>
+                                  <span className="font-mono text-slate-600">{src.dealNumber}</span>
+                                  <span className="text-slate-400"> • </span>
+                                  <span className="font-mono text-slate-500">{src.inwardChallanNumber}</span>
+                                  <span className="ml-1 font-mono font-semibold text-rose-700">
+                                    ({[
+                                      src.damagedQty > 0 ? `${src.damagedQty}D` : '',
+                                      src.missingQty > 0 ? `${src.missingQty}B` : '',
+                                    ].filter(Boolean).join('/')})
+                                  </span>
+                                </div>
+                              ))}
+                              {bal.sources.length > 3 && (
+                                <div className="text-[10px] text-slate-400">+{bal.sources.length - 3} more</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQuarantineModalMaterial({
+                                id: bal.materialId,
+                                materialId: bal.materialId,
+                                name: bal.material?.name,
+                                code: bal.material?.code,
+                                size: bal.material?.size,
+                                availableQty: bal.availableQty || 0,
+                                damagedQty: bal.damagedQty || 0,
+                                underRepairQty: bal.underRepairQty || 0,
+                                missingQty: bal.missingQty || 0,
+                                sources: bal.sources || [],
+                              })
+                            }
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer shadow-2xs"
+                          >
+                            <Wrench className="w-3.5 h-3.5" />
+                            <span>Fix &amp; adjust stock</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredQuarantineBalances.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-slate-400">
+                        Zero bent, damaged, or balance stock matching your filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={quarantinePagination.page}
+              limit={quarantinePagination.limit}
+              total={quarantinePagination.total}
+              totalPages={quarantinePagination.totalPages}
+              onPageChange={quarantinePagination.setPage}
+              onLimitChange={quarantinePagination.setLimit}
+            />
           </div>
 
           {/* Recent Inward Damage Assessments */}

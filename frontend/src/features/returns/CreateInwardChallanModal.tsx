@@ -7,6 +7,7 @@ import {
   isValidMobile,
   VEHICLE_ERROR_MESSAGE,
   MOBILE_ERROR_MESSAGE,
+  sanitizeMobileInput,
 } from '../../lib/validators';
 import {
   X,
@@ -386,9 +387,17 @@ export const CreateInwardChallanModal: React.FC<CreateInwardChallanModalProps> =
             <div>
               <label className="crm-label">Driver Mobile No *</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
                 value={driverPhone}
-                onChange={(e) => setDriverPhone(e.target.value)}
+                onChange={(e) => setDriverPhone(sanitizeMobileInput(e.target.value))}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData('text');
+                  if (pasted) {
+                    e.preventDefault();
+                    setDriverPhone(sanitizeMobileInput(pasted));
+                  }
+                }}
                 placeholder="9876543210"
                 className={`crm-control font-mono ${errors.driverPhone ? 'crm-control-error' : ''}`}
               />

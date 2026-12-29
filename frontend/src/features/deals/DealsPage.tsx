@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import { resolveConsignee } from '../../lib/consignee';
 import { PaginationBar } from '../../components/PaginationBar';
+import { TableSkeletonRows } from '../../components/Skeleton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   ConsigneeFieldsForm,
@@ -195,8 +196,8 @@ export const DealsPage: React.FC = () => {
     // If deal has been sent to accounts
     if (d.isSentToAccounts) {
       return (
-        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
-          <CreditCard className="w-3 h-3 text-slate-500" />
+        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+          <CreditCard className="w-3 h-3 text-slate-500 shrink-0" />
           <span>In Accounts</span>
         </span>
       );
@@ -211,33 +212,33 @@ export const DealsPage: React.FC = () => {
       const isAwaitingDeposit = Number(d.securityDeposit) > 0 && !d.isAdvanceVerified;
       if (isAwaitingDeposit) {
         return (
-          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200" title="Awaiting Accounts verification of security deposit">
-            <Lock className="w-3 h-3 text-amber-600" />
+          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap" title="Awaiting Accounts verification of security deposit">
+            <Lock className="w-3 h-3 text-amber-600 shrink-0" />
             <span>Awaiting Deposit</span>
           </span>
         );
       }
       return (
-        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-900 text-white" title="Deal confirmed & forwarded to Store for material dispatch">
-          <Truck className="w-3 h-3 text-slate-300" />
-          <span>In Store (Dispatch)</span>
+        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-slate-900 text-white whitespace-nowrap" title="Deal confirmed & forwarded to Store for material dispatch">
+          <Truck className="w-3 h-3 text-slate-300 shrink-0" />
+          <span>In Store</span>
         </span>
       );
     }
 
     switch (d.status) {
       case 'DRAFT':
-        return <span className="crm-tag crm-tag--muted">Draft</span>;
+        return <span className="crm-tag crm-tag--muted whitespace-nowrap">Draft</span>;
       case 'ACTIVE_RENTAL':
-        return <span className="crm-tag crm-tag--ok">Active Rental</span>;
+        return <span className="crm-tag crm-tag--ok whitespace-nowrap">Active</span>;
       case 'PARTIALLY_DISPATCHED':
-        return <span className="crm-tag crm-tag--accent">Partial Dispatch</span>;
+        return <span className="crm-tag crm-tag--accent whitespace-nowrap">Partial</span>;
       case 'SETTLED':
-        return <span className="crm-tag crm-tag--muted">Settled</span>;
+        return <span className="crm-tag crm-tag--muted whitespace-nowrap">Settled</span>;
       case 'RETURNED_PENDING_SETTLEMENT':
-        return <span className="crm-tag crm-tag--warn">Returned / Settling</span>;
+        return <span className="crm-tag crm-tag--warn whitespace-nowrap">Settling</span>;
       default:
-        return <span className="crm-tag crm-tag--warn">{d.status}</span>;
+        return <span className="crm-tag crm-tag--warn whitespace-nowrap">{d.status}</span>;
     }
   };
 
@@ -324,96 +325,98 @@ export const DealsPage: React.FC = () => {
       {/* Deals Table */}
       <div className="crm-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[800px] border-collapse">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider">
-                <th className="py-2.5 px-4">Deal Number</th>
-                <th className="py-2.5 px-4">Originating Lead</th>
-                <th className="py-2.5 px-4">Customer</th>
-                <th className="py-2.5 px-4">Site Location</th>
-                <th className="py-2.5 px-4">Materials Requested</th>
-                <th className="py-2.5 px-4">KYC Documents</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4 text-right">Actions</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[10px] tracking-wider whitespace-nowrap">
+                <th className="py-2.5 px-3">Deal &amp; Lead</th>
+                <th className="py-2.5 px-3">Customer &amp; Site</th>
+                <th className="py-2.5 px-3">Materials</th>
+                <th className="py-2.5 px-2.5 text-center">KYC</th>
+                <th className="py-2.5 px-2.5 text-center">Status</th>
+                <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-10 text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-900" />
-                    Loading deals...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={6} cols={6} />
               ) : filteredDeals.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
+                  <td colSpan={6} className="text-center py-12 text-slate-400">
                     <Building2 className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                     No rental deals found matching filters.
                   </td>
                 </tr>
               ) : (
-                dealsPagination.paginatedItems.map((d) => (
-                  <tr key={d.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="font-mono font-medium text-slate-900">{d.dealNumber}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
+                dealsPagination.paginatedItems.map((d) => {
+                  const materialsFullText =
+                    d.items?.map((i: any) => `${i.material?.name || 'Item'} (${i.requestedQty})`).join(', ') || '';
+                  return (
+                  <tr key={d.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-semibold text-slate-900 text-[11px]">{d.dealNumber}</span>
+                        {d.originatingLead ? (
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                            {d.originatingLead.leadNumber}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Direct</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                         {new Date(d.rentalStartDate).toLocaleDateString('en-GB')}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
-                      {d.originatingLead ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                          {d.originatingLead.leadNumber}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Direct</span>
-                      )}
+                    <td className="py-2.5 px-3 max-w-[230px]">
+                      <div className="font-semibold text-slate-900 truncate" title={d.customer?.legalName}>
+                        {d.customer?.legalName}
+                      </div>
+                      <div className="text-[10.5px] text-slate-500 truncate mt-0.5" title={d.siteAddress}>
+                        {d.siteAddress}
+                      </div>
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{d.customer?.legalName}</td>
-                    <td className="py-3 px-4 text-slate-500 truncate max-w-xs">{d.siteAddress}</td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-mono font-medium text-slate-900">{d.items?.length || 0} items</span>
+                    <td className="py-2.5 px-3 max-w-[190px]">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="font-mono font-semibold text-slate-900 text-[11px]">{d.items?.length || 0} items</span>
                         {d.isStockAvailable ? (
-                          <span className="crm-tag crm-tag--ok">Ready</span>
+                          <span className="crm-tag crm-tag--ok whitespace-nowrap text-[10px] py-0 px-1.5">Ready</span>
                         ) : (
-                          <span className="crm-tag crm-tag--warn">Shortage</span>
+                          <span className="crm-tag crm-tag--warn whitespace-nowrap text-[10px] py-0 px-1.5">Shortage</span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-xs mt-0.5">
-                        {d.items?.slice(0, 2).map((i: any) => `${i.material?.name || 'Item'} (${i.requestedQty})`).join(', ')}
-                        {d.items?.length > 2 ? '...' : ''}
+                      <div className="text-[10.5px] text-slate-500 truncate mt-0.5" title={materialsFullText}>
+                        {materialsFullText}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
                       {d.isDocsVerified ? (
-                        <span className="crm-tag crm-tag--ok">Verified</span>
+                        <span className="crm-tag crm-tag--ok whitespace-nowrap text-[10.5px]">Verified</span>
                       ) : (
                         <button
                           onClick={() => navigate('/customers')}
-                          className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors cursor-pointer"
+                          className="crm-tag crm-tag--warn hover:bg-amber-100 transition-colors cursor-pointer whitespace-nowrap text-[10.5px]"
                           title="Click to verify mandatory customer documents"
                         >
                           Pending ({d.missingDocs?.length || 0})
                         </button>
                       )}
                     </td>
-                    <td className="py-3 px-4">{statusBadge(d)}</td>
-                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 text-center whitespace-nowrap">{statusBadge(d)}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
                       <button
                         onClick={() => openDeal(d.id)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                        className="px-2 py-1 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Inspect
                       </button>
                       {isAccountsUser && !d.isAdvanceVerified && Number(d.securityDeposit) > 0 && (
                         <button
                           onClick={() => setVerifyAdvanceDeal(d)}
-                          className="px-2 py-1 text-xs font-bold rounded-lg bg-amber-500 text-white hover:bg-amber-600 shadow-sm transition-colors"
+                          className="px-2 py-1 text-[11px] font-semibold rounded-md bg-amber-500 text-white hover:bg-amber-600 transition-colors cursor-pointer whitespace-nowrap"
                           title="SOP Step 8: Record & verify security deposit payment"
                         >
-                          Verify Advance
+                          Verify
                         </button>
                       )}
                       {d.status === 'DRAFT' && (
@@ -422,7 +425,7 @@ export const DealsPage: React.FC = () => {
                             setConfirmingDeal(d);
                             setShowConfirmModal(true);
                           }}
-                          className={`inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg text-white shadow-sm transition-all ${
+                          className={`inline-flex items-center space-x-1 px-2 py-1 text-[11px] font-semibold rounded-md text-white transition-all whitespace-nowrap ${
                             d.isDocsVerified
                               ? 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer'
                               : 'bg-slate-300 text-slate-500 cursor-not-allowed'
@@ -433,8 +436,8 @@ export const DealsPage: React.FC = () => {
                               : `Approval Blocked: Missing ${(d.missingDocs || []).join(', ')}`
                           }
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Confirm Deal</span>
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Confirm</span>
                         </button>
                       )}
                       {/* Forwarded to Store Action: Process Dispatch */}
@@ -448,50 +451,48 @@ export const DealsPage: React.FC = () => {
                               setDispatchDealId(d.id);
                               setShowDispatchModal(true);
                             }}
-                            className="inline-flex items-center space-x-1 px-3 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer animate-pulse hover:animate-none"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer whitespace-nowrap"
                             title="Store Department: Open Delivery Challan dispatch form to release scaffolding material"
                           >
-                            <Truck className="w-3.5 h-3.5" />
-                            <span>Process Dispatch (Store)</span>
+                            <Truck className="w-3 h-3" />
+                            <span>Dispatch</span>
                           </button>
                         )}
                       {d.isSentToAccounts ? (
                         isAccountsUser ? (
-                          <div className="inline-flex items-center space-x-1.5">
-                            {!d.isCommercialsReviewed ? (
-                              <button
-                                onClick={() => handleOpenCommercialReview(d.id)}
-                                className="inline-flex items-center space-x-1 px-3 py-1 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all cursor-pointer animate-pulse hover:animate-none"
-                                title="Accounts Action: Review and confirm rental pricing, start date, and billing frequency before invoicing"
+                          !d.isCommercialsReviewed ? (
+                            <button
+                              onClick={() => handleOpenCommercialReview(d.id)}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer whitespace-nowrap"
+                              title="Accounts Action: Review and confirm rental pricing, start date, and billing frequency before invoicing"
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              <span>Review</span>
+                            </button>
+                          ) : (
+                            <>
+                              <span
+                                className="crm-tag crm-tag--ok cursor-default whitespace-nowrap text-[10.5px]"
+                                title={`Locked: Commercial terms confirmed on ${
+                                  d.commercialsReviewedAt ? new Date(d.commercialsReviewedAt).toLocaleDateString('en-GB') : ''
+                                } & forwarded to invoice generation.`}
                               >
-                                <CreditCard className="w-3.5 h-3.5" />
-                                <span>Review Commercials</span>
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Locked</span>
+                              </span>
+                              <button
+                                onClick={() => navigate('/invoices')}
+                                className="inline-flex items-center space-x-0.5 px-2 py-1 text-[11px] font-semibold rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer whitespace-nowrap"
+                                title="Commercial terms confirmed. Open Billing & Invoices to view or generate monthly invoice"
+                              >
+                                <span>Invoices</span>
+                                <ArrowRight className="w-3 h-3" />
                               </button>
-                            ) : (
-                              <>
-                                <span
-                                  className="crm-tag crm-tag--ok cursor-default"
-                                  title={`Locked: Commercial terms confirmed on ${
-                                    d.commercialsReviewedAt ? new Date(d.commercialsReviewedAt).toLocaleDateString('en-GB') : ''
-                                  } & forwarded to invoice generation.`}
-                                >
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  <span>Terms Confirmed</span>
-                                </span>
-                                <button
-                                  onClick={() => navigate('/invoices')}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
-                                  title="Commercial terms confirmed. Open Billing & Invoices to view or generate monthly invoice"
-                                >
-                                  <span>Invoices</span>
-                                  <ArrowRight className="w-3 h-3" />
-                                </button>
-                              </>
-                            )}
-                          </div>
+                            </>
+                          )
                         ) : (
                           <span
-                            className="crm-tag crm-tag--accent"
+                            className="crm-tag crm-tag--accent whitespace-nowrap text-[10.5px]"
                             title={
                               d.sentToAccountsAt
                                 ? `Sent to Accounts on ${new Date(d.sentToAccountsAt).toLocaleString('en-GB')}`
@@ -512,7 +513,7 @@ export const DealsPage: React.FC = () => {
                           const targetChallan = d.deliveryChallans?.find((c: any) => c.ackStatus !== 'STAMPED_COPY_RECEIVED') || d.deliveryChallans?.[0];
 
                           return (
-                            <div className="inline-flex items-center space-x-1.5">
+                            <>
                               {hasDC && !isAllStamped && (
                                 <button
                                   onClick={() => {
@@ -526,22 +527,22 @@ export const DealsPage: React.FC = () => {
                                     );
                                     setShowStampedModal(true);
                                   }}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-colors shadow-xs cursor-pointer"
+                                  className="inline-flex items-center space-x-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-colors cursor-pointer whitespace-nowrap"
                                   title="Upload customer signed & stamped Delivery Challan copy (compulsory before sending to Accounts)"
                                 >
-                                  <FileCheck className="w-3.5 h-3.5 text-amber-600" />
-                                  <span>Upload Stamped DC</span>
+                                  <FileCheck className="w-3 h-3 text-amber-600" />
+                                  <span>Stamp DC</span>
                                 </button>
                               )}
 
                               {isAllStamped ? (
                                 <button
                                   onClick={() => handleSendDealToAccounts(d.id, d.dealNumber)}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer"
+                                  className="inline-flex items-center space-x-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition-all cursor-pointer whitespace-nowrap"
                                   title="Storekeeper: Handover deal & verified dispatches to Accounts Department for monthly billing"
                                 >
-                                  <Send className="w-3.5 h-3.5" />
-                                  <span>Send to Accounts</span>
+                                  <Send className="w-3 h-3" />
+                                  <span>Send</span>
                                 </button>
                               ) : (
                                 <button
@@ -557,20 +558,22 @@ export const DealsPage: React.FC = () => {
                                       setShowStampedModal(true);
                                     }
                                   }}
-                                  className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                                  className="inline-flex items-center space-x-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed whitespace-nowrap"
                                   title="Blocked: Must upload customer signed & stamped Delivery Challan copy before handover to Accounts"
                                 >
-                                  <Lock className="w-3.5 h-3.5" />
-                                  <span>Send to Accounts</span>
+                                  <Lock className="w-3 h-3" />
+                                  <span>Send</span>
                                 </button>
                               )}
-                            </div>
+                            </>
                           );
                         })()
                       )}
+                      </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

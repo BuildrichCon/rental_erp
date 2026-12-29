@@ -6,6 +6,7 @@ import { PaginationBar } from '../../components/PaginationBar';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   isValidMobile,
+  sanitizeMobileInput,
   isValidEmail,
   isValidGstin,
   isValidPan,
@@ -1103,9 +1104,16 @@ export const LeadsPage: React.FC = () => {
                     </label>
                     <input
                       type="tel"
-                      maxLength={10}
+                      inputMode="numeric"
                       value={formData.contactPhone}
-                      onChange={(e) => handleFieldChange('contactPhone', e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => handleFieldChange('contactPhone', sanitizeMobileInput(e.target.value))}
+                      onPaste={(e) => {
+                        const pasted = e.clipboardData.getData('text');
+                        if (pasted) {
+                          e.preventDefault();
+                          handleFieldChange('contactPhone', sanitizeMobileInput(pasted));
+                        }
+                      }}
                       onBlur={() => handleBlur('contactPhone')}
                       placeholder="e.g. 9876543210"
                       className={`crm-control font-mono ${formErrors.contactPhone ? 'crm-control-error' : ''}`}

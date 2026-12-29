@@ -52,6 +52,15 @@ materialsRouter.get('/', authenticate, async (req, res, next) => {
           balances: {
             include: { supplier: true },
           },
+          compositeComponents: {
+            include: {
+              componentMaterial: {
+                include: {
+                  balances: true,
+                },
+              },
+            },
+          },
         },
         orderBy: { [query.sortBy]: query.sortOrder },
         skip,
@@ -75,6 +84,31 @@ materialsRouter.get('/', authenticate, async (req, res, next) => {
         }
       }
 
+      const components = (m.compositeComponents || []).map((cc) => {
+        const cm = cc.componentMaterial;
+        const childOwnedAvail = (cm?.balances || [])
+          .filter((b) => b.ownership === MaterialOwnership.OWNED)
+          .reduce((s, b) => s + Number(b.availableQty || 0), 0);
+        return {
+          id: cc.id,
+          materialId: cc.componentMaterialId,
+          code: cm?.code || '',
+          name: cm?.name || 'Material',
+          size: cm?.size || null,
+          uom: cm?.uom || 'Nos',
+          quantity: cc.quantity,
+          availableQty: childOwnedAvail,
+          defaultMonthlyRate: Number(cm?.defaultMonthlyRate || 0),
+          defaultDailyRate: Number(cm?.defaultDailyRate || 0),
+          replacementCost: Number(cm?.replacementCost || 0),
+        };
+      });
+
+      const buildableQty =
+        m.isComposite && components.length > 0
+          ? Math.min(...components.map((c) => Math.floor(c.availableQty / Math.max(1, c.quantity))))
+          : null;
+
       return {
         id: m.id,
         code: m.code,
@@ -87,6 +121,9 @@ materialsRouter.get('/', authenticate, async (req, res, next) => {
         defaultMonthlyRate: m.defaultMonthlyRate,
         defaultDailyRate: m.defaultDailyRate,
         replacementCost: m.replacementCost,
+        isComposite: m.isComposite,
+        components,
+        buildableQty,
         ownedAvailable,
         ownedReserved,
         ownedRented,
@@ -513,6 +550,234 @@ materialsRouter.patch('/:id', authenticate, authorizeRoles(Role.ADMIN, Role.STOR
     next(error);
   }
 });
+
+const compositeComponentSchema = z.object({
+  materialId: z.string().uuid(),
+  quantity: z.coerce.number().int().positive(),
+});
+
+const compositeItemSchema = z.object({
+  code: z.string().trim().optional().or(z.literal('')),
+  name: z.string().trim().min(2, 'Composite item name is required'),
+  category: z.string().trim().default('Composite Set'),
+  size: z.string().trim().optional().nullable(),
+  specification: z.string().trim().optional().nullable(),
+  uom: z.string().trim().default('Set'),
+  hsnCode: z.string().trim().default('995457'),
+  defaultMonthlyRate: z.coerce.number().min(0),
+  defaultDailyRate: z.coerce.number().min(0),
+  replacementCost: z.coerce.number().min(0).default(0),
+  components: z.array(compositeComponentSchema).min(1, 'Select at least one component item'),
+});
+
+// POST /api/v1/materials/composite - Create a Composite Item (Kit / Set of multiple items)
+materialsRouter.post(
+  '/composite',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.STORE),
+  async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const data = compositeItemSchema.parse(req.body);
+
+      const seen = new Set<string>();
+      for (const c of data.components) {
+        if (seen.has(c.materialId)) {
+          throw new AppError('Duplicate component item selected. Combine quantities into a single row.', 400);
+        }
+        seen.add(c.materialId);
+      }
+
+      const childIds = data.components.map((c) => c.materialId);
+      const children = await prisma.material.findMany({
+        where: { id: { in: childIds }, companyId, isActive: true },
+      });
+      if (children.length !== childIds.length) {
+        throw new AppError('One or more selected component items were not found.', 400);
+      }
+      if (children.some((ch) => ch.isComposite)) {
+        throw new AppError('Nested composite items are not supported. Select individual materials.', 400);
+      }
+
+      // Generate code if blank (e.g. CMP-001)
+      let code = data.code?.trim().toUpperCase() || '';
+      if (!code) {
+        const count = await prisma.material.count({ where: { companyId, isComposite: true } });
+        let seq = count + 1;
+        while (true) {
+          const candidate = `CMP-${String(seq).padStart(3, '0')}`;
+          const exists = await prisma.material.findFirst({ where: { companyId, code: candidate }, select: { id: true } });
+          if (!exists) {
+            code = candidate;
+            break;
+          }
+          seq++;
+        }
+      } else {
+        const exists = await prisma.material.findFirst({ where: { companyId, code }, select: { id: true } });
+        if (exists) throw new AppError(`Material code "${code}" already exists.`, 409);
+      }
+
+      const created = await prisma.$transaction(async (tx) => {
+        const mat = await tx.material.create({
+          data: {
+            companyId,
+            code,
+            name: data.name,
+            category: data.category || 'Composite Set',
+            size: data.size || null,
+            specification: data.specification || null,
+            uom: data.uom || 'Set',
+            hsnCode: data.hsnCode || '995457',
+            defaultMonthlyRate: data.defaultMonthlyRate,
+            defaultDailyRate: data.defaultDailyRate,
+            replacementCost: data.replacementCost || 0,
+            isComposite: true,
+            compositeComponents: {
+              create: data.components.map((c) => ({
+                componentMaterialId: c.materialId,
+                quantity: c.quantity,
+              })),
+            },
+          },
+          include: {
+            compositeComponents: {
+              include: { componentMaterial: true },
+            },
+          },
+        });
+
+        let location = await tx.inventoryLocation.findFirst({ where: { companyId } });
+        if (!location) {
+          location = await tx.inventoryLocation.create({
+            data: { companyId, name: 'Main Yard', code: 'MAIN_YARD' },
+          });
+        }
+        await tx.stockBalance.create({
+          data: {
+            companyId,
+            locationId: location.id,
+            materialId: mat.id,
+            ownership: MaterialOwnership.OWNED,
+            availableQty: 0,
+          },
+        });
+
+        return mat;
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'MATERIAL',
+        entityId: created.id,
+        action: 'CREATE_COMPOSITE',
+        afterState: created,
+        reason: `Created composite item ${created.code} (${created.name}) with ${data.components.length} component(s)`,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Composite item "${created.name}" (${created.code}) created successfully!`,
+        material: created,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/materials/:id/composite - Update a Composite Item & its component list
+materialsRouter.patch(
+  '/:id/composite',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.STORE),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const companyId = req.user!.companyId;
+      const data = compositeItemSchema.parse(req.body);
+
+      const existing = await prisma.material.findFirst({
+        where: { id, companyId },
+        include: { compositeComponents: true },
+      });
+      if (!existing) throw new AppError('Composite material not found', 404);
+      if (!existing.isComposite) throw new AppError('Selected material is not a composite item', 400);
+
+      const seen = new Set<string>();
+      for (const c of data.components) {
+        if (c.materialId === id) {
+          throw new AppError('A composite item cannot contain itself.', 400);
+        }
+        if (seen.has(c.materialId)) {
+          throw new AppError('Duplicate component item selected. Combine quantities into a single row.', 400);
+        }
+        seen.add(c.materialId);
+      }
+
+      const childIds = data.components.map((c) => c.materialId);
+      const children = await prisma.material.findMany({
+        where: { id: { in: childIds }, companyId, isActive: true },
+      });
+      if (children.length !== childIds.length) {
+        throw new AppError('One or more selected component items were not found.', 400);
+      }
+      if (children.some((ch) => ch.isComposite)) {
+        throw new AppError('Nested composite items are not supported.', 400);
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.materialComponent.deleteMany({ where: { compositeMaterialId: id } });
+        return tx.material.update({
+          where: { id },
+          data: {
+            ...(data.code ? { code: data.code.toUpperCase() } : {}),
+            name: data.name,
+            category: data.category || 'Composite Set',
+            size: data.size || null,
+            specification: data.specification || null,
+            uom: data.uom || 'Set',
+            hsnCode: data.hsnCode || '995457',
+            defaultMonthlyRate: data.defaultMonthlyRate,
+            defaultDailyRate: data.defaultDailyRate,
+            replacementCost: data.replacementCost || 0,
+            compositeComponents: {
+              create: data.components.map((c) => ({
+                componentMaterialId: c.materialId,
+                quantity: c.quantity,
+              })),
+            },
+          },
+          include: {
+            compositeComponents: {
+              include: { componentMaterial: true },
+            },
+          },
+        });
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'MATERIAL',
+        entityId: id,
+        action: 'UPDATE_COMPOSITE',
+        beforeState: existing,
+        afterState: updated,
+        reason: `Updated composite item ${updated.code} (${updated.name})`,
+      });
+
+      return res.json({
+        success: true,
+        message: `Composite item "${updated.name}" updated successfully!`,
+        material: updated,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // DELETE /api/v1/materials/:id (Admin only)
 materialsRouter.delete('/:id', authenticate, authorizeRoles(Role.ADMIN), async (req, res, next) => {

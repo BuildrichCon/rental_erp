@@ -32,6 +32,7 @@ import {
   isValidMobile,
   isValidEmail,
   ERROR_MESSAGES,
+  sanitizeMobileInput,
 } from '../../lib/validators';
 
 interface SupplierBalance {
@@ -710,15 +711,22 @@ export const SuppliersPage: React.FC = () => {
                     type="text"
                     value={formData.phone}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      const val = sanitizeMobileInput(e.target.value);
                       setFormData({ ...formData, phone: val });
                       if (registerErrors.phone) setRegisterErrors({ ...registerErrors, phone: '' });
+                    }}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text');
+                      if (pasted) {
+                        e.preventDefault();
+                        setFormData({ ...formData, phone: sanitizeMobileInput(pasted) });
+                        if (registerErrors.phone) setRegisterErrors({ ...registerErrors, phone: '' });
+                      }
                     }}
                     className={`crm-control font-mono ${
                       registerErrors.phone ? 'crm-control-error' : ''
                     }`}
                     placeholder="10-digit mobile"
-                    maxLength={10}
                   />
                   {registerErrors.phone && <div className="crm-err">{registerErrors.phone}</div>}
                 </div>

@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PaginationBar } from '../../components/PaginationBar';
+import { TableSkeletonRows } from '../../components/Skeleton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import { ShortfallBillingModal } from '../customers/ShortfallBillingModal';
 import { CustomerAccountModal } from '../customers/CustomerAccountModal';
@@ -348,11 +349,7 @@ export const ShortfallPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="p-10 text-center text-slate-400">
-                    Loading shortfall records...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={6} cols={8} />
               ) : filteredShortfalls.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-10 text-center text-slate-400">

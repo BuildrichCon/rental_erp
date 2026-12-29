@@ -632,7 +632,7 @@ inventoryRouter.get('/quarantine-summary', authenticate, async (req, res, next) 
   try {
     const companyId = req.user!.companyId;
 
-    // Get all damaged/quarantine stock balances across materials
+    // Get all damaged/quarantine/missing stock balances across materials
     const balances = await prisma.stockBalance.findMany({
       where: {
         companyId,
@@ -646,7 +646,71 @@ inventoryRouter.get('/quarantine-summary', authenticate, async (req, res, next) 
         material: true,
         supplier: true,
       },
+      orderBy: [{ damagedQty: 'desc' }, { missingQty: 'desc' }],
     });
+
+    // Attach linked client / deal / DC / inward challan sources per material for centralized visibility
+    const matIds = Array.from(new Set(balances.map((b) => b.materialId)));
+    const linkedInwardItems = matIds.length
+      ? await prisma.inwardChallanItem.findMany({
+          where: {
+            materialId: { in: matIds },
+            inwardChallan: { companyId },
+            OR: [{ damagedQty: { gt: 0 } }, { missingQty: { gt: 0 } }],
+          },
+          include: {
+            inwardChallan: {
+              include: {
+                deal: {
+                  include: {
+                    customer: { select: { id: true, legalName: true, customerCode: true } },
+                    deliveryChallans: { select: { challanNumber: true } },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+
+    const sourcesByMaterial = new Map<string, any[]>();
+    for (const item of linkedInwardItems) {
+      const list = sourcesByMaterial.get(item.materialId) || [];
+      const ic = item.inwardChallan;
+      list.push({
+        inwardChallanId: ic.id,
+        inwardChallanNumber: ic.challanNumber,
+        returnDate: ic.returnDate,
+        dealId: ic.dealId,
+        dealNumber: ic.deal?.dealNumber || '',
+        customerId: ic.deal?.customer?.id || '',
+        customerName: ic.deal?.customer?.legalName || '',
+        dcRef: ic.deal?.deliveryChallans?.map((dc) => dc.challanNumber).join(', ') || '—',
+        damagedQty: Number(item.damagedQty || 0),
+        missingQty: Number(item.missingQty || 0),
+      });
+      sourcesByMaterial.set(item.materialId, list);
+    }
+
+    const enrichedBalances = balances.map((b) => {
+      const damaged = Number(b.damagedQty || 0);
+      const underRepair = Number(b.underRepairQty || 0);
+      const missing = Number(b.missingQty || 0);
+      return {
+        ...b,
+        totalActionableQty: damaged + underRepair + missing,
+        sources: sourcesByMaterial.get(b.materialId) || [],
+      };
+    });
+
+    const summary = {
+      totalMaterials: enrichedBalances.length,
+      totalDamaged: enrichedBalances.reduce((s, b) => s + Number(b.damagedQty || 0), 0),
+      totalUnderRepair: enrichedBalances.reduce((s, b) => s + Number(b.underRepairQty || 0), 0),
+      totalMissing: enrichedBalances.reduce((s, b) => s + Number(b.missingQty || 0), 0),
+      totalActionable: enrichedBalances.reduce((s, b) => s + b.totalActionableQty, 0),
+    };
 
     // Get all damage assessments pending or billed
     const damageAssessments = await prisma.damageAssessment.findMany({
@@ -678,7 +742,8 @@ inventoryRouter.get('/quarantine-summary', authenticate, async (req, res, next) 
 
     return res.json({
       success: true,
-      quarantineBalances: balances,
+      quarantineBalances: enrichedBalances,
+      summary,
       damageAssessments,
       activeDealsWithRentedMaterial,
     });
@@ -692,7 +757,7 @@ inventoryRouter.get('/quarantine-summary', authenticate, async (req, res, next) 
 // ---------------------------------------------------------------------------
 const quarantineActionSchema = z.object({
   materialId: z.string().uuid(),
-  actionType: z.enum(['RESTORE_TO_AVAILABLE', 'SCRAP_TOTAL_LOSS']),
+  actionType: z.enum(['RESTORE_TO_AVAILABLE', 'MOVE_TO_REPAIR', 'SCRAP_TOTAL_LOSS']),
   quantity: z.number().int().positive(),
   sourceType: z.enum(['DAMAGED', 'UNDER_REPAIR', 'MISSING_LOSS']).default('DAMAGED'),
   remarks: z.string().min(2),
@@ -738,9 +803,26 @@ inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADM
     const updated = await prisma.$transaction(async (tx) => {
       let updateData: any = {};
       let movementType: MovementType = MovementType.ADJUSTMENT;
+      let fromStatus: InventoryStatus =
+        sourceType === 'DAMAGED'
+          ? InventoryStatus.DAMAGED
+          : sourceType === 'UNDER_REPAIR'
+          ? InventoryStatus.UNDER_REPAIR
+          : InventoryStatus.MISSING;
+      let toStatus: InventoryStatus | null = null;
       let notes = '';
 
-      if (actionType === 'RESTORE_TO_AVAILABLE') {
+      if (actionType === 'MOVE_TO_REPAIR') {
+        if (sourceType !== 'DAMAGED') {
+          throw new AppError('Only Bent / Damaged stock can be moved into Under Repair.', 400);
+        }
+        updateData = {
+          damagedQty: { decrement: quantity },
+          underRepairQty: { increment: quantity },
+        };
+        toStatus = InventoryStatus.UNDER_REPAIR;
+        notes = `Moved ${quantity} Nos from Bent/Damaged to Under Repair. Notes: ${remarks}`;
+      } else if (actionType === 'RESTORE_TO_AVAILABLE') {
         // Material was repaired/recovered and restored to main available inventory
         updateData = {
           availableQty: { increment: quantity },
@@ -750,9 +832,13 @@ inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADM
             ? { underRepairQty: { decrement: quantity } }
             : { missingQty: { decrement: quantity } }),
         };
-        notes = `Scaffolding restored into main yard stock: ${quantity} Nos. From pool: ${sourceType}. Notes: ${remarks}`;
+        toStatus = InventoryStatus.AVAILABLE;
+        notes =
+          sourceType === 'MISSING_LOSS'
+            ? `Recovered / returned missing balance stock: ${quantity} Nos restored to Available yard stock. Notes: ${remarks}`
+            : `Repaired & restored to main yard stock: ${quantity} Nos from ${sourceType}. Notes: ${remarks}`;
       } else {
-        // Confirmed scrap write-off: Deducts from the pool (damaged, under-repair, or clears missing)
+        // Confirmed scrap / total loss write-off: Deducts from the pool (damaged, under-repair, or missing)
         updateData = {
           ...(sourceType === 'DAMAGED'
             ? { damagedQty: { decrement: quantity } }
@@ -760,6 +846,8 @@ inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADM
             ? { underRepairQty: { decrement: quantity } }
             : { missingQty: { decrement: quantity } }),
         };
+        toStatus = null;
+        movementType = MovementType.ADJUSTMENT;
         notes = `Confirmed scrap / total loss write-off: ${quantity} Nos from ${sourceType}. Notes: ${remarks}`;
       }
 
@@ -776,6 +864,8 @@ inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADM
           ownership: MaterialOwnership.OWNED,
           movementType,
           quantity,
+          fromStatus,
+          toStatus,
           referenceType: 'QUARANTINE_ADJUSTMENT',
           notes,
           performedByUserId: req.user!.id,
@@ -798,8 +888,10 @@ inventoryRouter.post('/quarantine-action', authenticate, authorizeRoles(Role.ADM
     return res.json({
       success: true,
       message:
-        actionType === 'RESTORE_TO_AVAILABLE'
-          ? `Successfully repaired and restored ${quantity} Nos of ${material.name} to Main Available Stock!`
+        actionType === 'MOVE_TO_REPAIR'
+          ? `Moved ${quantity} Nos of ${material.name} to Under Repair.`
+          : actionType === 'RESTORE_TO_AVAILABLE'
+          ? `Successfully restored ${quantity} Nos of ${material.name} to Main Available Stock!`
           : `Recorded scrap / total loss write-off of ${quantity} Nos for ${material.name}.`,
       balance: updated,
     });

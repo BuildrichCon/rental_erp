@@ -261,25 +261,25 @@ billingRouter.get(
           }
         }
 
+        // Strictly include shortfall items ONLY where an Inward Challan recorded balance (missingQty > 0).
+        // Stock not yet inwarded (active rentals or partial returns still on site) never appears in shortfall.
         const items: any[] = [];
         if (hasInwardChallan) {
           for (const di of d.items || []) {
             const inBal = inwardBalanceByMat.get(di.materialId) || 0;
+            if (inBal <= 0) continue;
             const onSiteRem = Math.max(0, Number(di.dispatchedQty || 0) - Number(di.returnedQty || 0));
-            const balQty = inBal > 0 ? inBal : onSiteRem;
-            if (balQty > 0) {
-              items.push({
-                materialId: di.materialId,
-                materialCode: di.material?.code || '',
-                materialName: di.material?.name || 'Material',
-                uom: di.material?.uom || 'Nos',
-                balanceQty: balQty,
-                inwardBalanceQty: inBal,
-                onSiteRemainingQty: onSiteRem,
-                replacementRate: Number(di.material?.replacementCost || di.agreedMonthlyRate || 0),
-                rentalPeriodNotes: `Deal: ${d.dealNumber} | DC: ${dcRef} | Lead: ${leadRef} | Inv: ${rentalInvRef}`,
-              });
-            }
+            items.push({
+              materialId: di.materialId,
+              materialCode: di.material?.code || '',
+              materialName: di.material?.name || 'Material',
+              uom: di.material?.uom || 'Nos',
+              balanceQty: inBal,
+              inwardBalanceQty: inBal,
+              onSiteRemainingQty: onSiteRem,
+              replacementRate: Number(di.material?.replacementCost || di.agreedMonthlyRate || 0),
+              rentalPeriodNotes: `Deal: ${d.dealNumber} | DC: ${dcRef} | Lead: ${leadRef} | Inv: ${rentalInvRef}`,
+            });
           }
         }
 

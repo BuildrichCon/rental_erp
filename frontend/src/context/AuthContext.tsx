@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, clearApiCache } from '../lib/api';
 
 export interface Company {
   id: string;
@@ -93,11 +93,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     localStorage.removeItem('buildrich_token');
     localStorage.removeItem('buildrich_company_id');
+    clearApiCache();
     setUser(null);
   };
 
   const switchCompany = (companyId: string) => {
     localStorage.setItem('buildrich_company_id', companyId);
+    clearApiCache();
     refreshUser();
   };
 

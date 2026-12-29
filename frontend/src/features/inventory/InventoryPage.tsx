@@ -18,6 +18,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { MaterialDetailsModal } from './MaterialDetailsModal';
+import { CreateCompositeItemModal } from './CreateCompositeItemModal';
 import { PaginationBar } from '../../components/PaginationBar';
 
 export const InventoryPage: React.FC = () => {
@@ -27,6 +28,8 @@ export const InventoryPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'STOCK' | 'RECONCILIATION'>('STOCK');
   const [materials, setMaterials] = useState<any[]>([]);
+  const [showCompositeModal, setShowCompositeModal] = useState(false);
+  const [editingComposite, setEditingComposite] = useState<any | null>(null);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -441,13 +444,26 @@ export const InventoryPage: React.FC = () => {
 
         <div className="flex items-center space-x-2">
           {isStoreOrAdmin && (
-            <button
-              onClick={openAddModal}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add material</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingComposite(null);
+                  setShowCompositeModal(true);
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5 text-slate-500" />
+                <span>Composite item</span>
+              </button>
+              <button
+                onClick={openAddModal}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add material</span>
+              </button>
+            </>
           )}
 
           <div className="flex rounded-md border border-slate-200 bg-white p-0.5 text-xs font-medium">
@@ -586,11 +602,26 @@ export const InventoryPage: React.FC = () => {
                           >
                             <div className="font-semibold text-slate-900 group-hover:text-blue-600 group-hover:underline flex items-center space-x-1.5">
                               <span>{m.name}</span>
+                              {m.isComposite && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                  Set
+                                </span>
+                              )}
                               <Info className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity" />
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono">
                               {m.size || 'Standard'} • UOM: {m.uom} • HSN: {m.hsnCode}
                             </div>
+                            {m.isComposite && Array.isArray(m.components) && m.components.length > 0 && (
+                              <div className="text-[11px] text-slate-600 mt-0.5">
+                                {m.components.map((c: any) => `${c.quantity}× ${c.name}`).join(' + ')}
+                                {typeof m.buildableQty === 'number' && (
+                                  <span className="ml-1.5 font-mono tabular-nums font-medium text-emerald-700">
+                                    · Can build {m.buildableQty}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </button>
                         </td>
                         <td className="py-3 px-4">
@@ -700,9 +731,16 @@ export const InventoryPage: React.FC = () => {
                                 <span>Supplier</span>
                               </button>
                               <button
-                                onClick={() => openEditMaterialModal(m)}
+                                onClick={() => {
+                                  if (m.isComposite) {
+                                    setEditingComposite(m);
+                                    setShowCompositeModal(true);
+                                  } else {
+                                    openEditMaterialModal(m);
+                                  }
+                                }}
                                 className="inline-flex items-center p-1.5 text-xs font-medium rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                                title="Edit Material Specifications & Rates"
+                                title={m.isComposite ? 'Edit Composite Item & Components' : 'Edit Material Specifications & Rates'}
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -1485,6 +1523,19 @@ export const InventoryPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Composite Item / Kit Create & Edit Modal */}
+      {showCompositeModal && (
+        <CreateCompositeItemModal
+          isOpen={showCompositeModal}
+          editingMaterial={editingComposite}
+          onClose={() => {
+            setShowCompositeModal(false);
+            setEditingComposite(null);
+          }}
+          onSuccess={fetchMaterials}
+        />
       )}
 
       {/* Material Specification, Live Renters, Damage & Profit Analytics Modal */}

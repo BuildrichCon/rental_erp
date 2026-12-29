@@ -403,6 +403,7 @@ model Material {
   defaultMonthlyRate   Decimal            @default(0) @db.Decimal(10, 2)
   defaultDailyRate     Decimal            @default(0) @db.Decimal(10, 2)
   replacementCost      Decimal            @default(0) @db.Decimal(10, 2)
+  isComposite          Boolean            @default(false)
   isActive             Boolean            @default(true)
   company              Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
   balances             StockBalance[]
@@ -415,10 +416,27 @@ model Material {
   damageAssessments    DamageAssessment[]
   supplierAllocations  SupplierAllocation[]
   invoiceItems         InvoiceItem[]
+  compositeComponents  MaterialComponent[] @relation("CompositeParent")
+  usedInComposites     MaterialComponent[] @relation("CompositeChild")
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
   @@unique([companyId, code])
+}
+
+model MaterialComponent {
+  id                  String   @id @default(uuid())
+  compositeMaterialId String
+  componentMaterialId String
+  quantity            Int      @default(1)
+  compositeMaterial   Material @relation("CompositeParent", fields: [compositeMaterialId], references: [id], onDelete: Cascade)
+  componentMaterial   Material @relation("CompositeChild", fields: [componentMaterialId], references: [id], onDelete: Restrict)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([compositeMaterialId, componentMaterialId])
+  @@index([compositeMaterialId])
+  @@index([componentMaterialId])
 }
 
 model InventoryLocation {

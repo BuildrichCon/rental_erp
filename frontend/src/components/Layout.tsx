@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { CreatePickerModal } from './CreatePickerModal';
@@ -7,6 +7,8 @@ import { UserProfileModal } from './UserProfileModal';
 import { CreateCompanyModal } from './CreateCompanyModal';
 import { ThemeColorPickerPopover } from './ThemeColorPickerPopover';
 import { FollowUpAlertManager } from './FollowUpAlertManager';
+import { AppTourGuide } from './AppTourGuide';
+import { NetworkStatusBanner } from './NetworkStatusBanner';
 import {
   LayoutDashboard,
   Users,
@@ -33,6 +35,7 @@ import {
   Menu,
   X,
   AlertTriangle,
+  Compass,
 } from 'lucide-react';
 
 export const Layout: React.FC = () => {
@@ -42,6 +45,31 @@ export const Layout: React.FC = () => {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [createCompanyModalOpen, setCreateCompanyModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  const tourStorageKey = user?.id ? `buildrich_app_tour_v1_done_${user.id}` : 'buildrich_app_tour_v1_done';
+
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const done = localStorage.getItem(tourStorageKey);
+      if (!done) {
+        const timer = window.setTimeout(() => setTourOpen(true), 600);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [user?.id, tourStorageKey]);
+
+  const markTourDone = () => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem(tourStorageKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -316,6 +344,17 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="navbar__right gap-1.5 sm:gap-3">
+            {/* Replay Full App Tour Button */}
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200 transition-colors cursor-pointer"
+              title="Start interactive app tour guide"
+            >
+              <Compass className="w-3.5 h-3.5 text-slate-500" />
+              <span>Tour</span>
+            </button>
+
             {/* Admin Theme Quick Shortcut with Color Picker Popover */}
             {user?.role === 'ADMIN' && <ThemeColorPickerPopover />}
 
@@ -342,6 +381,9 @@ export const Layout: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {/* Offline / Reconnected Banner */}
+        <NetworkStatusBanner />
 
         {/* Scrollable Content Body with adaptive mobile padding */}
         <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#f1f5f9]">
@@ -371,6 +413,14 @@ export const Layout: React.FC = () => {
 
       {/* Global Follow-up Bottom-Right Alert Popups with Sound */}
       <FollowUpAlertManager />
+
+      {/* Full App Interactive Tour Guide (auto-launches once for new users, skippable anytime) */}
+      <AppTourGuide
+        isOpen={tourOpen}
+        role={user?.role}
+        onComplete={markTourDone}
+        onSkip={markTourDone}
+      />
     </div>
   );
 };

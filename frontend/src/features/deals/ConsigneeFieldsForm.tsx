@@ -1,5 +1,6 @@
 import React from 'react';
 import { Truck } from 'lucide-react';
+import { sanitizeMobileInput } from '../../lib/validators';
 
 export interface ConsigneeFormState {
   consigneeName: string;
@@ -48,7 +49,7 @@ export const ConsigneeFieldsForm: React.FC<ConsigneeFieldsFormProps> = ({
       }
     }
     if (field === 'consigneeContactPhone') {
-      next.consigneeContactPhone = val.replace(/[^\d+\s-]/g, '').slice(0, 15);
+      next.consigneeContactPhone = sanitizeMobileInput(val);
     }
     onChange(next);
   };

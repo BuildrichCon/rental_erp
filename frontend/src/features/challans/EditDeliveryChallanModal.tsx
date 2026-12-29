@@ -6,6 +6,7 @@ import {
   MOBILE_ERROR_MESSAGE,
   isValidVehicleNo,
   VEHICLE_ERROR_MESSAGE,
+  sanitizeMobileInput,
 } from '../../lib/validators';
 import { X, Edit2, AlertCircle } from 'lucide-react';
 
@@ -256,12 +257,20 @@ export const EditDeliveryChallanModal: React.FC<EditDeliveryChallanModalProps> =
               <label className="block text-[11px] font-medium text-slate-600 mb-1">Driver Phone</label>
               <input
                 type="tel"
-                maxLength={10}
+                inputMode="numeric"
                 value={form.driverPhone}
                 onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  const digits = sanitizeMobileInput(e.target.value);
                   setForm({ ...form, driverPhone: digits });
                   if (errors.driverPhone) setErrors((prev) => ({ ...prev, driverPhone: '' }));
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData('text');
+                  if (pasted) {
+                    e.preventDefault();
+                    setForm({ ...form, driverPhone: sanitizeMobileInput(pasted) });
+                    if (errors.driverPhone) setErrors((prev) => ({ ...prev, driverPhone: '' }));
+                  }
                 }}
                 placeholder="10-digit mobile"
                 className={`w-full px-2.5 py-1.5 border rounded-md text-slate-900 font-mono ${
