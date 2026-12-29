@@ -26,6 +26,8 @@ import {
   Plus,
   Upload,
   Edit2,
+  Save,
+  IndianRupee,
 } from 'lucide-react';
 import { ImportLegacyAccountModal } from '../accounts/ImportLegacyAccountModal';
 import { EditDeliveryChallanModal } from '../challans/EditDeliveryChallanModal';
@@ -48,7 +50,9 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const navigate = useNavigate();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'rentals' | 'documents' | 'invoices' | 'statement'>('rentals');
+  const [activeTab, setActiveTab] = useState<'rentals' | 'documents' | 'invoices' | 'statement' | 'rates'>('rentals');
+  const [rateDrafts, setRateDrafts] = useState<Record<string, { monthly: string; daily: string }>>({});
+  const [savingRates, setSavingRates] = useState(false);
   
   // Inline Preview States (Preview documents and invoices on the same page without redirect)
   const [previewDoc, setPreviewDoc] = useState<any | null>(null);
@@ -68,6 +72,19 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
     try {
       const res = await apiRequest(`/customers/${customerId}`);
       setData(res);
+      const nextDrafts: Record<string, { monthly: string; daily: string }> = {};
+      (res?.customer?.deals || []).forEach((d: any) => {
+        (d.items || []).forEach((it: any) => {
+          if (!it.materialId) return;
+          if (!nextDrafts[it.materialId]) {
+            nextDrafts[it.materialId] = {
+              monthly: String(Number(it.agreedMonthlyRate ?? 0)),
+              daily: String(Number(it.agreedDailyRate ?? 0)),
+            };
+          }
+        });
+      });
+      setRateDrafts(nextDrafts);
     } catch (err: any) {
       console.error(err);
       toast.error('Failed to load customer account profile');
@@ -382,6 +399,18 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
           >
             <Layers className="w-3.5 h-3.5" />
             <span>Stock Statement</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('rates')}
+            className={`py-3 px-3 text-xs font-medium border-b-2 transition-colors cursor-pointer flex items-center space-x-1.5 whitespace-nowrap ${
+              activeTab === 'rates'
+                ? 'border-slate-900 text-slate-900 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <IndianRupee className="w-3.5 h-3.5" />
+            <span>Material Rates</span>
           </button>
         </div>
 
@@ -1488,6 +1517,227 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                                 </td>
                               ))}
                             </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* TAB 5: Company-Specific Agreed Material Rates (for billing imported & ongoing deals) */}
+              {activeTab === 'rates' && (() => {
+                const matMap = new Map<
+                  string,
+                  {
+                    materialId: string;
+                    code: string;
+                    name: string;
+                    size?: string | null;
+                    uom: string;
+                    defaultMonthlyRate: number;
+                    defaultDailyRate: number;
+                    totalDispatched: number;
+                    dealCount: number;
+                  }
+                >();
+
+                (customer?.deals || []).forEach((d: any) => {
+                  const seenInDeal = new Set<string>();
+                  (d.items || []).forEach((it: any) => {
+                    if (!it.materialId) return;
+                    const existing = matMap.get(it.materialId) || {
+                      materialId: it.materialId,
+                      code: it.material?.code || '',
+                      name: it.material?.name || 'Material',
+                      size: it.material?.size || null,
+                      uom: it.material?.uom || 'Nos',
+                      defaultMonthlyRate: Number(it.material?.defaultMonthlyRate || 0),
+                      defaultDailyRate: Number(it.material?.defaultDailyRate || 0),
+                      totalDispatched: 0,
+                      dealCount: 0,
+                    };
+                    existing.totalDispatched += Number(it.dispatchedQty || it.requestedQty || 0);
+                    if (!seenInDeal.has(it.materialId)) {
+                      existing.dealCount += 1;
+                      seenInDeal.add(it.materialId);
+                    }
+                    matMap.set(it.materialId, existing);
+                  });
+                });
+
+                const companyMaterials = Array.from(matMap.values()).sort((a, b) =>
+                  a.code.localeCompare(b.code)
+                );
+
+                const handleFillDefaults = () => {
+                  const next = { ...rateDrafts };
+                  companyMaterials.forEach((m) => {
+                    const curMonthly = Number(next[m.materialId]?.monthly || 0);
+                    if (curMonthly <= 0 && m.defaultMonthlyRate > 0) {
+                      next[m.materialId] = {
+                        monthly: String(m.defaultMonthlyRate),
+                        daily: String(
+                          m.defaultDailyRate > 0
+                            ? m.defaultDailyRate
+                            : Number((m.defaultMonthlyRate / 30).toFixed(2))
+                        ),
+                      };
+                    }
+                  });
+                  setRateDrafts(next);
+                  toast.success('Filled missing zero rates from catalog defaults');
+                };
+
+                const handleSaveCompanyRates = async () => {
+                  if (companyMaterials.length === 0) return;
+                  setSavingRates(true);
+                  try {
+                    const payload = {
+                      rates: companyMaterials.map((m) => {
+                        const draft = rateDrafts[m.materialId];
+                        const monthly = Math.max(0, Number(draft?.monthly ?? 0) || 0);
+                        const daily =
+                          draft?.daily !== undefined && draft.daily !== ''
+                            ? Math.max(0, Number(draft.daily) || 0)
+                            : Number((monthly / 30).toFixed(2));
+                        return {
+                          materialId: m.materialId,
+                          agreedMonthlyRate: monthly,
+                          agreedDailyRate: daily,
+                        };
+                      }),
+                    };
+                    const res = await apiRequest(`/customers/${customerId}/material-rates`, {
+                      method: 'PATCH',
+                      body: JSON.stringify(payload),
+                    });
+                    toast.success(res.message || 'Saved company material rates');
+                    fetchCustomerAccount();
+                  } catch (err: any) {
+                    toast.error(err.message || 'Failed to save material rates');
+                  } finally {
+                    setSavingRates(false);
+                  }
+                };
+
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-semibold text-xs text-slate-900">
+                          Agreed material rates for {customer?.legalName}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Set company-specific monthly and daily rates once — all new Monthly &amp; Combined Site Invoices for this company will calculate using these rates.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {companyMaterials.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleFillDefaults}
+                              className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer"
+                            >
+                              Fill missing defaults
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingRates}
+                              onClick={handleSaveCompanyRates}
+                              className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>{savingRates ? 'Saving...' : 'Save rates'}</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {companyMaterials.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-xs text-slate-400">
+                        No materials found across deals for this company yet.
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-medium text-slate-500">
+                            <tr>
+                              <th className="py-2.5 px-3">Material</th>
+                              <th className="py-2.5 px-3 text-right">Catalog default</th>
+                              <th className="py-2.5 px-3 text-right">Dispatched qty</th>
+                              <th className="py-2.5 px-3 text-right w-36">Monthly rate (₹)</th>
+                              <th className="py-2.5 px-3 text-right w-32">Daily rate (₹)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {companyMaterials.map((m) => {
+                              const draft = rateDrafts[m.materialId] || { monthly: '0', daily: '0' };
+                              const isZero = Number(draft.monthly || 0) <= 0;
+                              return (
+                                <tr key={m.materialId} className={`hover:bg-slate-50/70 ${isZero ? 'bg-amber-50/30' : ''}`}>
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-medium text-slate-900">{m.name}</div>
+                                    <div className="text-[11px] font-mono text-slate-500">
+                                      {m.code}
+                                      {m.size ? ` · ${m.size}` : ''} · {m.dealCount} deal{m.dealCount === 1 ? '' : 's'}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500">
+                                    ₹{m.defaultMonthlyRate.toFixed(2)}/mo
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                                    {m.totalDispatched} {m.uom}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step="0.01"
+                                      value={draft.monthly}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        const num = Number(val);
+                                        setRateDrafts((prev) => ({
+                                          ...prev,
+                                          [m.materialId]: {
+                                            monthly: val,
+                                            daily:
+                                              val !== '' && !Number.isNaN(num)
+                                                ? String(Number((num / 30).toFixed(2)))
+                                                : '',
+                                          },
+                                        }));
+                                      }}
+                                      className={`h-8 w-28 rounded-md border px-2 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none ${
+                                        isZero ? 'border-amber-400 bg-white' : 'border-slate-300 bg-white'
+                                      }`}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step="0.01"
+                                      value={draft.daily}
+                                      onChange={(e) =>
+                                        setRateDrafts((prev) => ({
+                                          ...prev,
+                                          [m.materialId]: {
+                                            ...prev[m.materialId],
+                                            monthly: prev[m.materialId]?.monthly ?? '0',
+                                            daily: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      className="h-8 w-24 rounded-md border border-slate-300 bg-white px-2 text-right font-mono text-xs tabular-nums text-slate-900 focus:border-slate-900 focus:outline-none"
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

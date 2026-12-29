@@ -755,3 +755,90 @@ customersRouter.post(
     }
   }
 );
+
+// PATCH /api/v1/customers/:id/material-rates
+// Set or update agreed rental rates per material for this specific company across all its deals.
+// Once saved, both Monthly Billing and Combined Site Billing generate invoices using these rates.
+const updateCustomerMaterialRatesSchema = z.object({
+  rates: z
+    .array(
+      z.object({
+        materialId: z.string().uuid(),
+        agreedMonthlyRate: z.coerce.number().min(0),
+        agreedDailyRate: z.coerce.number().min(0).optional(),
+      })
+    )
+    .min(1),
+});
+
+customersRouter.patch(
+  '/:id/material-rates',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.ACCOUNTS, Role.RENTAL_LEAD),
+  async (req, res, next) => {
+    try {
+      const customerId = String(req.params.id);
+      const companyId = req.user!.companyId;
+      const { rates } = updateCustomerMaterialRatesSchema.parse(req.body);
+
+      const customer = await prisma.customer.findFirst({
+        where: { id: customerId, companyId },
+        include: {
+          deals: { select: { id: true } },
+        },
+      });
+      if (!customer) throw new AppError('Customer account not found', 404);
+
+      const dealIds = customer.deals.map((d) => d.id);
+      if (dealIds.length === 0) {
+        return res.json({
+          success: true,
+          updatedCount: 0,
+          message: 'No deals found for this company yet.',
+        });
+      }
+
+      const updatedCount = await prisma.$transaction(async (tx) => {
+        let count = 0;
+        for (const r of rates) {
+          const monthly = Math.round(Number(r.agreedMonthlyRate) * 100) / 100;
+          const daily =
+            r.agreedDailyRate !== undefined && !Number.isNaN(Number(r.agreedDailyRate))
+              ? Math.round(Number(r.agreedDailyRate) * 100) / 100
+              : Math.round((monthly / 30) * 100) / 100;
+
+          const resUpdate = await tx.rentalDealItem.updateMany({
+            where: {
+              dealId: { in: dealIds },
+              materialId: r.materialId,
+            },
+            data: {
+              agreedMonthlyRate: monthly,
+              agreedDailyRate: daily,
+            },
+          });
+          count += resUpdate.count;
+        }
+        return count;
+      });
+
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.id,
+        entityType: 'CUSTOMER',
+        entityId: customerId,
+        action: 'UPDATE_MATERIAL_RATES',
+        afterState: { dealCount: dealIds.length, updatedDealItems: updatedCount, rates },
+        reason: `Updated company-specific agreed material rates for ${customer.legalName} (${updatedCount} deal item(s) updated)`,
+      });
+
+      return res.json({
+        success: true,
+        updatedCount,
+        message: `Saved agreed material rates for ${customer.legalName} (${updatedCount} deal line item(s) updated). Future invoices will use these rates.`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);

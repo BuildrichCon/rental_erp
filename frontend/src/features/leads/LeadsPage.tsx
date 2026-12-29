@@ -908,18 +908,9 @@ export const LeadsPage: React.FC = () => {
                       <td className="py-3 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          disabled={Boolean(l.isDealLocked)}
-                          onClick={() => !l.isDealLocked && handleOpenEditLead(l)}
-                          title={
-                            l.isDealLocked
-                              ? 'Locked: Deal has been dispatched or forwarded to Accounts/Invoice'
-                              : 'Edit lead details & rates'
-                          }
-                          className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors ${
-                            l.isDealLocked
-                              ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
-                          }`}
+                          onClick={() => handleOpenEditLead(l)}
+                          title="Edit lead details, items & rates (auto-syncs to Deal & Delivery Challans)"
+                          className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                         >
                           Edit
                         </button>
@@ -1662,20 +1653,11 @@ export const LeadsPage: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <button
                   type="button"
-                  disabled={Boolean(selectedLead.isDealLocked)}
-                  onClick={() => !selectedLead.isDealLocked && handleOpenEditLead(selectedLead)}
-                  title={
-                    selectedLead.isDealLocked
-                      ? 'Locked: Deal has been dispatched or forwarded to Accounts/Invoice'
-                      : 'Edit lead details & rates'
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded border transition-colors ${
-                    selectedLead.isDealLocked
-                      ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
-                  }`}
+                  onClick={() => handleOpenEditLead(selectedLead)}
+                  title="Edit lead details, items & rates (auto-syncs to Deal & Delivery Challans)"
+                  className="px-3 py-1.5 text-xs font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  {selectedLead.isDealLocked ? 'Locked (Dispatched / Invoiced)' : 'Edit Lead'}
+                  Edit Lead
                 </button>
                 {selectedLead.status !== 'WON' ? (
                   <button
@@ -1732,11 +1714,11 @@ export const LeadsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSaveUpdatedRequirements}
-                  disabled={isUpdatingReqs || Boolean(selectedLead.isDealLocked)}
+                  disabled={isUpdatingReqs}
                   style={{ backgroundColor: 'var(--theme-accent, #0f172a)' }}
                   className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isUpdatingReqs ? 'Saving...' : selectedLead.isDealLocked ? 'Locked' : 'Save requirements'}
+                  {isUpdatingReqs ? 'Saving...' : 'Save requirements'}
                 </button>
               </div>
             </div>

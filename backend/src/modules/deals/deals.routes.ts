@@ -55,7 +55,6 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
 
     const companyId = req.user!.companyId;
     const dealIds = deals.map((d) => d.id);
-    const customerIds = [...new Set(deals.map((d) => d.customerId))];
 
     // Batch all per-deal lookups into 3 queries (previously 2 + items-per-deal queries for EACH deal)
     const [availabilityMap, commercialsMap, leads] = await Promise.all([
@@ -68,9 +67,9 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
         ? prisma.lead.findMany({
             where: {
               companyId,
-              OR: [{ convertedDealId: { in: dealIds } }, { convertedCustomerId: { in: customerIds } }],
+              convertedDealId: { in: dealIds },
             },
-            select: { id: true, leadNumber: true, customerName: true, source: true, convertedDealId: true, convertedCustomerId: true },
+            select: { id: true, leadNumber: true, customerName: true, source: true, convertedDealId: true },
           })
         : Promise.resolve([]),
     ]);
@@ -101,10 +100,8 @@ dealsRouter.get('/', authenticate, async (req, res, next) => {
         };
       });
 
-      // Find associated lead if any
-      const lead = leads.find(
-        (l) => l.convertedDealId === deal.id || l.convertedCustomerId === deal.customerId
-      );
+      // Match originating lead strictly 1-to-1 by convertedDealId
+      const lead = leads.find((l) => l.convertedDealId === deal.id);
       const originatingLead = lead
         ? { id: lead.id, leadNumber: lead.leadNumber, customerName: lead.customerName, source: lead.source }
         : null;
