@@ -1101,7 +1101,8 @@ textarea {
   }
   html,
   body,
-  #root {
+  #root,
+  main {
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
@@ -1145,7 +1146,8 @@ textarea {
     min-width: 100% !important;
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 274mm !important;
+    min-height: 270mm !important;
+    height: auto !important;
     display: flex !important;
     flex-direction: column !important;
     background: #ffffff !important;

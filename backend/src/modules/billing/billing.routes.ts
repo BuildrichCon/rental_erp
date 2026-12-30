@@ -35,7 +35,23 @@ billingRouter.get('/public/:id', async (req, res, next) => {
 
     if (!invoice) throw new AppError('Invoice not found', 404);
 
-    return res.json({ success: true, invoice });
+    // Fallback to linked Lead's PO number if Deal.poNumber is blank
+    let resolvedPoNumber = invoice.deal?.poNumber || null;
+    if (!resolvedPoNumber && invoice.dealId) {
+      const linkedLead = await prisma.lead.findFirst({
+        where: { companyId: invoice.companyId, convertedDealId: invoice.dealId },
+        select: { poNumber: true },
+      });
+      resolvedPoNumber = linkedLead?.poNumber || null;
+    }
+
+    const enrichedInvoice = {
+      ...invoice,
+      poNumber: resolvedPoNumber,
+      deal: invoice.deal ? { ...invoice.deal, poNumber: resolvedPoNumber } : invoice.deal,
+    };
+
+    return res.json({ success: true, invoice: enrichedInvoice });
   } catch (error) {
     next(error);
   }
@@ -888,7 +904,23 @@ billingRouter.get('/:id', authenticate, async (req, res, next) => {
 
     if (!invoice) throw new AppError('Invoice not found', 404);
 
-    return res.json({ success: true, invoice });
+    // Fallback to linked Lead's PO number if Deal.poNumber is blank
+    let resolvedPoNumber = invoice.deal?.poNumber || null;
+    if (!resolvedPoNumber && invoice.dealId) {
+      const linkedLead = await prisma.lead.findFirst({
+        where: { companyId: invoice.companyId, convertedDealId: invoice.dealId },
+        select: { poNumber: true },
+      });
+      resolvedPoNumber = linkedLead?.poNumber || null;
+    }
+
+    const enrichedInvoice = {
+      ...invoice,
+      poNumber: resolvedPoNumber,
+      deal: invoice.deal ? { ...invoice.deal, poNumber: resolvedPoNumber } : invoice.deal,
+    };
+
+    return res.json({ success: true, invoice: enrichedInvoice });
   } catch (error) {
     next(error);
   }

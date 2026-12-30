@@ -932,9 +932,15 @@ model Payment {
   paymentMethod   PaymentMethod       @default(NEFT)
   referenceNumber String?
   bankName        String?
-  status          String              @default("RECEIVED") // RECEIVED, CLEARED, BOUNCED
-  notes           String?
-  receivedByUserId String?
+  status             String              @default("RECEIVED") // RECEIVED, CLEARED, BOUNCED
+  notes              String?
+  proofUrl           String?
+  proofFileName      String?
+  verificationStatus String              @default("PENDING") // PENDING, VERIFIED, REJECTED
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  verificationNotes  String?
+  receivedByUserId   String?
   company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer        Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
   allocations     PaymentAllocation[]

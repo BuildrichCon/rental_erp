@@ -8,6 +8,7 @@ import { Role, PaymentMethod, InvoiceStatus, SettlementStatus } from '@prisma/cl
 import { AppError } from '../../common/errors.js';
 import { recordAuditLog } from '../../common/audit.js';
 import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
+import { saveUploadIfDataUrl, deleteLocalUploadIfExists } from '../../common/upload-storage.js';
 
 export const paymentsRouter = Router();
 
@@ -54,6 +55,8 @@ const createPaymentSchema = z.object({
   referenceNumber: z.string().optional(),
   bankName: z.string().optional(),
   notes: z.string().optional(),
+  proofUrl: z.string().optional().nullable(),
+  proofFileName: z.string().optional().nullable(),
   allocations: z.array(
     z.object({
       invoiceId: z.string().uuid(),
@@ -85,6 +88,10 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
       }
     }
 
+    const savedProofUrl = data.proofUrl
+      ? saveUploadIfDataUrl(data.proofUrl, 'payments', data.proofFileName || 'payment-proof') || null
+      : null;
+
     const payment = await prisma.$transaction(async (tx) => {
       paymentNumber = await DocumentNumbers.paymentNumber(req.user!.companyId, tx);
       const p = await tx.payment.create({
@@ -98,6 +105,9 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
           referenceNumber: data.referenceNumber,
           bankName: data.bankName,
           notes: data.notes,
+          proofUrl: savedProofUrl,
+          proofFileName: data.proofFileName?.trim() || null,
+          verificationStatus: 'PENDING',
           receivedByUserId: req.user!.id,
         },
       });
@@ -175,6 +185,104 @@ paymentsRouter.post('/', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS)
     });
 
     return res.status(201).json({ success: true, payment });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/v1/payments/:id/proof (Upload or replace payment proof PDF/image)
+const uploadProofSchema = z.object({
+  proofUrl: z.string().min(1, 'Payment proof file is required'),
+  proofFileName: z.string().optional().nullable(),
+});
+
+paymentsRouter.patch('/:id/proof', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = uploadProofSchema.parse(req.body);
+
+    const existing = await prisma.payment.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!existing) throw new AppError('Payment receipt not found', 404);
+
+    const savedUrl = saveUploadIfDataUrl(data.proofUrl, 'payments', data.proofFileName || 'payment-proof') || data.proofUrl;
+    if (existing.proofUrl && existing.proofUrl !== savedUrl) {
+      deleteLocalUploadIfExists(existing.proofUrl);
+    }
+
+    const updated = await prisma.payment.update({
+      where: { id: existing.id },
+      data: {
+        proofUrl: savedUrl,
+        proofFileName: data.proofFileName?.trim() || existing.proofFileName,
+        verificationStatus: 'PENDING',
+        verifiedByUserId: null,
+        verifiedAt: null,
+      },
+      include: {
+        customer: true,
+        allocations: { include: { invoice: true } },
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'PAYMENT',
+      entityId: updated.id,
+      action: 'UPDATE',
+      afterState: { proofUrl: updated.proofUrl, proofFileName: updated.proofFileName },
+      reason: `Uploaded payment proof for receipt ${updated.paymentNumber}`,
+    });
+
+    return res.json({ success: true, payment: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/v1/payments/:id/verify (Verify or reject payment proof)
+const verifyPaymentSchema = z.object({
+  status: z.enum(['VERIFIED', 'REJECTED', 'PENDING']),
+  notes: z.string().optional().nullable(),
+});
+
+paymentsRouter.patch('/:id/verify', authenticate, authorizeRoles(Role.ADMIN, Role.ACCOUNTS), async (req, res, next) => {
+  try {
+    const id = String(req.params.id);
+    const data = verifyPaymentSchema.parse(req.body);
+
+    const existing = await prisma.payment.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!existing) throw new AppError('Payment receipt not found', 404);
+
+    const updated = await prisma.payment.update({
+      where: { id: existing.id },
+      data: {
+        verificationStatus: data.status,
+        verifiedByUserId: data.status === 'PENDING' ? null : req.user!.id,
+        verifiedAt: data.status === 'PENDING' ? null : new Date(),
+        verificationNotes: data.notes?.trim() || null,
+      },
+      include: {
+        customer: true,
+        allocations: { include: { invoice: true } },
+      },
+    });
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'PAYMENT',
+      entityId: updated.id,
+      action: data.status === 'VERIFIED' ? 'APPROVE' : data.status === 'REJECTED' ? 'REJECT' : 'UPDATE',
+      afterState: { verificationStatus: updated.verificationStatus, verificationNotes: updated.verificationNotes },
+      reason: `Payment ${updated.paymentNumber} marked ${data.status}${data.notes ? `: ${data.notes}` : ''}`,
+    });
+
+    return res.json({ success: true, payment: updated });
   } catch (error) {
     next(error);
   }

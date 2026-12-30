@@ -14,6 +14,12 @@ import {
   Receipt,
   Building2,
   Wallet,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Upload,
+  Eye,
+  ExternalLink,
 } from 'lucide-react';
 import { ChequesPdcTrackerModal } from '../cheques/ChequesPdcTrackerModal';
 import { RecoveryTrackerModal } from '../recovery/RecoveryTrackerModal';
@@ -55,6 +61,64 @@ export const PaymentsPage: React.FC = () => {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Payment Proof & Verification Modal State
+  const [proofModalPayment, setProofModalPayment] = useState<any | null>(null);
+  const [verifyNotes, setVerifyNotes] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [uploadingProof, setUploadingProof] = useState(false);
+
+  const handleUploadProofForPayment = async (payment: any, file: File) => {
+    const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      toast.error('Only PDF, PNG, JPG, or WEBP files are allowed.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File size must be 10 MB or smaller.');
+      return;
+    }
+    setUploadingProof(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiRequest(`/payments/${payment.id}/proof`, {
+        method: 'PATCH',
+        body: JSON.stringify({ proofUrl: dataUrl, proofFileName: file.name }),
+      });
+      toast.success(`Payment proof uploaded for ${payment.paymentNumber}`);
+      if (proofModalPayment?.id === payment.id) {
+        setProofModalPayment(res.payment);
+      }
+      fetchPayments();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to upload payment proof');
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
+  const handleVerifyPayment = async (payment: any, status: 'VERIFIED' | 'REJECTED' | 'PENDING') => {
+    setVerifying(true);
+    try {
+      const res = await apiRequest(`/payments/${payment.id}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, notes: verifyNotes.trim() || undefined }),
+      });
+      toast.success(`Payment ${payment.paymentNumber} marked as ${status}`);
+      setProofModalPayment(res.payment);
+      setVerifyNotes('');
+      fetchPayments();
+    } catch (err: any) {
+      toast.error(err.message || 'Verification update failed');
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   useEffect(() => {
     fetchPayments();
@@ -309,6 +373,7 @@ export const PaymentsPage: React.FC = () => {
               <th className="p-3">Transaction Ref (UTR)</th>
               <th className="p-3 font-mono">Amount (₹)</th>
               <th className="p-3">Allocated Invoices</th>
+              <th className="p-3">Proof & Verify</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -344,11 +409,39 @@ export const PaymentsPage: React.FC = () => {
                     <span className="text-slate-400 text-[11px] italic">Unallocated Advance</span>
                   )}
                 </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-1.5">
+                    {p.verificationStatus === 'VERIFIED' ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3" /> Verified
+                      </span>
+                    ) : p.verificationStatus === 'REJECTED' ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <X className="w-3 h-3" /> Rejected
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                        <Clock className="w-3 h-3" /> Pending
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProofModalPayment(p);
+                        setVerifyNotes(p.verificationNotes || '');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {p.proofUrl ? <Eye className="w-3 h-3" /> : <Upload className="w-3 h-3" />}
+                      <span>{p.proofUrl ? 'Proof' : 'Upload'}</span>
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
             {filteredPayments.length === 0 && !loading && (
               <tr>
-                <td colSpan={7} className="p-8 text-center text-slate-400">
+                <td colSpan={8} className="p-8 text-center text-slate-400">
                   No payment receipts match your search filter.
                 </td>
               </tr>
@@ -530,6 +623,148 @@ export const PaymentsPage: React.FC = () => {
           isOpen={showRecoveryModal}
           onClose={() => setShowRecoveryModal(false)}
         />
+      )}
+
+      {/* Payment Proof & Verification Modal */}
+      {proofModalPayment && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-4 px-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">
+                  Payment Proof & Verification — {proofModalPayment.paymentNumber}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {proofModalPayment.customer?.legalName} • ₹{Number(proofModalPayment.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })} • {proofModalPayment.paymentMethod}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofModalPayment(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+              {proofModalPayment.proofUrl ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-slate-500" />
+                      {proofModalPayment.proofFileName || 'Attached Payment Proof'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={proofModalPayment.proofUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Open Full
+                      </a>
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer text-[11px] font-medium">
+                        <Upload className="w-3 h-3" />
+                        <span>{uploadingProof ? 'Uploading...' : 'Replace'}</span>
+                        <input
+                          type="file"
+                          accept="application/pdf,image/png,image/jpeg,image/webp"
+                          disabled={uploadingProof}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadProofForPayment(proofModalPayment, f);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  {String(proofModalPayment.proofUrl).toLowerCase().endsWith('.pdf') ? (
+                    <iframe
+                      src={proofModalPayment.proofUrl}
+                      title="Payment Proof PDF"
+                      className="w-full h-80 rounded-xl border border-slate-200 bg-slate-50"
+                    />
+                  ) : (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 flex items-center justify-center max-h-80 overflow-hidden">
+                      <img
+                        src={proofModalPayment.proofUrl}
+                        alt="Payment Proof"
+                        className="max-h-72 object-contain rounded-lg"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center gap-2 p-8 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100/70 transition-colors cursor-pointer text-slate-600">
+                  <Upload className="w-6 h-6 text-slate-400" />
+                  <div className="font-semibold text-xs">
+                    {uploadingProof ? 'Uploading payment proof...' : 'Upload Payment Proof (PDF, PNG, JPG, WEBP)'}
+                  </div>
+                  <div className="text-[11px] text-slate-400">Max file size: 10 MB</div>
+                  <input
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg,image/webp"
+                    disabled={uploadingProof}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadProofForPayment(proofModalPayment, f);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              )}
+
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <label className="crm-label mb-0">Verification Notes (Optional)</label>
+                  <span className="text-[11px] text-slate-500">
+                    Current Status: <strong className="text-slate-900">{proofModalPayment.verificationStatus || 'PENDING'}</strong>
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={verifyNotes}
+                  onChange={(e) => setVerifyNotes(e.target.value)}
+                  placeholder="e.g. UTR verified against HDFC bank statement"
+                  className="crm-control"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 px-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => handleVerifyPayment(proofModalPayment, 'REJECTED')}
+                disabled={verifying}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+              >
+                Reject
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProofModalPayment(null)}
+                  className="crm-btn-ghost text-xs"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleVerifyPayment(proofModalPayment, 'VERIFIED')}
+                  disabled={verifying}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{verifying ? 'Saving...' : 'Verify Payment'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -12,6 +12,9 @@ import {
   Smartphone,
   FileCheck2,
   AlertCircle,
+  Upload,
+  FileText,
+  Trash2,
 } from 'lucide-react';
 
 export interface RecordInvoicePaymentModalProps {
@@ -44,8 +47,44 @@ export const RecordInvoicePaymentModal: React.FC<RecordInvoicePaymentModalProps>
   const [bankName, setBankName] = useState<string>('');
   const [cashReceivedBy, setCashReceivedBy] = useState<string>('Accounts Dept');
   const [notes, setNotes] = useState<string>('');
+  const [proofDataUrl, setProofDataUrl] = useState<string | null>(null);
+  const [proofFileName, setProofFileName] = useState<string>('');
+  const [proofFileType, setProofFileType] = useState<string>('');
+  const [proofFileSize, setProofFileSize] = useState<number>(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setErrorMsg('Only PDF, PNG, JPG, or WEBP files are allowed for payment proof.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMsg('Payment proof file size must be 10 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    setErrorMsg('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProofDataUrl(String(reader.result || ''));
+      setProofFileName(file.name);
+      setProofFileType(file.type);
+      setProofFileSize(file.size);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleClearProof = () => {
+    setProofDataUrl(null);
+    setProofFileName('');
+    setProofFileType('');
+    setProofFileSize(0);
+  };
 
   if (!isOpen || !invoice) return null;
 
@@ -105,6 +144,7 @@ export const RecordInvoicePaymentModal: React.FC<RecordInvoicePaymentModalProps>
         referenceNumber: finalRef,
         bankName: bankName.trim() || (paymentMethod === 'CASH' ? 'Cash in Hand' : undefined),
         notes: finalNotes || `Payment cleared for invoice ${invoice.invoiceNumber}`,
+        ...(proofDataUrl ? { proofUrl: proofDataUrl, proofFileName } : {}),
         allocations: [
           {
             invoiceId: invoice.id,
@@ -434,6 +474,56 @@ export const RecordInvoicePaymentModal: React.FC<RecordInvoicePaymentModalProps>
               </div>
             </div>
           )}
+
+          {/* Payment Proof Upload (PDF / PNG / JPG) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="crm-label mb-0">Payment Proof (PDF / PNG / JPG)</label>
+              <span className="text-[10px] text-slate-400">Max 10 MB • Sent for verification</span>
+            </div>
+            {proofDataUrl ? (
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {proofFileType.startsWith('image/') ? (
+                    <img
+                      src={proofDataUrl}
+                      alt="Payment proof preview"
+                      className="w-11 h-11 rounded-lg object-cover border border-emerald-200 bg-white shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-lg bg-white border border-emerald-200 text-rose-600 flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 truncate">{proofFileName}</div>
+                    <div className="text-[10px] text-emerald-700 font-medium">
+                      {(proofFileSize / 1024).toFixed(0)} KB • Ready to upload & verify
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearProof}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white transition-colors cursor-pointer shrink-0"
+                  title="Remove proof file"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex items-center justify-center gap-2 px-3 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 hover:bg-slate-100/70 hover:border-slate-400 transition-colors cursor-pointer text-xs text-slate-600">
+                <Upload className="w-4 h-4 text-slate-500" />
+                <span className="font-medium">Click to attach receipt, screenshot, or bank PDF</span>
+                <input
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  onChange={handleProofFileChange}
+                  className="hidden"
+                />
+              </label>
+            )}
+          </div>
 
           {/* Remarks / Notes */}
           <div>

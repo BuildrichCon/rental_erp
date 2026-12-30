@@ -386,7 +386,7 @@ export const Layout: React.FC = () => {
         <NetworkStatusBanner />
 
         {/* Scrollable Content Body with adaptive mobile padding */}
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#f1f5f9]">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#f1f5f9] print:p-0 print:bg-white print:overflow-visible">
           <div className="crm-page">
             <Outlet />
           </div>

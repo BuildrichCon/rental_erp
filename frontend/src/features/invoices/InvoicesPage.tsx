@@ -37,6 +37,7 @@ import { RecordInvoicePaymentModal } from './RecordInvoicePaymentModal';
 import { ShareInvoiceModal } from './ShareInvoiceModal';
 import { CombinedSiteBillingModal } from './CombinedSiteBillingModal';
 import { PaginationBar } from '../../components/PaginationBar';
+import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   resolveInvoiceChallanNo,
   resolveInvoiceChallanNumbers,
@@ -95,6 +96,7 @@ export const InvoicesPage: React.FC = () => {
 
   // Store Handover Queue State (Accounts Invoicing)
   const [handoverQueue, setHandoverQueue] = useState<any[]>([]);
+  const handoverPagination = useClientPagination(handoverQueue, 10);
   const [queueLoading, setQueueLoading] = useState(false);
   const [generatingDealId, setGeneratingDealId] = useState<string | null>(null);
   const [dealBillingModal, setDealBillingModal] = useState<any | null>(null);
@@ -665,8 +667,9 @@ export const InvoicesPage: React.FC = () => {
               No store dispatches pending invoicing at this moment. Dispatches acknowledged by yard will appear here.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {handoverQueue.map((deal) => {
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {handoverPagination.paginatedItems.map((deal) => {
                 const latestDc = deal.deliveryChallans?.[0];
                 const totalDispatchedQty = (deal.deliveryChallans || []).reduce(
                   (sum: number, dc: any) => sum + (dc.items || []).reduce((is: number, it: any) => is + it.quantity, 0),
@@ -779,7 +782,19 @@ export const InvoicesPage: React.FC = () => {
                   </div>
                 );
               })}
-            </div>
+              </div>
+              <div className="pt-3 mt-3 border-t border-slate-100">
+                <PaginationBar
+                  page={handoverPagination.page}
+                  limit={handoverPagination.limit}
+                  total={handoverPagination.total}
+                  totalPages={handoverPagination.totalPages}
+                  onPageChange={handoverPagination.setPage}
+                  onLimitChange={handoverPagination.setLimit}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                />
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1195,12 +1210,9 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-2 border-b border-slate-800">
                         <div className="p-1.5 border-r border-slate-800">
-                          <div className="text-[10px] text-slate-600">Delivery Note</div>
+                          <div className="text-[10px] text-slate-600">PO No.</div>
                           <div className="min-h-[14px] font-medium break-words">
-                            {(() => {
-                              const dc = resolveInvoiceChallanNo(null, selectedInvoice);
-                              return dc === '-' ? '' : dc;
-                            })()}
+                            {selectedInvoice.poNumber || selectedInvoice.deal?.poNumber || ''}
                           </div>
                         </div>
                         <div className="p-1.5">
