@@ -53,8 +53,11 @@ export function computeNextBillingCycle(dealStartDate: Date | string, existingIn
       };
     }
 
-    // 1st invoice (e.g. 20th Nov to 20th Dec): exactly 1 month forward, full monthly charge
-    const endDate = new Date(Date.UTC(startY, startM + 1, startD, 23, 59, 59, 999));
+    // 1st invoice (e.g. 24th Dec to 23rd Jan): inclusive 1-month cycle ending the day before next month's start day (max 31 days)
+    const endDate = new Date(Date.UTC(startY, startM + 1, startD - 1, 23, 59, 59, 999));
+    const endDayStart = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
+    const startDayStart = Date.UTC(startY, startM, startD);
+    const cycleDays = Math.max(1, Math.round((endDayStart - startDayStart) / (1000 * 60 * 60 * 24)) + 1);
     return {
       cycleIndex: 1,
       cycleType: 'FIRST_FULL_MONTH',
@@ -63,7 +66,7 @@ export function computeNextBillingCycle(dealStartDate: Date | string, existingIn
       startFormatted: formatDate(startDate),
       endFormatted: formatDate(endDate),
       daysInMonth: daysInStartMonth,
-      rentalDays: daysInStartMonth,
+      rentalDays: cycleDays,
       isFullMonthCharged: true,
       periodName: `Initial 1-Month (${formatDate(startDate)} to ${formatDate(endDate)})`,
       label: `1st Invoice: 1 Full Month (${formatDate(startDate)} to ${formatDate(endDate)})`,
@@ -77,10 +80,10 @@ export function computeNextBillingCycle(dealStartDate: Date | string, existingIn
   const lastEndYear = lastEnd.getUTCFullYear();
   const daysInMonth = new Date(Date.UTC(lastEndYear, lastEndMonth + 1, 0)).getUTCDate();
 
-  // If last invoice ended before the end of that calendar month (e.g. 20th Dec):
+  // If last invoice ended before the end of that calendar month (e.g. 23rd Jan):
   if (lastEndDay < daysInMonth) {
-    // 2nd invoice (first time): from 20th Dec to 31st Dec (month-end stub pro-rata)
-    const startDate = new Date(Date.UTC(lastEndYear, lastEndMonth, lastEndDay, 0, 0, 0));
+    // 2nd invoice (first time): from next day (e.g. 24th Jan) to end of month (31st Jan) — no overlap
+    const startDate = new Date(Date.UTC(lastEndYear, lastEndMonth, lastEndDay + 1, 0, 0, 0));
     const endDate = new Date(Date.UTC(lastEndYear, lastEndMonth, daysInMonth, 23, 59, 59, 999));
     const activeDays = daysInMonth - lastEndDay;
     return {
@@ -226,9 +229,9 @@ export class BillingService {
       let dealPeriodName = periodName;
 
       // When generating invoice for a specific deal or when in PROGRESSIVE_CYCLES mode:
-      // Cycle 1: 20th Nov -> 20th Dec (Full month rental)
-      // Cycle 2: 20th Dec -> 31st Dec (Month-end stub pro-rata)
-      // Cycle 3+: 1st Jan -> 31st Jan (Full regular calendar months)
+      // Cycle 1: 24th Dec -> 23rd Jan (Full month rental, max 31 days inclusive)
+      // Cycle 2: 24th Jan -> 31st Jan (Month-end stub pro-rata, no overlap)
+      // Cycle 3+: 1st Feb -> 28th Feb (Full regular calendar months)
       if (options.mode === 'PROGRESSIVE_CYCLES' || (dealId && !(options.year && options.month))) {
         if (options.startDate && options.endDate && dealId) {
           dealStartDate = new Date(options.startDate);
@@ -269,30 +272,28 @@ export class BillingService {
       const invoiceLineItems: any[] = [];
 
       for (const dealItem of deal.items) {
-        // Dispatched quantity up to end of this billing period
+        // Total dispatched quantity up to end of this billing period (sum all matching DC lines)
         const totalDispatched = deal.deliveryChallans.reduce((sum, dc) => {
-          const matching = dc.items.find((item) => item.materialId === dealItem.materialId);
-          return sum + (matching ? matching.quantity : 0);
+          const itemSum = dc.items
+            .filter((item) => item.materialId === dealItem.materialId)
+            .reduce((s, item) => s + Number(item.quantity || 0), 0);
+          return sum + itemSum;
         }, 0);
 
         if (totalDispatched === 0) continue;
 
-        // Cumulative returns up to start and end of this billing month
-        const returnedPrior = deal.inwardChallans
-          .filter((ic) => ic.returnDate < dealStartDate)
+        // Total returned quantity up to the END of this billing period (includes prior + in-month inward challans)
+        const totalReturnedUpToEnd = deal.inwardChallans
+          .filter((ic) => ic.returnDate <= dealEndDate)
           .reduce((sum, ic) => {
-            const match = ic.items.find((i) => i.materialId === dealItem.materialId);
-            return sum + (match ? match.receivedQty : 0);
+            const itemSum = ic.items
+              .filter((i) => i.materialId === dealItem.materialId)
+              .reduce((s, i) => s + Number(i.receivedQty || 0), 0);
+            return sum + itemSum;
           }, 0);
 
-        const returnedInMonth = deal.inwardChallans
-          .filter((ic) => ic.returnDate >= dealStartDate && ic.returnDate <= dealEndDate)
-          .reduce((sum, ic) => {
-            const match = ic.items.find((i) => i.materialId === dealItem.materialId);
-            return sum + (match ? match.receivedQty : 0);
-          }, 0);
-
-        const billableQty = Math.max(0, totalDispatched - returnedPrior);
+        // Bill ONLY the remaining net balance on site (matches Client Stock Statement)
+        const billableQty = Math.max(0, totalDispatched - totalReturnedUpToEnd);
         if (billableQty === 0) continue;
 
         // Calculate active days in the month for this deal

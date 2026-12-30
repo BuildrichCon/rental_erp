@@ -204,12 +204,12 @@ export const InvoicesPage: React.FC = () => {
         body: JSON.stringify({
           year: billingPeriodData.year,
           month: billingPeriodData.month,
-          mode: 'PROGRESSIVE_CYCLES', // Automated progressive calculation for ongoing rentals as per their dates
+          mode: 'CALENDAR_MONTH',
         }),
       });
       const billedVal = Number(res?.result?.totalBilledValue || 0);
       toast.success(
-        `Monthly billing complete! Generated ${res.result.generatedCount} draft invoices according to ongoing rental dates. Total: ₹${billedVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+        `Monthly billing complete! Generated ${res.result.generatedCount} draft invoices for the selected month. Total: ₹${billedVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
       );
       fetchInvoices();
       fetchHandoverQueue();
@@ -1626,36 +1626,40 @@ export const InvoicesPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Progressive Billing Cycle Highlight Banner */}
-            {dealBillingModal.nextCycle ? (
-              <div className="bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 text-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-blue-900 text-sm">
-                    {dealBillingModal.nextCycle.label}
-                  </span>
-                  <span className="font-semibold text-blue-700 bg-white border border-blue-300 px-2 py-0.5 rounded text-[11px]">
-                    {dealBillingModal.nextCycle.isFullMonthCharged ? 'Full Month Rate' : `${dealBillingModal.nextCycle.rentalDays} Days Pro-Rata`}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-blue-800 pt-1 border-t border-blue-200/60">
-                  <div>
-                    <span className="text-blue-600 block">Period Start:</span>
-                    <span className="font-mono font-semibold">{dealBillingModal.nextCycle.startFormatted}</span>
+            {/* Selected Calendar Month Period Highlight Banner */}
+            {(() => {
+              const m = billingPeriodData.month;
+              const y = billingPeriodData.year;
+              const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+              const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+              const startStr = `01/${pad2(m)}/${y}`;
+              const endStr = `${pad2(lastDay)}/${pad2(m)}/${y}`;
+              return (
+                <div className="bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-blue-900 text-sm">
+                      Billing Period: {startStr} to {endStr}
+                    </span>
+                    <span className="font-semibold text-blue-700 bg-white border border-blue-300 px-2 py-0.5 rounded text-[11px]">
+                      {lastDay} Days (Remaining Stock)
+                    </span>
                   </div>
-                  <div>
-                    <span className="text-blue-600 block">Period End:</span>
-                    <span className="font-mono font-semibold">{dealBillingModal.nextCycle.endFormatted}</span>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-blue-800 pt-1 border-t border-blue-200/60">
+                    <div>
+                      <span className="text-blue-600 block">Period Start:</span>
+                      <span className="font-mono font-semibold">{startStr}</span>
+                    </div>
+                    <div>
+                      <span className="text-blue-600 block">Period End:</span>
+                      <span className="font-mono font-semibold">{endStr}</span>
+                    </div>
                   </div>
+                  <p className="text-[11px] text-blue-700 leading-normal">
+                    Invoice will be generated for the selected month and will bill only remaining material balance after inward returns up to {endStr}.
+                  </p>
                 </div>
-                <p className="text-[11px] text-blue-700 leading-normal">
-                  {dealBillingModal.nextCycle.cycleType === 'FIRST_FULL_MONTH'
-                    ? 'First invoice is billed as 1 full month advance from deal start date.'
-                    : dealBillingModal.nextCycle.cycleType === 'MONTH_END_STUB'
-                    ? 'Stub invoice from previous cycle end up to the month-end date.'
-                    : 'Standard calendar monthly invoice (1st to last day of month).'}
-                </p>
-              </div>
-            ) : null}
+              );
+            })()}
 
             <div className="space-y-3">
               <label className="crm-section-title mb-0">Billing Month & Year</label>
@@ -1711,7 +1715,7 @@ export const InvoicesPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleGenerateInvoiceForDeal(dealBillingModal, dealBillingModal.nextCycle)}
+                onClick={() => handleGenerateInvoiceForDeal(dealBillingModal)}
                 disabled={generatingDealId === dealBillingModal.id}
                 className="crm-btn-primary"
               >
@@ -1719,8 +1723,6 @@ export const InvoicesPage: React.FC = () => {
                 <span>
                   {generatingDealId === dealBillingModal.id
                     ? 'Generating...'
-                    : dealBillingModal.nextCycle
-                    ? `Generate ${dealBillingModal.nextCycle.label.split(':')[0] || 'Invoice'}`
                     : 'Confirm & Generate Draft Invoice'}
                 </span>
               </button>

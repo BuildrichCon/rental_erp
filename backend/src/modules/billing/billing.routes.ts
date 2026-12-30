@@ -1476,7 +1476,7 @@ billingRouter.post('/generate-site-invoice', authenticate, authorizeRoles(Role.A
       }
     }
 
-    // Subtract prior inward returns ONLY from deals dedicated to this site (so shared multi-site legacy deals don't cross-deduct)
+    // Subtract all inward returns up to the end of this billing period ONLY from deals dedicated to this site (so shared multi-site legacy deals don't cross-deduct)
     const priorReturnedMap = new Map<string, number>();
     for (const deal of deals) {
       if (!matchingDealIds.has(deal.id)) continue;
@@ -1485,7 +1485,7 @@ billingRouter.post('/generate-site-invoice', authenticate, authorizeRoles(Role.A
       );
       if (dealHasOtherSites) continue;
       for (const ic of deal.inwardChallans) {
-        if (new Date(ic.returnDate) < startDate) {
+        if (new Date(ic.returnDate) <= endDate) {
           for (const it of ic.items) {
             priorReturnedMap.set(it.materialId, (priorReturnedMap.get(it.materialId) || 0) + Number(it.receivedQty || 0));
           }
