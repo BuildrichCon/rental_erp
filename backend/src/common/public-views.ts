@@ -68,6 +68,7 @@ export const publicMaterialSelect = {
 export const publicDealSelect = {
   id: true,
   dealNumber: true,
+  poNumber: true,
   siteAddress: true,
   siteCity: true,
   siteState: true,
