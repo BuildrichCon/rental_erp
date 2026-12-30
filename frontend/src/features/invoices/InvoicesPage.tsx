@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -430,7 +431,9 @@ export const InvoicesPage: React.FC = () => {
         </div>
 
         {(user?.role === 'ADMIN' || user?.role === 'ACCOUNTS') && (
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <ExportDataButton dataset="invoices" label="Export Invoices" />
+            <ExportDataButton dataset="monthly-revenue" label="Export Revenue" />
             <button
               onClick={() => setShowCombinedSiteModal(true)}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"

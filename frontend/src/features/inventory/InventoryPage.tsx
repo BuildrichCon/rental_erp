@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import {
   Search,
   Scale,
@@ -443,6 +444,7 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          <ExportDataButton dataset="inventory" label="Export Stock" hideDateFilter />
           {isStoreOrAdmin && (
             <>
               <button

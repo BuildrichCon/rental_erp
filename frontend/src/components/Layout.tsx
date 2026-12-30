@@ -36,6 +36,7 @@ import {
   X,
   AlertTriangle,
   Compass,
+  Download,
 } from 'lucide-react';
 
 export const Layout: React.FC = () => {
@@ -109,6 +110,7 @@ export const Layout: React.FC = () => {
         { label: 'Billing & Invoices', to: '/invoices', icon: FileText, roles: ['ADMIN', 'ACCOUNTS'] },
         { label: 'Payment Receipts', to: '/payments', icon: CreditCard, roles: ['ADMIN', 'ACCOUNTS'] },
         { label: 'CA Ledger Book', to: '/ca-ledger', icon: BookOpen, roles: ['ADMIN', 'ACCOUNTS'] },
+        { label: 'Reports & Exports', to: '/exports', icon: Download, roles: ['ADMIN', 'ACCOUNTS', 'RENTAL_LEAD', 'STORE'] },
         { label: 'Users & Roles', to: '/users', icon: UserCog, roles: ['ADMIN'] },
         { label: 'Terms & Conditions', to: '/terms-conditions', icon: FileSignature, roles: ['ADMIN'] },
         { label: 'Template Designer', to: '/template-settings', icon: SlidersHorizontal, roles: ['ADMIN'] },

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   isValidMobile,
@@ -676,6 +677,7 @@ export const LeadsPage: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
+          <ExportDataButton dataset="leads" label="Export" />
           <button
             type="button"
             onClick={() => setShowQuotationsModal(true)}

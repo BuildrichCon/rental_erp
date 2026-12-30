@@ -22,6 +22,7 @@ import { quotationsRouter } from './modules/quotations/quotations.routes.js';
 import { chequesRouter } from './modules/cheques/cheques.routes.js';
 import { recoveryRouter } from './modules/recovery/recovery.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { exportsRouter } from './modules/exports/exports.routes.js';
 
 import { config } from './config/index.js';
 
@@ -108,6 +109,7 @@ app.use('/api/v1/payments', paymentsRouter);
 app.use('/api/v1/dashboard', dashboardRouter);
 app.use('/api/v1/audit-logs', auditRouter);
 app.use('/api/v1/users', usersRouter);
+app.use('/api/v1/exports', exportsRouter);
 
 // Global Error Handler
 app.use(errorHandler);

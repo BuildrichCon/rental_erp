@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   BookOpen,
@@ -220,6 +221,7 @@ export const CaLedgerPage: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          <ExportDataButton dataset="ca-ledger" label="Export (Dates)" />
           <button
             onClick={() => window.print()}
             className="crm-btn-ghost flex items-center space-x-1.5 text-xs bg-white border border-slate-200"

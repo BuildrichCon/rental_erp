@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest, resolveFileUrl } from '../../lib/api';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { resolveConsignee } from '../../lib/consignee';
 import {
@@ -299,6 +300,7 @@ export const DeliveryChallansPage: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-slate-900' : ''}`} />
           </button>
+          <ExportDataButton dataset="delivery-challans" label="Export DCs" />
           {isStoreUser && (
             <>
               <button

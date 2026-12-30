@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../lib/api';
 import { resolveConsignee } from '../../lib/consignee';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { TableSkeletonRows } from '../../components/Skeleton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
@@ -268,6 +269,7 @@ export const DealsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center space-x-2.5">
+          <ExportDataButton dataset="deals" label="Export Deals" />
           <button
             onClick={fetchDeals}
             className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-all shadow-sm"

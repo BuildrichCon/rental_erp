@@ -22,6 +22,7 @@ const ShortfallPage = lazy(() => import('./features/shortfall/ShortfallPage').th
 const InvoicesPage = lazy(() => import('./features/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
 const PaymentsPage = lazy(() => import('./features/payments/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
 const CaLedgerPage = lazy(() => import('./features/payments/CaLedgerPage').then((m) => ({ default: m.CaLedgerPage })));
+const ExportsPage = lazy(() => import('./features/exports/ExportsPage').then((m) => ({ default: m.ExportsPage })));
 const AuditLogsPage = lazy(() => import('./features/audit/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })));
 const PublicChallanViewPage = lazy(() => import('./features/challans/PublicChallanViewPage').then((m) => ({ default: m.PublicChallanViewPage })));
 const PublicQuotationViewPage = lazy(() => import('./features/quotations/PublicQuotationViewPage').then((m) => ({ default: m.PublicQuotationViewPage })));
@@ -216,6 +217,14 @@ export default function App() {
                     element={
                       <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS']}>
                         <Suspense fallback={<PageSkeleton />}><CaLedgerPage /></Suspense>
+                      </RoleRoute>
+                    }
+                  />
+                  <Route
+                    path="exports"
+                    element={
+                      <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTS', 'RENTAL_LEAD', 'STORE']}>
+                        <Suspense fallback={<PageSkeleton />}><ExportsPage /></Suspense>
                       </RoleRoute>
                     }
                   />

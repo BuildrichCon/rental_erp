@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import {
   ArrowDownLeft,
   Printer,
@@ -203,6 +204,7 @@ export const InwardChallansPage: React.FC = () => {
           </p>
         </div>
         <div className="shrink-0 flex items-center space-x-2">
+          <ExportDataButton dataset="inward-challans" label="Export Inwards" />
           <button
             type="button"
             onClick={() => {

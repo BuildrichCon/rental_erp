@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   Layers,
@@ -406,6 +407,7 @@ export const SuppliersPage: React.FC = () => {
 
         {canManageSuppliers && (
           <div className="flex items-center space-x-2 self-start md:self-auto">
+            <ExportDataButton dataset="suppliers" label="Export" />
             {/* Inward Stock Button */}
             <button
               onClick={() => handleOpenInward()}

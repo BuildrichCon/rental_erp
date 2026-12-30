@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { TableSkeletonRows } from '../../components/Skeleton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import { ShortfallBillingModal } from '../customers/ShortfallBillingModal';
@@ -224,6 +225,7 @@ export const ShortfallPage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
+          <ExportDataButton dataset="shortfall" label="Export Excel/CSV" />
           <button
             type="button"
             onClick={handleExportCsv}

@@ -20,11 +20,85 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedPeriod, setSelectedPeriod] = useState('THIS_MONTH');
+
+  const now = new Date();
+  const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  const toYmd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const defaultMonth = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('ALL_TIME');
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
+  const [customFrom, setCustomFrom] = useState<string>(toYmd(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [customTo, setCustomTo] = useState<string>(toYmd(now));
+
+  const resolvedRange = useMemo(() => {
+    const today = new Date();
+    if (selectedPeriod === 'ALL_TIME') {
+      return { from: '', to: '', label: 'All Time' };
+    }
+    if (selectedPeriod === 'THIS_MONTH') {
+      const start = new Date(today.getFullYear(), today.getMonth(), 1);
+      const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      return {
+        from: toYmd(start),
+        to: toYmd(end),
+        label: start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      };
+    }
+    if (selectedPeriod === 'LAST_MONTH') {
+      const start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+      const end = new Date(today.getFullYear(), today.getMonth(), 0);
+      return {
+        from: toYmd(start),
+        to: toYmd(end),
+        label: start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      };
+    }
+    if (selectedPeriod === 'MONTHLY' && selectedMonth) {
+      const [y, m] = selectedMonth.split('-').map(Number);
+      const start = new Date(y, m - 1, 1);
+      const end = new Date(y, m, 0);
+      return {
+        from: toYmd(start),
+        to: toYmd(end),
+        label: start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      };
+    }
+    if (selectedPeriod === 'THIS_QUARTER') {
+      const qStartMonth = Math.floor(today.getMonth() / 3) * 3;
+      const start = new Date(today.getFullYear(), qStartMonth, 1);
+      const end = new Date(today.getFullYear(), qStartMonth + 3, 0);
+      return {
+        from: toYmd(start),
+        to: toYmd(end),
+        label: `Q${Math.floor(qStartMonth / 3) + 1} ${today.getFullYear()}`,
+      };
+    }
+    if (selectedPeriod === 'FINANCIAL_YEAR') {
+      const fyStart = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
+      return {
+        from: `${fyStart}-04-01`,
+        to: `${fyStart + 1}-03-31`,
+        label: `FY ${fyStart}–${String(fyStart + 1).slice(-2)}`,
+      };
+    }
+    if (selectedPeriod === 'CUSTOM') {
+      return {
+        from: customFrom,
+        to: customTo,
+        label: customFrom || customTo ? `${customFrom || '...'} to ${customTo || '...'}` : 'Custom Range',
+      };
+    }
+    return { from: '', to: '', label: 'All Time' };
+  }, [selectedPeriod, selectedMonth, customFrom, customTo]);
 
   const fetchMetrics = () => {
     setLoading(true);
-    apiRequest('/dashboard/metrics')
+    const params = new URLSearchParams();
+    if (resolvedRange.from) params.set('from', resolvedRange.from);
+    if (resolvedRange.to) params.set('to', resolvedRange.to);
+    const qs = params.toString();
+    apiRequest(`/dashboard/metrics${qs ? `?${qs}` : ''}`)
       .then((res) => setData(res.metrics))
       .catch((err) => console.error('Failed to load metrics', err))
       .finally(() => setLoading(false));
@@ -32,7 +106,7 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     fetchMetrics();
-  }, []);
+  }, [resolvedRange.from, resolvedRange.to]);
 
   const formatINR = (val: number | string | undefined | null) => {
     const num = Number(val || 0);
@@ -106,13 +180,46 @@ export const DashboardPage: React.FC = () => {
               onChange={(e) => setSelectedPeriod(e.target.value)}
               className="appearance-none bg-white border border-slate-200 rounded-md px-3 py-1.5 pr-8 text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-none focus:border-slate-400 cursor-pointer"
             >
-              <option value="THIS_MONTH">November 2026</option>
-              <option value="LAST_MONTH">October 2026</option>
-              <option value="THIS_QUARTER">Third quarter</option>
-              <option value="FINANCIAL_YEAR">Fiscal 2026–27</option>
+              <option value="ALL_TIME">All Time</option>
+              <option value="THIS_MONTH">This Month</option>
+              <option value="LAST_MONTH">Last Month</option>
+              <option value="MONTHLY">Monthly (Pick Month)</option>
+              <option value="THIS_QUARTER">This Quarter</option>
+              <option value="FINANCIAL_YEAR">Fiscal Year</option>
+              <option value="CUSTOM">Custom Dates</option>
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
+
+          {selectedPeriod === 'MONTHLY' && (
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400"
+              aria-label="Select month"
+            />
+          )}
+
+          {selectedPeriod === 'CUSTOM' && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="bg-white border border-slate-200 rounded-md px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400"
+                aria-label="From date"
+              />
+              <span className="text-[11px] text-slate-400">to</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="bg-white border border-slate-200 rounded-md px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-400"
+                aria-label="To date"
+              />
+            </div>
+          )}
 
           {/* Refresh Action */}
           <button
@@ -424,7 +531,7 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">Monthly billing target</h3>
-                <p className="text-xs text-slate-500 mt-0.5">November 2026</p>
+                <p className="text-xs text-slate-500 mt-0.5">{resolvedRange.label}</p>
               </div>
               <span className="text-xs font-mono font-medium text-slate-700 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
                 ₹5,00,000

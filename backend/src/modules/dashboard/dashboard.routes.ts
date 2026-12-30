@@ -13,6 +13,45 @@ dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
     const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
     const todayEnd = new Date(new Date().setHours(23, 59, 59, 999));
 
+    // Optional date range filter (?from=YYYY-MM-DD&to=YYYY-MM-DD)
+    let filterStart: Date | undefined;
+    let filterEnd: Date | undefined;
+    if (typeof req.query.from === 'string' && req.query.from.trim()) {
+      const d = new Date(`${req.query.from.trim()}T00:00:00.000Z`);
+      if (!Number.isNaN(d.getTime())) filterStart = d;
+    }
+    if (typeof req.query.to === 'string' && req.query.to.trim()) {
+      const d = new Date(`${req.query.to.trim()}T23:59:59.999Z`);
+      if (!Number.isNaN(d.getTime())) filterEnd = d;
+    }
+    const createdFilter =
+      filterStart || filterEnd
+        ? {
+            createdAt: {
+              ...(filterStart ? { gte: filterStart } : {}),
+              ...(filterEnd ? { lte: filterEnd } : {}),
+            },
+          }
+        : {};
+    const invoiceDateFilter =
+      filterStart || filterEnd
+        ? {
+            invoiceDate: {
+              ...(filterStart ? { gte: filterStart } : {}),
+              ...(filterEnd ? { lte: filterEnd } : {}),
+            },
+          }
+        : {};
+    const dcDateFilter =
+      filterStart || filterEnd
+        ? {
+            challanDate: {
+              ...(filterStart ? { gte: filterStart } : {}),
+              ...(filterEnd ? { lte: filterEnd } : {}),
+            },
+          }
+        : {};
+
     // All independent queries run in ONE parallel batch (previously 6 sequential round-trips).
     // Aggregations are pushed into PostgreSQL instead of loading every row into Node.
     const [
@@ -43,20 +82,21 @@ dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
       // 6. Recent activity
       recentActivities,
     ] = await Promise.all([
-      prisma.lead.count({ where: { companyId } }),
-      prisma.lead.count({ where: { companyId, status: 'NEW' } }),
-      prisma.lead.count({ where: { companyId, status: 'WON' } }),
+      prisma.lead.count({ where: { companyId, ...createdFilter } }),
+      prisma.lead.count({ where: { companyId, status: 'NEW', ...createdFilter } }),
+      prisma.lead.count({ where: { companyId, status: 'WON', ...createdFilter } }),
       prisma.lead.count({ where: { companyId, followUpDate: { gte: todayStart, lte: todayEnd } } }),
 
       prisma.rentalDeal.count({
         where: {
           companyId,
           status: { in: [DealStatus.ACTIVE_RENTAL, DealStatus.PARTIALLY_DISPATCHED, DealStatus.PARTIALLY_RETURNED] },
+          ...createdFilter,
         },
       }),
-      prisma.rentalDeal.count({ where: { companyId, status: DealStatus.DOCUMENTS_PENDING } }),
-      prisma.rentalDeal.count({ where: { companyId, status: DealStatus.STOCK_CHECK } }),
-      prisma.rentalDeal.count({ where: { companyId } }),
+      prisma.rentalDeal.count({ where: { companyId, status: DealStatus.DOCUMENTS_PENDING, ...createdFilter } }),
+      prisma.rentalDeal.count({ where: { companyId, status: DealStatus.STOCK_CHECK, ...createdFilter } }),
+      prisma.rentalDeal.count({ where: { companyId, ...createdFilter } }),
 
       prisma.stockBalance.groupBy({
         by: ['ownership'],
@@ -64,27 +104,27 @@ dashboardRouter.get('/metrics', authenticate, async (req, res, next) => {
         _sum: { availableQty: true, reservedQty: true, rentedOutQty: true, damagedQty: true },
       }),
 
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.DRAFT } }),
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.APPROVED } }),
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.DRAFT, ...invoiceDateFilter } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.APPROVED, ...invoiceDateFilter } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED, ...invoiceDateFilter } }),
       prisma.invoice.aggregate({
-        where: { companyId, status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] } },
+        where: { companyId, status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] }, ...invoiceDateFilter },
         _sum: { outstandingAmount: true, totalAmount: true, paidAmount: true },
       }),
 
-      prisma.quotation.count({ where: { companyId, status: 'DRAFT' } }),
-      prisma.rentalDeal.count({ where: { companyId, securityDeposit: { gt: 0 }, isAdvanceVerified: false } }),
+      prisma.quotation.count({ where: { companyId, status: 'DRAFT', ...createdFilter } }),
+      prisma.rentalDeal.count({ where: { companyId, securityDeposit: { gt: 0 }, isAdvanceVerified: false, ...createdFilter } }),
       prisma.rentalDeal.count({
-        where: { companyId, status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED] } },
+        where: { companyId, status: { in: [DealStatus.APPROVED, DealStatus.STOCK_CONFIRMED] }, ...createdFilter },
       }),
-      prisma.deliveryChallan.count({ where: { companyId, ackStatus: 'PENDING_ACK' } }),
-      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED, sharingStatus: 'NOT_SHARED' } }),
+      prisma.deliveryChallan.count({ where: { companyId, ackStatus: 'PENDING_ACK', ...dcDateFilter } }),
+      prisma.invoice.count({ where: { companyId, status: InvoiceStatus.ISSUED, sharingStatus: 'NOT_SHARED', ...invoiceDateFilter } }),
       prisma.recoveryActivity.count({
         where: { companyId, commitmentDate: { not: null }, isCommitmentMet: false },
       }),
 
       prisma.auditLog.findMany({
-        where: { companyId },
+        where: { companyId, ...createdFilter },
         select: {
           id: true,
           action: true,

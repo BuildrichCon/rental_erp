@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest, resolveFileUrl } from '../../lib/api';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { useToast } from '../../context/ToastContext';
 import {
   X,
@@ -317,12 +318,15 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <ExportDataButton dataset="customer-account" customerId={customerId} label="Export Account" />
+            <button
+              onClick={onClose}
+              className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Quick KPI Strip */}

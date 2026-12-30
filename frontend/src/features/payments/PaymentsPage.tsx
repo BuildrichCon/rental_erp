@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../lib/api';
 import { PaginationBar } from '../../components/PaginationBar';
+import { ExportDataButton } from '../../components/ExportDataButton';
 import { useClientPagination } from '../../hooks/useClientPagination';
 import {
   CreditCard,
@@ -239,6 +240,7 @@ export const PaymentsPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ExportDataButton dataset="payments" label="Export Payments" />
           <button
             onClick={() => setShowChequesModal(true)}
             className="crm-btn-ghost inline-flex items-center space-x-1.5"
