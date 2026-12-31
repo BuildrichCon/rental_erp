@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
+import { PdfBlobViewer } from '../../components/PdfBlobViewer';
 import { useToast } from '../../context/ToastContext';
 import {
   ConsigneeFieldsForm,
@@ -634,7 +635,7 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
 
       {/* Embedded Document Preview Lightbox */}
       {previewDoc && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-700/20">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center space-x-2">
@@ -650,25 +651,39 @@ export const ConfirmDealModal: React.FC<ConfirmDealModalProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-auto p-4 bg-slate-900/90 flex items-center justify-center min-h-[400px]">
-              {previewDoc.key.startsWith('data:application/pdf') ? (
-                <iframe
-                  src={previewDoc.key}
-                  title={previewDoc.title}
-                  className="w-full h-[65vh] rounded-lg border border-slate-700 bg-white"
-                />
-              ) : previewDoc.key.startsWith('data:image/') || previewDoc.key.startsWith('http') ? (
-                <img
-                  src={previewDoc.key}
-                  alt={previewDoc.title}
-                  className="max-h-[65vh] w-auto max-w-full object-contain rounded-lg shadow-lg"
-                />
-              ) : (
-                <div className="text-center p-8 text-white space-y-2">
-                  <FileText className="w-12 h-12 text-blue-300 mx-auto" />
-                  <div className="font-bold text-sm">{previewDoc.title}</div>
-                  <div className="text-xs text-slate-400">Document ready on file storage.</div>
-                </div>
-              )}
+              {(() => {
+                const resolved = resolveFileUrl(previewDoc.key);
+                const isPdf =
+                  resolved.startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(resolved);
+                const isImg =
+                  resolved.startsWith('data:image/') || /\.(jpeg|jpg|png|webp|gif)(\?|$)/i.test(resolved);
+                if (isPdf) {
+                  return (
+                    <PdfBlobViewer
+                      src={resolved}
+                      title={previewDoc.title}
+                      fileName={`${previewDoc.title.replace(/\s+/g, '_')}.pdf`}
+                      className="w-full h-[65vh] rounded-lg border border-slate-700 bg-white"
+                    />
+                  );
+                }
+                if (isImg) {
+                  return (
+                    <img
+                      src={resolved}
+                      alt={previewDoc.title}
+                      className="max-h-[65vh] w-auto max-w-full object-contain rounded-lg shadow-lg"
+                    />
+                  );
+                }
+                return (
+                  <div className="text-center p-8 text-white space-y-2">
+                    <FileText className="w-12 h-12 text-blue-300 mx-auto" />
+                    <div className="font-bold text-sm">{previewDoc.title}</div>
+                    <div className="text-xs text-slate-400">Document ready on file storage.</div>
+                  </div>
+                );
+              })()}
             </div>
             <div className="p-3 bg-slate-100 border-t border-slate-200 flex justify-end">
               <button

@@ -10,6 +10,7 @@ import { recordAuditLog } from '../../common/audit.js';
 import { evaluateCustomerCompliance } from '../../common/compliance.js';
 import { getCommercialsReviewMap, getOwnedAvailabilityMap } from '../../common/commercials.js';
 import { parsePagination, buildPaginationMeta } from '../../common/pagination.js';
+import { saveUploadIfDataUrl, deleteLocalUploadIfExists } from '../../common/upload-storage.js';
 
 export const dealsRouter = Router();
 
@@ -435,8 +436,14 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
     // If security deposit > 0 is added, Work Order is also OPTIONAL.
     // If security deposit is 0 / not provided, Work Order is COMPULSORY.
     const hasZeroDeposit = Number(deal.securityDeposit) === 0;
-    const finalRentAgreement = rentAgreementKey || deal.rentAgreementKey;
-    const finalWorkOrder = workOrderKey || deal.workOrderKey;
+    const rawRentAgreement = rentAgreementKey || deal.rentAgreementKey;
+    const rawWorkOrder = workOrderKey || deal.workOrderKey;
+    const finalRentAgreement = rawRentAgreement
+      ? saveUploadIfDataUrl(rawRentAgreement, 'agreements', `rent-agreement-${deal.dealNumber}`) || rawRentAgreement
+      : null;
+    const finalWorkOrder = rawWorkOrder
+      ? saveUploadIfDataUrl(rawWorkOrder, 'agreements', `work-order-${deal.dealNumber}`) || rawWorkOrder
+      : null;
 
     if (hasZeroDeposit && !finalWorkOrder) {
       const missingDealDocs: string[] = ['Work Order'];
@@ -461,7 +468,9 @@ dealsRouter.post('/:id/approve', authenticate, authorizeRoles(Role.ADMIN, Role.R
         depositUtrNumber: depositUtrNumber || null,
         depositBankName: depositBankName || null,
         depositPaymentDate: depositPaymentDate ? new Date(depositPaymentDate) : new Date(),
-        depositReceiptUrl: depositReceiptUrl || null,
+        depositReceiptUrl: depositReceiptUrl
+          ? saveUploadIfDataUrl(depositReceiptUrl, 'payments', `deposit-${deal.dealNumber}`) || depositReceiptUrl
+          : null,
       };
     }
 
@@ -904,6 +913,79 @@ dealsRouter.patch(
           : `Consignee cleared. DCs & Invoices will use the Lead/Client details.`,
         deal: updated,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/deals/:id/documents (Upload / Re-upload Rent Agreement, Work Order, or Security Deposit Receipt)
+const updateDealDocumentsSchema = z.object({
+  rentAgreementKey: z.string().min(1).optional(),
+  workOrderKey: z.string().min(1).optional(),
+  depositReceiptUrl: z.string().min(1).optional(),
+});
+
+dealsRouter.patch(
+  '/:id/documents',
+  authenticate,
+  authorizeRoles(Role.ADMIN, Role.RENTAL_LEAD, Role.ACCOUNTS),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const data = updateDealDocumentsSchema.parse(req.body);
+
+      const deal = await prisma.rentalDeal.findFirst({
+        where: { id, companyId: req.user!.companyId },
+      });
+      if (!deal) throw new AppError('Rental deal not found', 404);
+
+      const updateData: any = {};
+
+      if (data.rentAgreementKey) {
+        const stored = saveUploadIfDataUrl(data.rentAgreementKey, 'agreements', `rent-agreement-${deal.dealNumber}`) || data.rentAgreementKey;
+        if (deal.rentAgreementKey && deal.rentAgreementKey !== stored) {
+          deleteLocalUploadIfExists(deal.rentAgreementKey);
+        }
+        updateData.rentAgreementKey = stored;
+      }
+
+      if (data.workOrderKey) {
+        const stored = saveUploadIfDataUrl(data.workOrderKey, 'agreements', `work-order-${deal.dealNumber}`) || data.workOrderKey;
+        if (deal.workOrderKey && deal.workOrderKey !== stored) {
+          deleteLocalUploadIfExists(deal.workOrderKey);
+        }
+        updateData.workOrderKey = stored;
+      }
+
+      if (data.depositReceiptUrl) {
+        const stored = saveUploadIfDataUrl(data.depositReceiptUrl, 'payments', `deposit-${deal.dealNumber}`) || data.depositReceiptUrl;
+        if (deal.depositReceiptUrl && deal.depositReceiptUrl !== stored) {
+          deleteLocalUploadIfExists(deal.depositReceiptUrl);
+        }
+        updateData.depositReceiptUrl = stored;
+      }
+
+      if (Object.keys(updateData).length === 0) {
+        throw new AppError('No document file provided.', 400);
+      }
+
+      const updated = await prisma.rentalDeal.update({
+        where: { id: deal.id },
+        data: updateData,
+      });
+
+      await recordAuditLog({
+        companyId: req.user!.companyId,
+        userId: req.user!.id,
+        entityType: 'DEAL',
+        entityId: deal.id,
+        action: 'UPDATE',
+        afterState: updateData,
+        reason: `Updated deal documents (${Object.keys(updateData).join(', ')}) for ${deal.dealNumber}`,
+      });
+
+      return res.json({ success: true, deal: updated });
     } catch (error) {
       next(error);
     }

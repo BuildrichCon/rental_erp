@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest, resolveFileUrl } from '../../lib/api';
 import { ExportDataButton } from '../../components/ExportDataButton';
+import { PdfBlobViewer } from '../../components/PdfBlobViewer';
 import { useToast } from '../../context/ToastContext';
 import {
   X,
@@ -1792,7 +1793,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
       {/* ---------------- INLINE DOCUMENT VIEWER (Same Page Modal) ---------------- */}
       {previewDoc && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between p-4 px-5 border-b border-slate-200 bg-slate-50/70">
               <div className="flex items-center space-x-2">
@@ -1824,10 +1825,11 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
                     className="max-h-[75vh] max-w-full rounded-md object-contain shadow-sm border border-slate-200 bg-white"
                   />
                 ) : (
-                  <iframe
+                  <PdfBlobViewer
                     src={resolvedUrl}
                     title={previewDoc.originalName || 'Document preview'}
-                    className="w-full h-[75vh] rounded-md border border-slate-200 bg-white"
+                    fileName={previewDoc.originalName || 'document.pdf'}
+                    className="w-full h-[68vh] rounded-md border border-slate-200 bg-white"
                   />
                 );
               })()}
@@ -1847,7 +1849,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
       {/* ---------------- INLINE INVOICE VIEWER (Same Page Modal) ---------------- */}
       {previewInvoiceId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between p-4 px-5 border-b border-slate-200 bg-slate-50/70">
               <div className="flex items-center space-x-2">
@@ -1886,7 +1888,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
       {/* ---------------- INLINE DELIVERY CHALLAN VIEWER (Same Page Modal) ---------------- */}
       {previewChallanId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between p-4 px-5 border-b border-slate-200 bg-slate-50/70">
               <div className="flex items-center space-x-2">

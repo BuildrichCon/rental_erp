@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
+import { PdfBlobViewer } from '../../components/PdfBlobViewer';
 import { resolveConsignee } from '../../lib/consignee';
 import { PaginationBar } from '../../components/PaginationBar';
 import { ExportDataButton } from '../../components/ExportDataButton';
@@ -30,6 +31,8 @@ import {
   ShieldAlert,
   FileCheck,
   ShieldCheck,
+  Eye,
+  Upload,
 } from 'lucide-react';
 import { CreateDeliveryChallanModal } from '../challans/CreateDeliveryChallanModal';
 import { ChallanPreviewAndShareModal } from '../challans/ChallanPreviewAndShareModal';
@@ -68,6 +71,47 @@ export const DealsPage: React.FC = () => {
   // Accounts Commercial Review Modal State
   const [reviewCommercialsDeal, setReviewCommercialsDeal] = useState<any | null>(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
+
+  // Deal Documents Preview & Re-upload State
+  const [dealDocPreview, setDealDocPreview] = useState<{ title: string; fileName: string; url: string } | null>(null);
+  const [uploadingDealDocField, setUploadingDealDocField] = useState<string | null>(null);
+
+  const handleUploadDealDocument = async (
+    deal: any,
+    field: 'rentAgreementKey' | 'workOrderKey' | 'depositReceiptUrl',
+    label: string,
+    file: File
+  ) => {
+    const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      toast.error('Only PDF, PNG, JPG, or WEBP files are allowed.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File size must be 10 MB or smaller.');
+      return;
+    }
+    setUploadingDealDocField(field);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      await apiRequest(`/deals/${deal.id}/documents`, {
+        method: 'PATCH',
+        body: JSON.stringify({ [field]: dataUrl }),
+      });
+      toast.success(`${label} uploaded for ${deal.dealNumber}`);
+      openDeal(deal.id);
+      fetchDeals();
+    } catch (err: any) {
+      toast.error(err.message || `Failed to upload ${label}`);
+    } finally {
+      setUploadingDealDocField(null);
+    }
+  };
 
   // Confirm Deal Modal State (Compulsory Rent Agreement & Work Order)
   const [confirmingDeal, setConfirmingDeal] = useState<any | null>(null);
@@ -736,6 +780,86 @@ export const DealsPage: React.FC = () => {
                 )}
               </div>
 
+              {/* Deal Documents: View & Upload / Re-upload */}
+              <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/60 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="crm-section-title mb-0">Deal Documents (View &amp; Re-upload)</h4>
+                  <span className="text-[10px] text-slate-500">PDF, PNG, JPG &bull; Max 10 MB</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    {
+                      field: 'rentAgreementKey' as const,
+                      label: 'Rent Agreement',
+                      value: selectedDeal.rentAgreementKey,
+                      fileName: `Rent_Agreement_${selectedDeal.dealNumber}.pdf`,
+                    },
+                    {
+                      field: 'workOrderKey' as const,
+                      label: 'Work Order',
+                      value: selectedDeal.workOrderKey,
+                      fileName: `Work_Order_${selectedDeal.dealNumber}.pdf`,
+                    },
+                    {
+                      field: 'depositReceiptUrl' as const,
+                      label: 'Deposit Receipt',
+                      value: selectedDeal.depositReceiptUrl,
+                      fileName: `Deposit_Receipt_${selectedDeal.dealNumber}.pdf`,
+                    },
+                  ].map((docItem) => {
+                    const isBusy = uploadingDealDocField === docItem.field;
+                    return (
+                      <div
+                        key={docItem.field}
+                        className="bg-white rounded-lg border border-slate-200 p-2.5 flex flex-col justify-between gap-2"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">{docItem.label}</div>
+                          <div className={`text-[10px] font-medium mt-0.5 ${docItem.value ? 'text-emerald-700' : 'text-slate-400'}`}>
+                            {docItem.value ? 'Uploaded' : 'Not uploaded'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {docItem.value && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDealDocPreview({
+                                  title: `${docItem.label} • ${selectedDeal.dealNumber}`,
+                                  fileName: docItem.fileName,
+                                  url: resolveFileUrl(docItem.value),
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-medium cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>View</span>
+                            </button>
+                          )}
+                          {(isRentalLead || isAccountsUser) && (
+                            <label className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 text-[11px] font-medium cursor-pointer">
+                              <Upload className="w-3 h-3" />
+                              <span>{isBusy ? 'Uploading...' : docItem.value ? 'Re-upload' : 'Upload'}</span>
+                              <input
+                                type="file"
+                                accept="application/pdf,image/png,image/jpeg,image/webp"
+                                disabled={isBusy}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadDealDocument(selectedDeal, docItem.field, docItem.label, f);
+                                  e.target.value = '';
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <h4 className="crm-section-title">Requested Materials & Yard Stock Verification</h4>
                 <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
@@ -1047,6 +1171,51 @@ export const DealsPage: React.FC = () => {
             }
           }}
         />
+      )}
+      {/* Deal Document Preview Modal */}
+      {dealDocPreview && (
+        <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between p-4 px-5 border-b border-slate-200 bg-slate-50/70">
+              <div className="flex items-center space-x-2">
+                <FileText className="w-4 h-4 text-slate-700" />
+                <h4 className="font-semibold text-xs text-slate-900">{dealDocPreview.title}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDealDocPreview(null)}
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 flex items-center justify-center bg-slate-100 min-h-[420px]">
+              {dealDocPreview.url.startsWith('data:image/') || /\.(jpeg|jpg|png|webp|gif)(\?|$)/i.test(dealDocPreview.url) ? (
+                <img
+                  src={dealDocPreview.url}
+                  alt={dealDocPreview.title}
+                  className="max-h-[75vh] max-w-full rounded-md object-contain shadow-sm border border-slate-200 bg-white"
+                />
+              ) : (
+                <PdfBlobViewer
+                  src={dealDocPreview.url}
+                  title={dealDocPreview.title}
+                  fileName={dealDocPreview.fileName}
+                  className="w-full h-[68vh] rounded-md border border-slate-200 bg-white"
+                />
+              )}
+            </div>
+            <div className="p-3 px-5 border-t border-slate-200 bg-white flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDealDocPreview(null)}
+                className="crm-btn-ghost text-xs cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
