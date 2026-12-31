@@ -653,7 +653,7 @@ export const DealsPage: React.FC = () => {
             </div>
 
             <div className="my-5 space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200">
                 <div>
                   <span className="text-slate-500 font-semibold block text-[11px]">Rental Start Date:</span>
                   <div className="font-bold text-slate-800 text-xs mt-0.5">
@@ -670,6 +670,12 @@ export const DealsPage: React.FC = () => {
                   <span className="text-slate-500 font-semibold block text-[11px]">Billing Terms:</span>
                   <div className="font-bold text-slate-800 text-xs mt-0.5">
                     {selectedDeal.billingFrequency} ({selectedDeal.partialMonthPolicy})
+                  </div>
+                </div>
+                <div>
+                  <span className="text-slate-500 font-semibold block text-[11px]">Security Deposit:</span>
+                  <div className="font-bold font-mono text-amber-800 text-xs mt-0.5">
+                    ₹ {Number(selectedDeal.securityDeposit || 0).toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>

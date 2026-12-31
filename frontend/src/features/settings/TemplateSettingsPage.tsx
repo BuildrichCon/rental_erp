@@ -665,7 +665,79 @@ export const TemplateSettingsPage: React.FC = () => {
 
             <div className="border border-black flex-1 flex flex-col">
               <div className="grid grid-cols-2 border-b border-black shrink-0">
-                {settings.headerPlacement === 'company-left' ? (
+                {previewDocType === 'QUOTATION' ? (
+                  settings.headerPlacement === 'company-left' ? (
+                    <>
+                      <div className="border-r border-black divide-y divide-black">
+                        <div className={`p-2 leading-snug flex ${settings.logoPlacement === 'top' ? 'flex-col items-start space-y-1.5' : settings.logoPlacement === 'right' ? 'flex-row-reverse items-start justify-between gap-2.5' : 'items-start space-x-2.5'}`}>
+                          {settings.logoPlacement !== 'hidden' && (
+                            company?.logoUrl || company?.iconUrl ? (
+                              <img src={company.logoUrl || company.iconUrl} alt="Logo" style={{ height: `${settings.logoSizePx}px`, maxWidth: `${Math.round(settings.logoSizePx * 2.2)}px` }} className="object-contain border border-slate-300 p-0.5 bg-white shrink-0" />
+                            ) : (
+                              <div style={{ width: `${settings.logoSizePx}px`, height: `${settings.logoSizePx}px` }} className="border border-black flex items-center justify-center font-bold text-sm shrink-0">BS</div>
+                            )
+                          )}
+                          <div>
+                            <div className="font-bold" style={{ fontSize: `${settings.baseFontSizePx + 1}px` }}>{compName}</div>
+                            <div>Sr No. 31/5/1, Marunji (Wakad), Pune - 411057</div>
+                            <div>GSTIN/UIN: <span className="font-semibold">27BXXPS0749B1Z0</span></div>
+                          </div>
+                        </div>
+                        <div className="p-2 leading-snug">
+                          <div className="text-[10px] text-slate-600">M/S. Client / Proponent</div>
+                          <div className="font-bold">D S Enterprise</div>
+                          <div>Manipal Hospital Juhu, Mumbai</div>
+                          <div>Contact: 9876543210</div>
+                        </div>
+                      </div>
+                      <div className="flex flex-col">
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Quotation No.</div><div className="font-bold">QUO-26-27-0006</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Dated</div><div className="font-bold">31/12/2026</div></div>
+                        </div>
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Valid Until</div><div className="font-bold text-rose-700">30/01/2027</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Rental Tenure</div><div className="font-bold">30 Days</div></div>
+                        </div>
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Security Deposit</div><div className="font-bold">₹ 40,000</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Revision</div><div className="font-bold">Rev 1</div></div>
+                        </div>
+                        <div className="p-1.5 flex-1"><div className="text-[10px] text-slate-600">Project Site / Delivery Address</div><div className="font-bold mt-0.5">Hinjewadi Phase 2, Pune</div></div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex flex-col border-r border-black">
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Quotation No.</div><div className="font-bold">QUO-26-27-0006</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Dated</div><div className="font-bold">31/12/2026</div></div>
+                        </div>
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Valid Until</div><div className="font-bold text-rose-700">30/01/2027</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Rental Tenure</div><div className="font-bold">30 Days</div></div>
+                        </div>
+                        <div className="grid grid-cols-2 border-b border-black">
+                          <div className="p-1.5 border-r border-black"><div className="text-[10px] text-slate-600">Security Deposit</div><div className="font-bold">₹ 40,000</div></div>
+                          <div className="p-1.5"><div className="text-[10px] text-slate-600">Revision</div><div className="font-bold">Rev 1</div></div>
+                        </div>
+                        <div className="p-1.5 flex-1"><div className="text-[10px] text-slate-600">Project Site / Delivery Address</div><div className="font-bold mt-0.5">Hinjewadi Phase 2, Pune</div></div>
+                      </div>
+                      <div className="divide-y divide-black">
+                        <div className="p-2 leading-snug">
+                          <div className="font-bold" style={{ fontSize: `${settings.baseFontSizePx + 1}px` }}>{compName}</div>
+                          <div>Sr No. 31/5/1, Marunji (Wakad), Pune - 411057</div>
+                          <div>GSTIN/UIN: <span className="font-semibold">27BXXPS0749B1Z0</span></div>
+                        </div>
+                        <div className="p-2 leading-snug">
+                          <div className="text-[10px] text-slate-600">M/S. Client / Proponent</div>
+                          <div className="font-bold">D S Enterprise</div>
+                          <div>Contact: 9876543210</div>
+                        </div>
+                      </div>
+                    </>
+                  )
+                ) : settings.headerPlacement === 'company-left' ? (
                   <>
                     {leftPartyBlock}
                     {rightMetaBlock}
@@ -678,6 +750,69 @@ export const TemplateSettingsPage: React.FC = () => {
                 )}
               </div>
 
+              {previewDocType === 'QUOTATION' ? (
+                <table
+                  className="border-collapse mx-auto table-fixed"
+                  style={{ fontSize: `${settings.baseFontSizePx}px`, width: `${settings.tableWidthPct}%` }}
+                >
+                  <colgroup>
+                    <col style={{ width: `${settings.slColWidthPx}px` }} />
+                    <col />
+                    <col style={{ width: '62px' }} />
+                    <col style={{ width: `${settings.qtyColWidthPx}px` }} />
+                    <col style={{ width: '76px' }} />
+                    <col style={{ width: '72px' }} />
+                    <col style={{ width: '88px' }} />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b border-black text-center font-semibold">
+                      <th className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px` }}>Sl<br />No.</th>
+                      <th className="border-r border-black text-left" style={{ padding: `${settings.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                      <th className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px` }}>HSN/SAC</th>
+                      <th className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px` }}>Qty</th>
+                      <th className="border-r border-black text-right" style={{ padding: `${settings.tablePaddingPx}px` }}>Rate/Mo</th>
+                      <th className="border-r border-black text-right" style={{ padding: `${settings.tablePaddingPx}px` }}>Rate/Day</th>
+                      <th className="text-right" style={{ padding: `${settings.tablePaddingPx}px` }}>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="align-top">
+                      <td className="border-r border-black text-center" style={{ padding: `${settings.tablePaddingPx}px` }}>1</td>
+                      <td className="border-r border-black" style={{ padding: `${settings.tablePaddingPx}px` }}>
+                        <div className="font-bold">Cuplock Vertical (2.00 Mtr.)</div>
+                        <div className="italic text-[10px]">2.00m</div>
+                      </td>
+                      <td className="border-r border-black text-center" style={{ padding: `${settings.tablePaddingPx}px` }}>995457</td>
+                      <td className="border-r border-black text-center font-bold" style={{ padding: `${settings.tablePaddingPx}px` }}>20 Nos</td>
+                      <td className="border-r border-black text-right" style={{ padding: `${settings.tablePaddingPx}px` }}>100.00</td>
+                      <td className="border-r border-black text-right" style={{ padding: `${settings.tablePaddingPx}px` }}>3.33</td>
+                      <td className="text-right font-bold" style={{ padding: `${settings.tablePaddingPx}px` }}>2,000.00</td>
+                    </tr>
+                    <tr style={{ height: `${settings.tableSpacerPx}px` }}>
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td />
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr style={{ backgroundColor: '#ffff00' }} className="border-t border-b border-black text-[10px] font-bold text-black italic">
+                      <td colSpan={6} className="p-2 text-left leading-snug border-r border-black">
+                        Total Security Amount <span className="font-black not-italic">Rs.40,000/-</span> Rent Type - Monthly (An updated Security Cheque ( <span style={{ color: '#dc2626' }}>Without Date</span> ) required as a Security deposit against material safety...)
+                      </td>
+                      <td className="p-2 text-right font-bold not-italic bg-white">2,000.00</td>
+                    </tr>
+                    <tr className="border-b border-black">
+                      <td colSpan={6} className="border-r border-black text-right font-semibold" style={{ padding: `${settings.tablePaddingPx}px` }}>Estimated Total Payable (incl. GST 18%)</td>
+                      <td className="text-right font-black" style={{ padding: `${settings.tablePaddingPx}px` }}>₹ 2,360.00</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              ) : (
+              <>
               <table
                 className="border-collapse mx-auto shrink-0"
                 style={{ fontSize: `${settings.baseFontSizePx}px`, width: `${settings.tableWidthPct}%` }}
@@ -774,6 +909,8 @@ export const TemplateSettingsPage: React.FC = () => {
                   </tr>
                 </tbody>
               </table>
+              </>
+              )}
 
               {settings.showTerms && (
                 <div className="p-2 border-b border-black text-[10px] shrink-0">
@@ -798,7 +935,9 @@ export const TemplateSettingsPage: React.FC = () => {
                     <div className="text-left">
                       <span className="font-semibold">Prepared By:</span> Somnath Storekeeper
                     </div>
-                    <div className="text-right">Authorised Signatory</div>
+                    <div className="text-right">
+                      {previewDocType === 'QUOTATION' ? 'Authorized Rental Officer' : 'Authorised Signatory'}
+                    </div>
                   </div>
                 </div>
               </div>

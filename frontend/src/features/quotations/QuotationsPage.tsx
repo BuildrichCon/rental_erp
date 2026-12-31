@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, resolveFileUrl } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { resolveTemplateSettings } from '../../lib/templateSettings';
 import { useToast } from '../../context/ToastContext';
 import { ShareQuotationModal } from './ShareQuotationModal';
@@ -77,6 +78,7 @@ interface Quotation {
     customerCode: string;
     legalName: string;
     billingAddress: string;
+    gstin?: string;
     contactPerson?: string;
     contactPhone?: string;
   };
@@ -84,6 +86,7 @@ interface Quotation {
 }
 
 export const QuotationsPage: React.FC = () => {
+  const { user } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -105,6 +108,9 @@ export const QuotationsPage: React.FC = () => {
   const [validDays, setValidDays] = useState('15');
   const [estimatedTransport, setEstimatedTransport] = useState('0');
   const [advanceDeposit, setAdvanceDeposit] = useState('0');
+  const [editingSecurityAmt, setEditingSecurityAmt] = useState(false);
+  const [securityAmtDraft, setSecurityAmtDraft] = useState('');
+  const [savingSecurityAmt, setSavingSecurityAmt] = useState(false);
   const DEFAULT_QUOTATION_TERMS = [
     'Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.',
     'Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.',
@@ -754,15 +760,18 @@ export const QuotationsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] font-medium text-slate-600 block mb-1">Advance deposit (₹)</label>
+                <label className="text-[11px] font-medium text-slate-600 block mb-1">Security Deposit Amount (₹)</label>
                 <input
                   type="number"
                   min="0"
                   value={advanceDeposit}
                   onChange={(e) => setAdvanceDeposit(e.target.value)}
-                  placeholder="Defaults to 1-Mo"
+                  placeholder="Enter amount (defaults to 1-Mo)"
                   className="crm-control text-xs font-mono bg-white"
                 />
+                <span className="text-[10px] text-slate-400 mt-0.5 block">
+                  Shown in yellow on quotation &amp; carried to deal (0 = 1-Mo rent)
+                </span>
               </div>
             </div>
 
@@ -927,6 +936,17 @@ export const QuotationsPage: React.FC = () => {
                       })}
                     </tbody>
                     <tfoot className="bg-slate-50 border-t border-slate-200 text-xs">
+                      <tr style={{ backgroundColor: '#ffff00' }} className="border-b border-slate-300 text-[11px] font-bold text-black italic">
+                        <td colSpan={5} className="p-2 text-left leading-snug">
+                          <span>Total Security Amount </span>
+                          <span className="font-black not-italic">
+                            Rs.{Number(parseFloat(advanceDeposit) || calculatedSubtotal).toLocaleString('en-IN')}/-
+                          </span>
+                          <span> Rent Type - Monthly (Security Cheque </span>
+                          <span style={{ color: '#dc2626' }}>Without Date</span>
+                          <span> required against material safety)</span>
+                        </td>
+                      </tr>
                       <tr>
                         <td colSpan={3} className="p-2.5 text-right text-slate-600 font-medium">Rental subtotal:</td>
                         <td className="p-2.5 text-right font-mono text-slate-900 font-semibold tabular-nums">
@@ -1009,6 +1029,66 @@ export const QuotationsPage: React.FC = () => {
                   <span>Convert to Deal</span>
                 </button>
               )}
+              {editingSecurityAmt ? (
+                <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-300 rounded-md px-2 py-1">
+                  <span className="text-[10px] font-bold text-slate-700">Security ₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={securityAmtDraft}
+                    onChange={(e) => setSecurityAmtDraft(e.target.value)}
+                    className="w-24 px-1.5 py-0.5 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:border-slate-500"
+                    placeholder="Amount"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingSecurityAmt}
+                    onClick={async () => {
+                      const amt = parseFloat(securityAmtDraft);
+                      if (!Number.isFinite(amt) || amt < 0) {
+                        toast.warning('Enter a valid security deposit amount.');
+                        return;
+                      }
+                      setSavingSecurityAmt(true);
+                      try {
+                        const res = await api.patch(`/quotations/${selectedQuotation.id}/security-deposit`, {
+                          advanceDepositRequired: amt,
+                        });
+                        setSelectedQuotation(res?.quotation || { ...selectedQuotation, advanceDepositRequired: amt });
+                        setEditingSecurityAmt(false);
+                        refetch();
+                        toast.success(`Security deposit updated to ₹${amt.toLocaleString('en-IN')}`);
+                      } catch (err: any) {
+                        toast.error(err.message || 'Failed to update security deposit');
+                      } finally {
+                        setSavingSecurityAmt(false);
+                      }
+                    }}
+                    className="px-2 py-0.5 text-[11px] font-semibold bg-slate-900 text-white rounded hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {savingSecurityAmt ? '...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSecurityAmt(false)}
+                    className="px-1.5 py-0.5 text-[11px] text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSecurityAmtDraft(String(Number(selectedQuotation.advanceDepositRequired || selectedQuotation.subtotal || 0)));
+                    setEditingSecurityAmt(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-md border border-yellow-400 bg-yellow-100 hover:bg-yellow-200 text-slate-900 text-xs font-semibold cursor-pointer"
+                  title="Edit Security Deposit Amount"
+                >
+                  Security: ₹{Number(selectedQuotation.advanceDepositRequired || selectedQuotation.subtotal || 0).toLocaleString('en-IN')}
+                </button>
+              )}
               <button
                 onClick={() => setShareModalQuotation(selectedQuotation)}
                 className="crm-btn-primary bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 text-xs text-white"
@@ -1037,209 +1117,323 @@ export const QuotationsPage: React.FC = () => {
             Swipe left/right on document to view full sheet
           </div>
 
-          {/* Printable Proposal Document */}
+          {/* Printable Proposal Document (synced 1:1 with Template Designer) */}
           {(() => {
             const tpl = resolveTemplateSettings(selectedQuotation.company?.templateSettings, 'QUOTATION');
-            return (
-              <div className="printable-sheet-container">
+            const rawLogo =
+              selectedQuotation.company?.logoUrl ||
+              selectedQuotation.company?.iconUrl ||
+              user?.currentCompany?.logoUrl ||
+              user?.currentCompany?.iconUrl;
+            const companyName = selectedQuotation.company?.legalName || user?.currentCompany?.legalName || 'Buildrich Scaffolding';
+            const companyAddr =
+              [
+                selectedQuotation.company?.addressLine1,
+                selectedQuotation.company?.addressLine2,
+                selectedQuotation.company?.city,
+                selectedQuotation.company?.state,
+                selectedQuotation.company?.pincode,
+              ]
+                .filter(Boolean)
+                .join(', ') ||
+              'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal. Mulshi, Pune - 411057';
+            const securityAmt = Number(selectedQuotation.advanceDepositRequired || selectedQuotation.subtotal || 0);
+            const gstVal = ((Number(selectedQuotation.subtotal) + Number(selectedQuotation.estimatedTransport)) * 18) / 100;
+
+            const leftPartyBlock = (
+              <div className="border-r border-black divide-y divide-black">
                 <div
-                  className="printable-sheet border-2 border-slate-900 text-slate-800 bg-white"
+                  className={`p-2 leading-snug flex ${
+                    tpl.logoPlacement === 'top'
+                      ? 'flex-col items-start space-y-1.5'
+                      : tpl.logoPlacement === 'right'
+                      ? 'flex-row-reverse items-start justify-between gap-2.5'
+                      : 'items-start space-x-2.5'
+                  }`}
+                >
+                  {tpl.logoPlacement !== 'hidden' &&
+                    (rawLogo ? (
+                      <img
+                        src={resolveFileUrl(rawLogo)}
+                        alt="Company Logo"
+                        style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.2)}px` }}
+                        className="object-contain border border-slate-300 p-0.5 bg-white shrink-0"
+                      />
+                    ) : (
+                      <div
+                        style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
+                        className="border border-black text-black flex items-center justify-center font-bold text-sm shrink-0"
+                      >
+                        {selectedQuotation.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
+                      </div>
+                    ))}
+                  <div className="min-w-0">
+                    <div className="font-bold" style={{ fontSize: `${tpl.baseFontSizePx + 1}px` }}>
+                      {companyName}
+                    </div>
+                    <div>{companyAddr}</div>
+                    <div>
+                      GSTIN/UIN: <span className="font-semibold">{selectedQuotation.company?.gstin || '27BXXPS0749B1Z0'}</span>
+                    </div>
+                    <div>
+                      Mob: {selectedQuotation.company?.phone || '9284924724'} &bull; Email: {selectedQuotation.company?.email || 'rental@buildrich.in'}
+                    </div>
+                  </div>
+                </div>
+                <div className="p-2 leading-snug">
+                  <div className="text-[10px] text-slate-600">M/S. Client / Proponent</div>
+                  <div className="font-bold">{selectedQuotation.customer?.legalName || selectedQuotation.lead?.customerName}</div>
+                  {selectedQuotation.customer?.billingAddress && <div>{selectedQuotation.customer.billingAddress}</div>}
+                  {selectedQuotation.customer?.gstin && (
+                    <div>GSTIN/UIN: {selectedQuotation.customer.gstin}</div>
+                  )}
+                  {selectedQuotation.customer?.contactPhone && (
+                    <div>Contact: {selectedQuotation.customer.contactPhone}</div>
+                  )}
+                </div>
+              </div>
+            );
+
+            const rightMetaBlock = (
+              <div className="flex flex-col">
+                <div className="grid grid-cols-2 border-b border-black">
+                  <div className="p-1.5 border-r border-black">
+                    <div className="text-[10px] text-slate-600">Quotation No.</div>
+                    <div className="font-bold">{selectedQuotation.quotationNumber}</div>
+                  </div>
+                  <div className="p-1.5">
+                    <div className="text-[10px] text-slate-600">Dated</div>
+                    <div className="font-bold">
+                      {new Date(selectedQuotation.quotationDate).toLocaleDateString('en-GB')}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 border-b border-black">
+                  <div className="p-1.5 border-r border-black">
+                    <div className="text-[10px] text-slate-600">Valid Until</div>
+                    <div className="font-bold text-rose-700">
+                      {new Date(selectedQuotation.validUntilDate).toLocaleDateString('en-GB')}
+                    </div>
+                  </div>
+                  <div className="p-1.5">
+                    <div className="text-[10px] text-slate-600">Rental Tenure</div>
+                    <div className="font-bold">{selectedQuotation.tenureDurationDays || 30} Days</div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 border-b border-black">
+                  <div className="p-1.5 border-r border-black">
+                    <div className="text-[10px] text-slate-600">Security Deposit</div>
+                    <div className="font-bold">₹ {securityAmt.toLocaleString('en-IN')}</div>
+                  </div>
+                  <div className="p-1.5">
+                    <div className="text-[10px] text-slate-600">Revision</div>
+                    <div className="font-bold">Rev {selectedQuotation.revisionNumber || 1}</div>
+                  </div>
+                </div>
+                <div className="p-1.5 flex-1">
+                  <div className="text-[10px] text-slate-600">Project Site / Delivery Address</div>
+                  <div className="font-bold mt-0.5">{selectedQuotation.siteAddress || 'Site Delivery Scope'}</div>
+                </div>
+              </div>
+            );
+
+            const termsList = selectedQuotation.notes
+              ? String(selectedQuotation.notes)
+                  .split('\n')
+                  .map((line: string) => line.replace(/^\d+\.\s*/, '').trim())
+                  .filter(Boolean)
+              : [
+                  'Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.',
+                  'Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.',
+                  'Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.',
+                  'Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.',
+                ];
+
+            return (
+              <div className="printable-sheet-container print:bg-white print:p-0 print:m-0">
+                <div
+                  className="printable-sheet bg-white text-black border border-slate-300 shadow-xs min-h-[268mm] print:min-h-[268mm] flex flex-col print:border-none print:shadow-none print:p-0"
                   style={{
+                    fontFamily: 'Arial, Helvetica, sans-serif',
                     fontSize: `${tpl.baseFontSizePx}px`,
                     padding: `${tpl.sheetPaddingPx}px`,
+                    color: '#000000',
+                    backgroundColor: '#ffffff',
                   }}
                 >
-                {/* Header */}
-                <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
                   <div
-                    className={`flex ${
-                      tpl.logoPlacement === 'top'
-                        ? 'flex-col items-start space-y-2'
-                        : tpl.logoPlacement === 'right'
-                        ? 'flex-row-reverse items-center gap-3'
-                        : 'items-center space-x-3'
-                    }`}
+                    className="font-bold mb-1.5 tracking-wide shrink-0"
+                    style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
                   >
-                    {tpl.logoPlacement !== 'hidden' && (
-                      selectedQuotation.company?.logoUrl || selectedQuotation.company?.iconUrl ? (
-                        <img
-                          src={selectedQuotation.company.logoUrl || selectedQuotation.company.iconUrl}
-                          alt="Company Logo"
-                          style={{ height: `${tpl.logoSizePx}px`, maxWidth: `${Math.round(tpl.logoSizePx * 2.5)}px` }}
-                          className="object-contain rounded border border-slate-300 p-1 bg-white"
-                        />
+                    Commercial Rental Rate Quotation
+                  </div>
+
+                  <div className="border border-black flex-1 flex flex-col">
+                    <div className="grid grid-cols-2 border-b border-black shrink-0">
+                      {tpl.headerPlacement === 'company-left' ? (
+                        <>
+                          {leftPartyBlock}
+                          {rightMetaBlock}
+                        </>
                       ) : (
-                        <div
-                          style={{ width: `${tpl.logoSizePx}px`, height: `${tpl.logoSizePx}px` }}
-                          className="bg-slate-900 text-white flex items-center justify-center font-black text-xl rounded"
-                        >
-                          {selectedQuotation.company?.code?.substring(0, 2).toUpperCase() || 'BS'}
-                        </div>
-                      )
+                        <>
+                          {rightMetaBlock}
+                          {leftPartyBlock}
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex-1 flex flex-col">
+                      <table
+                        className="border-collapse mx-auto table-fixed flex-1"
+                        style={{ fontSize: `${tpl.baseFontSizePx}px`, width: `${tpl.tableWidthPct}%` }}
+                      >
+                        <colgroup>
+                          <col style={{ width: `${tpl.slColWidthPx}px` }} />
+                          <col />
+                          <col style={{ width: '68px' }} />
+                          <col style={{ width: `${tpl.qtyColWidthPx}px` }} />
+                          <col style={{ width: '82px' }} />
+                          <col style={{ width: '76px' }} />
+                          <col style={{ width: '98px' }} />
+                        </colgroup>
+                        <thead>
+                          <tr className="border-b border-black text-center font-semibold bg-white">
+                            <th className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>Sl<br />No.</th>
+                            <th className="border-r border-black text-left" style={{ padding: `${tpl.tablePaddingPx}px` }}>Description of<br />Goods / Materials</th>
+                            <th className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>HSN/SAC</th>
+                            <th className="border-r border-black" style={{ padding: `${tpl.tablePaddingPx}px` }}>Qty</th>
+                            <th className="border-r border-black text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>Rate/Mo (₹)</th>
+                            <th className="border-r border-black text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>Rate/Day (₹)</th>
+                            <th className="text-right" style={{ padding: `${tpl.tablePaddingPx}px` }}>Amount (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedQuotation.items.map((it, idx) => (
+                            <tr key={idx} className="align-top">
+                              <td className="border-r border-black text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>{idx + 1}</td>
+                              <td className="border-r border-black break-words" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                <div className="font-bold">{it.material?.name}</div>
+                                {it.material?.size && <div className="italic text-[10px]">{it.material.size}</div>}
+                              </td>
+                              <td className="border-r border-black text-center" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {it.material?.hsnCode || '995457'}
+                              </td>
+                              <td className="border-r border-black text-center font-bold whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {it.quantity} Nos
+                              </td>
+                              <td className="border-r border-black text-right whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {Number(it.proposedMonthlyRate).toFixed(2)}
+                              </td>
+                              <td className="border-r border-black text-right whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {Number(it.proposedDailyRate).toFixed(2)}
+                              </td>
+                              <td className="text-right font-bold whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                                {(it.quantity * it.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </td>
+                            </tr>
+                          ))}
+                          {/* Expanding spacer row for full A4 height */}
+                          <tr style={{ height: `${Math.min(Math.max(tpl.tableSpacerPx || 120, 120), 340)}px` }}>
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td />
+                          </tr>
+                        </tbody>
+                        <tfoot>
+                          <tr
+                            style={{
+                              backgroundColor: '#ffff00',
+                              WebkitPrintColorAdjust: 'exact',
+                              printColorAdjust: 'exact',
+                            }}
+                            className="border-t border-b border-black text-[10.5px] font-bold text-black italic"
+                          >
+                            <td colSpan={6} className="p-2 text-left leading-snug border-r border-black">
+                              <span>Total Security Amount </span>
+                              <span className="text-[12px] font-black not-italic">
+                                Rs.{securityAmt.toLocaleString('en-IN')}/-
+                              </span>
+                              <span> Rent Type - Monthly (An updated Security Cheque ( </span>
+                              <span className="font-bold italic" style={{ color: '#dc2626' }}>Without Date</span>
+                              <span> ) required as a Security deposit against material safety. Security cheque will be returned after clearing of all dues and return of complete material in good condition.)</span>
+                            </td>
+                            <td className="p-2 text-right font-bold align-middle not-italic bg-white whitespace-nowrap">
+                              {Number(selectedQuotation.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                          <tr className="border-b border-black">
+                            <td colSpan={6} className="border-r border-black text-right font-semibold" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              Rental Subtotal
+                            </td>
+                            <td className="text-right font-semibold whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              {Number(selectedQuotation.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                          <tr className="border-b border-black">
+                            <td colSpan={6} className="border-r border-black text-right font-semibold" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              Estimated Transport Charges
+                            </td>
+                            <td className="text-right font-semibold whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              {Number(selectedQuotation.estimatedTransport).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                          <tr className="border-b border-black">
+                            <td colSpan={6} className="border-r border-black text-right font-semibold" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              GST (18%)
+                            </td>
+                            <td className="text-right font-semibold whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              {gstVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                          <tr className="border-b border-black font-bold" style={{ fontSize: `${tpl.baseFontSizePx + 1}px` }}>
+                            <td colSpan={6} className="border-r border-black text-right uppercase" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              Estimated Total Payable (₹)
+                            </td>
+                            <td className="text-right font-black whitespace-nowrap" style={{ padding: `${tpl.tablePaddingPx}px` }}>
+                              ₹ {Number(selectedQuotation.totalEstimatedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+
+                    {tpl.showTerms && (
+                      <div className="p-2 border-b border-black text-[10px] shrink-0">
+                        <div className="underline mb-0.5 font-semibold">Commercial Terms &amp; Conditions</div>
+                        <ol className="list-decimal pl-4 space-y-0.5">
+                          {termsList.map((term: string, idx: number) => (
+                            <li key={idx}>{term}</li>
+                          ))}
+                        </ol>
+                      </div>
                     )}
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-2xl font-black uppercase tracking-tight text-slate-900">
-                      {selectedQuotation.company?.legalName || 'BUILDRICH SCAFFOLDING'}
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 border border-slate-900 rounded">
-                      ERP
-                    </span>
+
+                    <div className="grid grid-cols-2 shrink-0">
+                      <div className="p-2 border-r border-black flex flex-col justify-between min-h-[72px]">
+                        <div className="font-bold text-[10px]">FOR {companyName.toUpperCase()}</div>
+                        <div className="text-[10px] mt-8">Authorized Rental Officer</div>
+                      </div>
+                      <div className="p-2 flex flex-col justify-between text-right min-h-[72px]">
+                        <div className="font-bold text-[10px]">CLIENT ACCEPTANCE &amp; STAMP</div>
+                        <div className="text-[10px] mt-8">Authorized Signatory</div>
+                      </div>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600 max-w-md mt-1">
-                    {[selectedQuotation.company?.addressLine1, selectedQuotation.company?.addressLine2, selectedQuotation.company?.city, selectedQuotation.company?.state, selectedQuotation.company?.pincode].filter(Boolean).join(', ') || 'Sr No. 31/5/1, Besides Akemi Business School, Marunji Road, Marunji (Wakad), Tal. Mulshi, Pune - 411057'}
-                  </p>
-                  <div className="text-xs font-mono font-bold mt-1 text-slate-700">
-                    GSTIN: {selectedQuotation.company?.gstin || '27BXXPS0749R1Z0'} • Mob: {selectedQuotation.company?.phone || '9284924724'} • Email: {selectedQuotation.company?.email || 'rental@buildrich.in'}
-                  </div>
+
+                  {tpl.showFooterNote && (
+                    <div className="text-center text-[10px] text-slate-700 mt-1.5">
+                      This is a Computer Generated Rate Quotation
+                    </div>
+                  )}
                 </div>
               </div>
-
-              <div className="text-right border border-slate-300 rounded p-2.5 bg-slate-50 text-xs">
-                <div className="font-black text-sm text-blue-900 font-mono">{selectedQuotation.quotationNumber}</div>
-                <div className="text-slate-500 text-[11px] mt-0.5">
-                  Date: {new Date(selectedQuotation.quotationDate).toLocaleDateString('en-GB')}
-                </div>
-                <div className="text-rose-600 font-semibold text-[10px]">
-                  Valid Until: {new Date(selectedQuotation.validUntilDate).toLocaleDateString('en-GB')}
-                </div>
-              </div>
-            </div>
-
-            {/* Document Title */}
-            <div
-              className="py-2.5 my-3 bg-slate-100 border border-slate-300 font-black tracking-widest uppercase"
-              style={{ fontSize: `${tpl.titleFontSizePx}px`, textAlign: tpl.titleAlignment }}
-            >
-              COMMERCIAL RENTAL RATE QUOTATION
-            </div>
-
-            {/* Party & Site Info */}
-            <div className="grid grid-cols-2 gap-6 text-xs mb-6">
-              <div className="border border-slate-300 rounded-lg p-3 space-y-1">
-                <span className="font-bold text-slate-500 uppercase text-[10px] block">M/S. CLIENT / PROPONENT</span>
-                <div className="font-black text-slate-900 text-sm">
-                  {selectedQuotation.customer?.legalName || selectedQuotation.lead?.customerName}
-                </div>
-                {selectedQuotation.customer?.billingAddress && (
-                  <div className="text-slate-600 text-[11px]">{selectedQuotation.customer.billingAddress}</div>
-                )}
-                {selectedQuotation.customer?.contactPhone && (
-                  <div className="text-slate-600 text-[11px]">Contact: {selectedQuotation.customer.contactPhone}</div>
-                )}
-              </div>
-
-              <div className="border border-slate-300 rounded-lg p-3 space-y-1">
-                <span className="font-bold text-slate-500 uppercase text-[10px] block">PROJECT SITE & LOGISTICS</span>
-                <div className="font-bold text-slate-800">{selectedQuotation.siteAddress || 'Site Delivery Scope'}</div>
-                <div className="text-slate-600 text-[11px]">Proposed Rental Tenure: {selectedQuotation.tenureDurationDays || 30} Days</div>
-                <div className="text-slate-600 text-[11px]">Advance Security Deposit: ₹ {Number(selectedQuotation.advanceDepositRequired).toLocaleString('en-IN')}</div>
-              </div>
-            </div>
-
-            {/* Itemized Rate Table */}
-            <div className="mb-6">
-              <table className="w-full text-left text-xs border-collapse border border-slate-300">
-                <thead>
-                  <tr className="bg-slate-100 font-bold border-b border-slate-300 text-slate-800">
-                    <th className="p-2 border-r border-slate-300 w-12 text-center">Sr</th>
-                    <th className="p-2 border-r border-slate-300">Material Description</th>
-                    <th className="p-2 border-r border-slate-300 text-center w-20">HSN</th>
-                    <th className="p-2 border-r border-slate-300 text-center w-24">Qty</th>
-                    <th className="p-2 border-r border-slate-300 text-right w-28">Rate / Mo (₹)</th>
-                    <th className="p-2 border-r border-slate-300 text-right w-28">Rate / Day (₹)</th>
-                    <th className="p-2 text-right w-32">Total (₹)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {selectedQuotation.items.map((it, idx) => (
-                    <tr key={idx}>
-                      <td className="p-2 border-r border-slate-300 text-center text-slate-500">{idx + 1}</td>
-                      <td className="p-2 border-r border-slate-300 font-bold text-slate-900">
-                        {it.material?.name} {it.material?.size ? `(${it.material?.size})` : ''}
-                      </td>
-                      <td className="p-2 border-r border-slate-300 text-center font-mono text-slate-600">
-                        {it.material?.hsnCode || '995457'}
-                      </td>
-                      <td className="p-2 border-r border-slate-300 text-center font-bold font-mono">
-                        {it.quantity} Nos
-                      </td>
-                      <td className="p-2 border-r border-slate-300 text-right font-mono font-semibold">
-                        ₹ {Number(it.proposedMonthlyRate).toFixed(2)}
-                      </td>
-                      <td className="p-2 border-r border-slate-300 text-right font-mono text-slate-600">
-                        ₹ {Number(it.proposedDailyRate).toFixed(2)}
-                      </td>
-                      <td className="p-2 text-right font-mono font-bold text-slate-900">
-                        ₹ {(it.quantity * it.proposedMonthlyRate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot className="border-t-2 border-slate-900 font-bold bg-slate-50">
-                  <tr>
-                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">Rental Subtotal:</td>
-                    <td className="p-2 text-right font-mono">
-                      ₹ {Number(selectedQuotation.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">Estimated Transport Charges:</td>
-                    <td className="p-2 text-right font-mono">
-                      ₹ {Number(selectedQuotation.estimatedTransport).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td colSpan={6} className="p-2 text-right border-r border-slate-300">GST (18%):</td>
-                    <td className="p-2 text-right font-mono">
-                      ₹ {(((Number(selectedQuotation.subtotal) + Number(selectedQuotation.estimatedTransport)) * 18) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                  <tr className="bg-slate-100 text-sm border-t border-slate-900">
-                    <td colSpan={6} className="p-2 text-right font-black uppercase">Estimated Total Payable:</td>
-                    <td className="p-2 text-right font-mono font-black text-blue-900">
-                      ₹ {Number(selectedQuotation.totalEstimatedAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-
-            {/* Standard Terms & Signatures */}
-            <div className="border-t border-slate-300 pt-3 text-[11px] text-slate-600 space-y-2">
-              <div className="font-bold text-slate-900">Commercial Terms & Conditions:</div>
-              <ol className="list-decimal pl-4 space-y-0.5 text-[10px]">
-                {(selectedQuotation.notes
-                  ? String(selectedQuotation.notes)
-                      .split('\n')
-                      .map((line: string) => line.replace(/^\d+\.\s*/, '').trim())
-                      .filter(Boolean)
-                  : [
-                      'Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.',
-                      'Loading, unloading, and site-to-site transportation is under the client scope unless arranged separately.',
-                      'Scaffolding materials remain the exclusive property of Buildrich Scaffolding Pvt Ltd and are NOT for sale.',
-                      'Damaged, scrap, or missing items will be assessed upon return at standard replacement valuation.',
-                    ]
-                ).map((term: string, idx: number) => (
-                  <li key={idx}>{term}</li>
-                ))}
-              </ol>
-
-              <div className="grid grid-cols-2 gap-8 pt-8 text-center text-xs">
-                <div className="pt-6 border-t border-dashed border-slate-400">
-                  <span className="font-bold text-slate-900 block">FOR BUILDRICH SCAFFOLDING</span>
-                  <span className="text-[10px] text-slate-500">Authorized Sales / Rental Officer</span>
-                </div>
-                <div className="pt-6 border-t border-dashed border-slate-400">
-                  <span className="font-bold text-slate-900 block">CLIENT ACCEPTANCE & STAMP</span>
-                  <span className="text-[10px] text-slate-500">Authorized Signatory</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-              );
-            })()}
+            );
+          })()}
       </div>
       )}
 

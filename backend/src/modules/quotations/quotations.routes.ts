@@ -194,6 +194,7 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
     const quotation = await prisma.quotation.findFirst({
       where: { id, companyId: req.user!.companyId },
       include: {
+        company: true,
         items: {
           include: { material: true },
         },
@@ -358,6 +359,60 @@ router.post('/:id/accept', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: R
       message: `Quotation ${quotation.quotationNumber} accepted and converted to Rental Deal ${deal.dealNumber}!`,
       deal,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/v1/quotations/:id/security-deposit - Update Security Deposit Amount
+// ---------------------------------------------------------------------------
+router.patch('/:id/security-deposit', authorizeRoles('ADMIN', 'RENTAL_LEAD'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const rawAmount = Number(req.body?.advanceDepositRequired);
+    if (!Number.isFinite(rawAmount) || rawAmount < 0) {
+      res.status(400).json({ success: false, message: 'Please enter a valid security deposit amount (>= 0).' });
+      return;
+    }
+
+    const existing = await prisma.quotation.findFirst({
+      where: { id, companyId: req.user!.companyId },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: 'Quotation not found' });
+      return;
+    }
+
+    const updated = await prisma.quotation.update({
+      where: { id: existing.id },
+      data: { advanceDepositRequired: rawAmount },
+      include: {
+        company: true,
+        lead: true,
+        customer: true,
+        items: { include: { material: true } },
+      },
+    });
+
+    if (existing.dealId) {
+      await prisma.rentalDeal.update({
+        where: { id: existing.dealId },
+        data: { securityDeposit: rawAmount },
+      });
+    }
+
+    await recordAuditLog({
+      companyId: req.user!.companyId,
+      userId: req.user!.id,
+      entityType: 'QUOTATION',
+      entityId: existing.id,
+      action: 'UPDATE',
+      afterState: { advanceDepositRequired: rawAmount },
+      reason: `Security deposit amount updated to ₹${rawAmount} on ${existing.quotationNumber}`,
+    });
+
+    res.json({ success: true, quotation: updated });
   } catch (error) {
     next(error);
   }

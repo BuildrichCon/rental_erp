@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveFileUrl } from '../../lib/api';
 import {
   Printer,
   Building2,
@@ -95,13 +95,13 @@ export const PublicQuotationViewPage: React.FC = () => {
       </div>
 
       {/* Official Printable Sheet */}
-      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl p-8 border border-slate-200 text-slate-800 printable-sheet">
+      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl p-8 border border-slate-200 text-slate-800 printable-sheet min-h-[268mm] print:min-h-[268mm] flex flex-col">
         {/* Header */}
         <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
           <div className="flex items-center space-x-3">
             {company?.logoUrl || company?.iconUrl ? (
               <img
-                src={company.logoUrl || company.iconUrl}
+                src={resolveFileUrl(company.logoUrl || company.iconUrl)}
                 alt="Company Logo"
                 className="h-14 max-w-[150px] object-contain rounded border border-slate-300 p-1 bg-white"
               />
@@ -173,8 +173,8 @@ export const PublicQuotationViewPage: React.FC = () => {
         </div>
 
         {/* Rate Sheet */}
-        <div className="mb-6">
-          <table className="w-full text-left text-xs border-collapse border border-slate-300">
+        <div className="mb-4 flex-1 flex flex-col">
+          <table className="w-full text-left text-xs border-collapse border border-slate-300 flex-1 h-full">
             <thead>
               <tr className="bg-slate-100 font-bold border-b border-slate-300 text-slate-800">
                 <th className="p-2 border-r border-slate-300 w-12 text-center">Sr</th>
@@ -210,8 +210,39 @@ export const PublicQuotationViewPage: React.FC = () => {
                   </td>
                 </tr>
               ))}
+              {/* Expanding spacer row so the table fills the full A4 page height */}
+              <tr style={{ height: '100%' }}>
+                <td className="border-r border-slate-300" style={{ height: `${Math.max(100, 290 - quotation.items.length * 36)}px` }} />
+                <td className="border-r border-slate-300" />
+                <td className="border-r border-slate-300" />
+                <td className="border-r border-slate-300" />
+                <td className="border-r border-slate-300" />
+                <td className="border-r border-slate-300" />
+                <td />
+              </tr>
             </tbody>
             <tfoot className="border-t-2 border-slate-900 font-bold bg-slate-50">
+              <tr
+                style={{
+                  backgroundColor: '#ffff00',
+                  WebkitPrintColorAdjust: 'exact',
+                  printColorAdjust: 'exact',
+                }}
+                className="border-b border-slate-900 text-[11px] font-bold text-black italic"
+              >
+                <td colSpan={6} className="p-2 text-left leading-snug border-r border-slate-900">
+                  <span>Total Security Amount </span>
+                  <span className="text-[13px] font-black not-italic">
+                    Rs.{Number(quotation.advanceDepositRequired || quotation.subtotal).toLocaleString('en-IN')}/-
+                  </span>
+                  <span> Rent Type - Monthly (An updated Security Cheque ( </span>
+                  <span className="font-bold italic" style={{ color: '#dc2626' }}>Without Date</span>
+                  <span> ) required as a Security deposit against material safety. Security cheque will be returned after clearing of all dues and return of complete material in good condition.)</span>
+                </td>
+                <td className="p-2 text-right font-mono align-middle not-italic bg-white">
+                  ₹ {Number(quotation.subtotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </td>
+              </tr>
               <tr>
                 <td colSpan={6} className="p-2 text-right border-r border-slate-300">Rental Subtotal:</td>
                 <td className="p-2 text-right font-mono">
@@ -252,7 +283,7 @@ export const PublicQuotationViewPage: React.FC = () => {
         </div>
 
         {/* Terms & Dual Signature Block */}
-        <div className="border-t border-slate-300 pt-3 text-[11px] text-slate-600 space-y-2">
+        <div className="border-t border-slate-300 pt-3 text-[11px] text-slate-600 space-y-2 shrink-0 mt-auto">
           <div className="font-bold text-slate-900">Terms & Conditions:</div>
           <ol className="list-decimal pl-4 space-y-0.5 text-[10px]">
             <li>Material will be dispatched solely upon receipt of 1-Month advance payment and verified KYC documents.</li>
@@ -264,7 +295,7 @@ export const PublicQuotationViewPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-8 pt-8 text-center text-xs">
             <div className="pt-6 border-t border-dashed border-slate-400">
               <span className="font-bold text-slate-900 block">FOR BUILDRICH SCAFFOLDING</span>
-              <span className="text-[10px] text-slate-500">Authorized Sales / Rental Officer</span>
+              <span className="text-[10px] text-slate-500">Authorized Rental Officer</span>
             </div>
             <div className="pt-6 border-t border-dashed border-slate-400">
               <span className="font-bold text-slate-900 block">CLIENT ACCEPTANCE & STAMP</span>
